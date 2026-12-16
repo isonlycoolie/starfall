@@ -1,0 +1,67 @@
+import { Theme } from "theme.slint";
+import { Icon, Icons, TextButton, Words } from "parts.slint";
+import { Logo, Mood } from "logo.slint";
+
+export struct Message {
+    mine: bool,
+    failed: bool,
+    text: string,
+    // How long it took, under an answer.
+    note: string,
+}
+
+struct Example { icon: image, text: string }
+
+// Before anything is said.
+export component Welcome inherits Rectangle {
+    in property <Mood> mood;
+    in property <float> voice;
+    VerticalLayout {
+        alignment: center;
+        spacing: 18px;
+        HorizontalLayout {
+            alignment: center;
+            Logo { width: 46px; height: 46px; mood: root.mood; voice: root.voice; }
+        }
+        Words {
+            text: "What should we do?";
+            font-size: Theme.title;
+            font-weight: 500;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component Examples inherits VerticalLayout {
+    callback choose(string);
+    property <[Example]> examples: [
+        { icon: Icons.note, text: "Write a short story in Word" },
+        { icon: Icons.table, text: "Make a budget for a trip in Excel" },
+        { icon: Icons.web, text: "Find a bus from Dar es Salaam to Arusha tomorrow" },
+    ];
+    for e in root.examples: Rectangle {
+        height: 36px;
+        border-radius: 10px;
+        background: touch.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.quick; }
+        accessible-role: button;
+        accessible-label: e.text;
+        accessible-action-default => { root.choose(e.text); }
+        HorizontalLayout {
+            padding-left: 12px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Icon { source: e.icon; tint: touch.has-hover ? Theme.ink : Theme.soft; }
+            }
+            Words {
+                text: e.text;
+                color: touch.has-hover ? Theme.ink : Theme.soft;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(e.text); } }
+    }
+}
