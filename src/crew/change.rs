@@ -30,7 +30,7 @@ impl Worker {
             let p = unsafe { c.el.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId) };
             return p.and_then(|p| unsafe { p.SetValue(v) }).map_err(|e| e.to_string());
         }
-        let (at, goal) = (c.place()?, text.trim_end_matches('\n'));
+        let (at, goal) = (self.spot(c)?, text.trim_end_matches('\n'));
         let hand = self.hand()?;
         hand.click(at, c.window)?;
         if c.kind == Kind::Combo {
@@ -58,7 +58,7 @@ impl Worker {
 
     pub(super) fn check(&mut self, c: &Control, on: bool) -> Result<(), String> {
         if is_on(c) != Some(on) {
-            let at = c.place()?;
+            let at = self.spot(c)?;
             self.hand()?.click(at, c.window)?;
             if !until(500, || is_on(c) == Some(on)) {
                 return Err("it did not change".into());
@@ -68,7 +68,7 @@ impl Worker {
     }
 
     pub(super) fn pick(&mut self, c: &Control, option: &str) -> Result<(), String> {
-        let at = c.place()?;
+        let at = self.spot(c)?;
         self.hand()?.click(at, c.window)?;
         let mut spot = None;
         until(800, || {

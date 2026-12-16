@@ -41,7 +41,7 @@ impl Worker {
             }
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let (at, over) = match self.aim(t)? {
-                    Aim::Control(c) => (c.place()?, c.window),
+                    Aim::Control(c) => (self.spot(&c)?, c.window),
                     Aim::Point(p) => (p, self.window),
                 };
                 let hand = self.hand()?;
