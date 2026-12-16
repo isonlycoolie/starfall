@@ -46,6 +46,7 @@ pub(super) fn on_window(act: impl FnOnce(&Rc<Home>) + Send + 'static) {
 pub fn run() -> Result<(), slint::PlatformError> {
     use_real_pixels();
     let (app, tray, settings) = (App::new()?, Tray::new()?, Settings::load());
+    crate::sight::allow(settings.pictures);
     let star = Star::start(settings.star);
     let falls = star.clone();
     let tell = Arc::new(|news: News| on_window(|h| h.hear(news)));

@@ -3,6 +3,7 @@ use super::home::{on_window, Home};
 use super::settings::Settings;
 use super::Mode;
 use crate::brain::{label, Choice, Plan};
+use crate::sight;
 use slint::{ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 
@@ -37,6 +38,7 @@ impl Home {
             })
         });
         app.on_choose_effort(|i| on_window(move |h| h.change(|s| s.choice.effort = EFFORTS[i as usize % 3].into())));
+        app.on_flip_pictures(|| on_window(|h| h.change(|s| s.pictures = !s.pictures)));
         app.on_flip_star(|| on_window(|h| h.change(|s| s.star = !s.star)));
     }
 
@@ -45,6 +47,7 @@ impl Home {
         let now = self.settings.borrow().clone();
         now.save();
         self.star.show(now.star);
+        sight::allow(now.pictures);
         self.engine.choose(now.choice);
         self.refresh_settings()
     }
@@ -63,6 +66,7 @@ impl Home {
         });
         app.set_effort(EFFORTS.iter().position(|e| *e == s.choice.effort).unwrap_or(0) as i32);
         app.set_star(s.star);
+        app.set_pictures(s.pictures);
         self.show_models(plan.usual_models());
         std::thread::spawn(move || {
             let models = plan.models();

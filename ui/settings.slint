@@ -31,11 +31,13 @@ export component Settings inherits VerticalLayout {
     in property <int> model;
     in property <int> effort;
     in property <bool> star;
+    in property <bool> pictures;
     in property <string> shortcut;
     callback choose-plan(int);
     callback choose-model(int);
     callback choose-effort(int);
     callback flip-star;
+    callback flip-pictures;
     callback back;
     padding-left: 22px;
     padding-right: 22px;
@@ -69,6 +71,11 @@ export component Settings inherits VerticalLayout {
         name: "Thinking";
         note: "Quick is right for most jobs";
         Choice { options: ["Quick", "Careful", "Deep"]; chosen: root.effort; choose(i) => { root.choose-effort(i); } }
+    }
+    Row {
+        name: "Pictures";
+        note: "Only when words are not enough";
+        HorizontalLayout { alignment: end; Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } } }
     }
     Row {
         name: "Falling star";

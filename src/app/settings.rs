@@ -8,13 +8,15 @@ pub struct Settings {
     pub choice: Choice,
     /// Show where the pointer went.
     pub star: bool,
+    /// It may take a picture of the window it works in, when words are not enough.
+    pub pictures: bool,
     /// They know what is sent to their AI.
     pub agreed: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { choice: Choice::default(), star: true, agreed: false }
+        Settings { choice: Choice::default(), star: true, pictures: true, agreed: false }
     }
 }
 
@@ -39,6 +41,7 @@ impl Settings {
             "model": self.choice.model,
             "effort": self.choice.effort,
             "star": self.star,
+            "pictures": self.pictures,
             "agreed": self.agreed,
         })
     }
@@ -50,7 +53,7 @@ impl From<&Value> for Settings {
         let text = |key: &str| v[key].as_str().filter(|s| !s.is_empty()).map(String::from);
         choice.model = text("model").unwrap_or(choice.model);
         choice.effort = text("effort").unwrap_or(choice.effort);
-        Settings { choice, star: v["star"] != false, agreed: v["agreed"] == true }
+        Settings { choice, star: v["star"] != false, pictures: v["pictures"] != false, agreed: v["agreed"] == true }
     }
 }
 
@@ -61,7 +64,7 @@ mod tests {
     #[test]
     fn settings_survive_a_restart() {
         let choice = Choice { plan: Plan::ChatGpt, model: "some-model".into(), effort: "high".into() };
-        let s = Settings { choice, star: false, agreed: true };
+        let s = Settings { choice, star: false, pictures: false, agreed: true };
         assert_eq!(Settings::from(&s.to_json()), s);
     }
     #[test]

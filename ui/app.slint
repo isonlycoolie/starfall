@@ -24,6 +24,7 @@ export component App inherits Window {
     in property <int> model;
     in property <int> effort;
     in property <bool> star: true;
+    in property <bool> pictures: true;
 
     callback send(string);
     callback listen;
@@ -37,6 +38,7 @@ export component App inherits Window {
     callback choose-model(int);
     callback choose-effort(int);
     callback flip-star;
+    callback flip-pictures;
 
     public function take-keyboard() { ask.take-keyboard(); }
 
@@ -86,11 +88,13 @@ export component App inherits Window {
                 model: root.model;
                 effort: root.effort;
                 star: root.star;
+                pictures: root.pictures;
                 shortcut: root.shortcut;
                 choose-plan(i) => { root.choose-plan(i); }
                 choose-model(i) => { root.choose-model(i); }
                 choose-effort(i) => { root.choose-effort(i); }
                 flip-star => { root.flip-star(); }
+                flip-pictures => { root.flip-pictures(); }
                 back => { root.close-settings(); }
             }
             if root.has-answer: Answer { mode: root.mode; asked: root.asked; text: root.said; }
