@@ -1,0 +1,18 @@
+//! The crew: workers that think side by side and share one hand.
+mod act;
+mod action;
+mod aim;
+mod change;
+mod hold;
+mod pace;
+mod prove;
+mod session;
+mod team;
+mod wait;
+mod worker;
+
+pub use session::Session;
+pub use team::{Event, Outcome, Report};
+
+/// What the AI is told about the bridge. No program is named in it.
+pub const RULES: &str = include_str!("rules.txt");
