@@ -90,3 +90,68 @@ impl Home {
         if !saved.is_empty() && service_at(&saved).unwrap_or(SERVICES.len()) == i {
             return self.show_own_key();
         }
+        self.own_key.service.set(i);
+        self.app.set_service(i as i32);
+        self.app.set_address("".into());
+        self.app.set_key("".into());
+        self.show_own_models("", vec![])
+    }
+
+    fn try_key(&self, address: &str, key: &str, model: &str) {
+        let address = SERVICES.get(self.own_key.service.get()).map_or(address.trim(), |s| s.address);
+        let server = Server { address: address.into(), key: key.trim().into() };
+        let choice = Choice { server, model: model.trim().into(), ..self.settings.borrow().choices[API].clone() };
+        self.app.set_api_busy(true);
+        self.app.set_api_wrong(false);
+        self.app.set_api_says("".into());
+        std::thread::spawn(move || {
+            let tried = attempt(choice);
+            on_window(move |h| h.tried_key(tried))
+        });
+    }
+    fn tried_key(&self, t: Tried) {
+        self.app.set_api_busy(false);
+        self.app.set_api_wrong(t.wrong.is_some());
+        self.show_own_models(&t.choice.model, t.models);
+        self.app.set_api_says(t.wrong.clone().unwrap_or("Connected.".into()).into());
+        if t.wrong.is_none() {
+            self.change(|s| s.choices[API] = t.choice)
+        }
+    }
+
+    pub fn show_own_models(&self, chosen: &str, models: Vec<String>) {
+        self.app.set_api_model(chosen.into());
+        self.app.set_api_listed(!models.is_empty());
+        *self.own_key.models.borrow_mut() = models;
+        self.find_models("")
+    }
+    fn find_models(&self, words: &str) {
+        let words = words.to_lowercase();
+        let all = self.own_key.models.borrow();
+        let fits = |m: &&String| words.split_whitespace().all(|w| m.to_lowercase().contains(w));
+        let found: Vec<String> = all.iter().filter(fits).take(MOST).cloned().collect();
+        let chosen = self.app.get_api_model();
+        self.app.set_api_chosen(found.iter().position(|m| *m == chosen.as_str()).map_or(-1, |i| i as i32));
+        // With the maker in front where there is one: two may have a model of the same name.
+        let item = |m: &String| Item { name: m.trim_start_matches("models/").into(), ..Default::default() };
+        self.app.set_api_models(ModelRc::new(VecModel::from(found.iter().map(item).collect::<Vec<_>>())));
+        *self.own_key.found.borrow_mut() = found
+    }
+}
+
+/// How the connected service is called, and what it runs.
+pub fn describe(choice: &Choice) -> (String, String) {
+    let name = service_at(&choice.server.address).map_or("Custom", |i| SERVICES[i].name);
+    (name.into(), label(&choice.model))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::brain::Plan;
+
+    #[test]
+    fn an_address_is_asked_for_before_anything_is_sent() {
+        assert_eq!(attempt(Choice::of(Plan::Api)).wrong.unwrap(), "Write the address first.");
+    }
+}
