@@ -85,4 +85,70 @@ impl Worker {
         (self.team.tell)(Event::Note { worker: self.id, text })
     }
 
+    /// Does one action, giving way to the person as often as they need.
+    fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
+        if let Action::Also(job) = a {
+            if self.id != 1 {
+                return Err("only the first worker can start others".into());
+            }
+            self.helpers += 1;
+            self.team.start_helper(job.clone());
+            return Ok(());
+        }
+        self.report.by_hand += by_hand(a);
+        self.report.actions += 1;
+        for _ in 0..5 {
+            match self.act(a) {
+                Err(e) if e == TAKEN && !person::stopped() && !matches!(a, Action::Drag(_)) => {
+                    self.note(format!("{line}: waiting while you use the mouse"));
+                    self.release()
+                }
+                done => return done,
+            }
+        }
+        Err(TAKEN.into())
+    }
+}
+
+impl Turn {
+    /// Runs each line the moment it is complete.
+    fn hear(&mut self, words: &str, w: &mut Worker) {
+        self.heard += words;
+        while let Some(end) = self.heard.find('\n') {
+            let line: String = self.heard.drain(..=end).collect();
+            self.line(line.trim(), w)
+        }
+    }
+    fn line(&mut self, line: &str, w: &mut Worker) {
+        // An answer may run over several lines.
+        if let Some(Action::Done(x) | Action::Ask(x)) = &mut self.end {
+            *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
+            return;
+        }
+        if line.is_empty() || line.starts_with("```") || self.end.is_some() || self.failed.is_some() {
+            return;
+        }
+        let result = match Action::read(line) {
+            Ok(None) => return,
+            Ok(Some(a)) => {
+                (w.team.tell)(Event::Step { worker: w.id, line: line.into() });
+                if a.ends_turn() {
+                    self.end = Some(a);
+                    return;
+                }
+                w.perform(line, &a)
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = result {
+            w.note(format!("stopped: {e}"));
+            self.failed = Some(format!("{line}: {e}"))
+        }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.release()
+    }
 }
