@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
 import { IconButton, Icons, Words } from "parts.slint";
 
@@ -9,6 +9,8 @@ export component Companion inherits Window {
     in property <float> voice;
     // What it is doing, in a few words.
     in property <string> step;
+    // What the person is saying right now.
+    in property <string> hearing;
     in property <string> time;
     // What it has to say: an answer or a question. The program writes it out bit by bit.
     in property <string> said;
@@ -33,9 +35,10 @@ export component Companion inherits Window {
 
     property <bool> speaks: root.said != "";
     property <bool> opened: root.speaks || root.writing;
-    property <bool> tells: root.step != "" && !root.opened;
+    property <string> telling: root.hearing != "" ? root.hearing : root.busy ? root.step : root.listening ? "Listening" : "";
+    property <bool> tells: root.telling != "" && !root.opened;
     property <length> wide: root.opened ? 420px
-        : root.tells ? min(400px, 54px + doing.preferred-width + 12px + clock.preferred-width + (root.busy ? 54px : 18px))
+        : root.tells ? min(400px, 54px + doing.preferred-width + (root.busy ? 12px + clock.preferred-width + 54px : 22px))
         : 56px;
     property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + 56px : 56px;
     changed wide => { root.shape-changed(); }
@@ -62,7 +65,7 @@ export component Companion inherits Window {
         drop-shadow-blur: 18px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.shade;
-        animate width, height { duration: Theme.smooth; easing: ease-out-quint; }
+        animate width, height { duration: Motion.smooth; easing: Motion.ease; }
 
         TouchArea {
             mouse-cursor: pointer;
@@ -112,9 +115,9 @@ export component Companion inherits Window {
             clip: true;
             doing := Words {
                 x: 0;
-                width: max(0px, parent.width - clock.preferred-width - 12px - (root.busy ? 54px : 18px));
+                width: max(0px, parent.width - (root.busy ? clock.preferred-width + 12px + 54px : 18px));
                 height: 100%;
-                text: root.step;
+                text: root.telling;
                 font-size: 13px;
                 vertical-alignment: center;
                 overflow: elide;
@@ -122,7 +125,7 @@ export component Companion inherits Window {
             clock := Words {
                 x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
                 height: 100%;
-                text: root.time;
+                text: root.busy ? root.time : "";
                 color: Theme.faint;
                 font-size: Theme.small;
                 vertical-alignment: center;
@@ -139,7 +142,9 @@ export component Companion inherits Window {
             Words {
                 x: 0;
                 visible: input.text == "";
-                text: root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
+                width: 100%;
+                overflow: elide;
+                text: root.hearing != "" ? root.hearing : root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
                 color: Theme.faint;
                 vertical-alignment: center;
                 height: 100%;
@@ -180,7 +185,7 @@ export component Companion inherits Window {
             y: parent.height - 44px;
             icon: Icons.mic;
             label: root.listening ? "Stop listening" : "Speak";
-            tint: root.listening ? Theme.glow : Theme.soft;
+            tint: root.listening ? Theme.mark : Theme.soft;
             clicked => { root.listen(); }
         }
         if root.busy && (root.opened || root.tells): IconButton {
