@@ -39,4 +39,60 @@ impl Worker {
             from = Instant::now()
         }
     }
+
+    /// Until something new contains the words. Nobody keeps the hand while waiting if someone else needs it.
+    pub(super) fn wait(&mut self, words: &str) -> Result<(), String> {
+        let typed = self.typed.last.clone();
+        if !self.typed.sent && !typed.is_empty() && typed.contains(&words.trim().to_lowercase()) {
+            return Ok(nap(120)); // it just typed that itself
+        }
+        let wanted = alternatives(words);
+        // Our own words coming back (an address bar, a tab named after the address) are not an arrival.
+        let echo = |x: &str| typed.len() > 2 && x.contains(&typed) && x.len() < typed.len() + 24;
+        let before = self.before.clone();
+        let was: HashMap<&[i32], &Control> =
+            before.iter().flat_map(|r| &r.controls).map(|c| (c.key.as_slice(), c)).collect();
+        let says = |c: &Control| {
+            let (name, value) = (c.name.to_lowercase(), c.value.to_lowercase());
+            let ours = c.kind == Kind::Field || echo(&name);
+            let in_value = !matches!(c.kind, Kind::Link | Kind::Doc);
+            !ours && wanted.iter().any(|w| name.contains(w) || (in_value && value.contains(w)))
+        };
+        let new = |c: &Control| {
+            !c.focused && was.get(c.key.as_slice()).is_none_or(|w| w.name != c.name || w.value != c.value)
+        };
+        let (start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
+        while start.elapsed() < ms(12000) && !person::stopped() {
+            self.follow();
+            if self.team.someone_needs_the_hand() && self.eye.latest().is_none_or(|r| r.popups == 0) {
+                self.release()
+            }
+            let Some(r) = self.eye.since(self.window, from) else { break };
+            // What was already there counts too, once the window has had time to change.
+            let old_counts = start.elapsed() > if self.typed.sent { ms(3000) } else { ms(1000) };
+            let titled = title(self.window).to_lowercase();
+            let in_title = start.elapsed() > ms(300)
+                && !echo(titled.split(" - ").next().unwrap_or(""))
+                && wanted.iter().any(|w| titled.contains(w));
+            if in_title || r.controls.iter().any(|c| says(c) && (old_counts || new(c))) {
+                return Ok(());
+            }
+            if r.controls.len() != size || r.arriving {
+                (size, moved) = (r.controls.len(), Instant::now())
+            }
+            // Something else came and has settled: the words were a wrong guess. Asking again costs less than waiting.
+            let stayed = r.controls.iter().filter(|c| was.contains_key(c.key.as_slice())).count();
+            let patience = match (stayed * 3 > size * 2, self.typed.sent) {
+                (true, _) => ms(7000),
+                (false, true) => ms(1200),
+                (false, false) => ms(600),
+            };
+            if moved.elapsed() > patience {
+                break;
+            }
+            from = Instant::now();
+            nap(40)
+        }
+        Err(format!("{words:?} did not appear"))
+    }
 }
