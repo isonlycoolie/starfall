@@ -1,5 +1,7 @@
-import { Theme } from "theme.slint";
-import { Choice, Field, Icon, IconButton, Icons, Switch, TextButton, Words } from "parts.slint";
+import { Motion, Theme } from "theme.slint";
+import { Choice, Field, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
+import { Dropdown, Item } from "dropdown.slint";
+import { Services } from "services.slint";
 
 export struct Connection {
     name: string,
@@ -43,6 +45,7 @@ component Row inherits HorizontalLayout {
 // An AI to think with. The dot says whether it is there.
 component Source inherits Rectangle {
     in property <image> icon;
+    in property <bool> plain: true;
     in property <Connection> source;
     in property <bool> chosen;
     callback clicked;
@@ -57,7 +60,7 @@ component Source inherits Rectangle {
         spacing: 14px;
         VerticalLayout {
             alignment: center;
-            Icon { source: root.icon; width: 20px; height: 20px; tint: root.chosen ? Theme.ink : Theme.soft; }
+            Icon { source: root.icon; width: 20px; height: 20px; tint: root.plain ? Theme.ink : transparent; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -92,7 +95,7 @@ component Source inherits Rectangle {
                 border-radius: 9px;
                 border-width: root.chosen ? 5.5px : 1.5px;
                 border-color: root.chosen ? Theme.ink : Theme.focus;
-                animate border-width { duration: Theme.quick; }
+                animate border-width, border-color { duration: Motion.smooth; easing: Motion.ease; }
             }
         }
     }
@@ -109,15 +112,29 @@ export component Settings inherits Rectangle {
     in-out property <string> address;
     in-out property <string> key;
     in-out property <string> api-model;
+    // Which of Services.all, and which one is connected.
+    in property <int> service;
+    in property <int> connected: -1;
+    in property <[Item]> api-models;
+    in property <int> api-chosen: -1;
+    // The service told which models it has.
+    in property <bool> api-listed;
     in property <string> api-says;
     in property <bool> api-wrong;
     in property <bool> api-busy;
     callback choose-plan(int);
     callback choose-effort(int);
+    callback choose-service(int);
+    callback choose-api-model(int);
+    callback search-models(string);
+    callback get-key;
     callback connect(string, string, string);
     callback flip-star;
     callback flip-pictures;
     callback choose-look(int);
+
+    property <bool> custom: root.service == Services.all.length - 1;
+    property <bool> local: root.service == Services.all.length - 2 || root.service == Services.all.length - 3;
 
     Flickable {
         content-height: page.preferred-height;
@@ -137,38 +154,72 @@ export component Settings inherits Rectangle {
                 for c[i] in root.connections: VerticalLayout {
                     if i > 0: Line { }
                     Source {
-                        icon: i == 2 ? Icons.plug : Icons.laptop;
+                        icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
+                            : root.connected >= 0 ? Services.all[root.connected].icon : Icons.plug;
+                        plain: i == 1 || (i == 2 && (root.connected < 0 || Services.all[root.connected].plain));
                         source: c;
                         chosen: i == root.plan;
                         clicked => { root.choose-plan(i); }
                     }
                 }
-                if root.plan == 2: VerticalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-bottom: 16px;
-                    spacing: 8px;
-                    Field { hint: "Address, like https://openrouter.ai/api/v1"; text <=> root.address; }
-                    Field { hint: "Key (leave empty for a model on this computer)"; secret: true; text <=> root.key; }
-                    Field { hint: "Model"; text <=> root.api-model; }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        padding-top: 4px;
-                        Words {
-                            text: root.api-says;
-                            color: root.api-wrong ? Theme.wrong : Theme.soft;
-                            font-size: Theme.small;
-                            wrap: word-wrap;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
+                // Only for one's own key: unfolds when that is chosen, and folds away again.
+                Rectangle {
+                    clip: true;
+                    height: root.plan == 2 ? panel.preferred-height : 0px;
+                    opacity: root.plan == 2 ? 1 : 0;
+                    animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                    panel := VerticalLayout {
+                        y: 0;
+                        width: 100%;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-bottom: 16px;
+                        spacing: 8px;
+                        Dropdown {
+                            label: "Service";
+                            options: Services.all;
+                            chosen: root.service;
+                            choose(i) => { root.choose-service(i); }
                         }
-                        VerticalLayout {
-                            alignment: center;
-                            TextButton {
-                                text: root.api-busy ? "Checking" : "Connect";
-                                strong: !root.api-busy;
-                                clicked => {
-                                    if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
+                        if root.custom: Field { hint: "Address, like http://localhost:8080/v1"; text <=> root.address; }
+                        if !root.local: Field {
+                            hint: root.custom ? "Key, if it needs one" : "Paste your key";
+                            secret: true;
+                            text <=> root.key;
+                        }
+                        if root.api-listed: Dropdown {
+                            label: "Model";
+                            text: root.api-model;
+                            searchable: true;
+                            options: root.api-models;
+                            chosen: root.api-chosen;
+                            choose(i) => { root.choose-api-model(i); }
+                            search(words) => { root.search-models(words); }
+                        }
+                        if root.custom && !root.api-listed: Field { hint: "Model"; text <=> root.api-model; }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            padding-top: 4px;
+                            if root.api-says == "" && !root.custom && !root.local: VerticalLayout {
+                                alignment: center;
+                                Link { text: "Get a key"; clicked => { root.get-key(); } }
+                            }
+                            Words {
+                                text: root.api-says;
+                                color: root.api-wrong ? Theme.wrong : Theme.soft;
+                                font-size: Theme.small;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                TextButton {
+                                    text: root.api-busy ? "Checking" : "Connect";
+                                    strong: !root.api-busy;
+                                    clicked => {
+                                        if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
+                                    }
                                 }
                             }
                         }
