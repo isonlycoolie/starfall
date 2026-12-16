@@ -68,3 +68,69 @@ pub fn wait_until_still(ms: u64) -> bool {
     !stopped()
 }
 
+// Windows marks every event that came from a program. Anything unmarked is the person's own hand.
+
+unsafe extern "system" fn on_mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code >= 0 && (*(l.0 as *const MSLLHOOKSTRUCT)).flags & LLMHF_INJECTED == 0 {
+        LAST_TOUCH.store(now(), SeqCst);
+        // A bumped desk is a few events, a hand is many. A real press counts at once.
+        let meant = w.0 as u32 != WM_MOUSEMOVE || MOVES.fetch_add(1, SeqCst) >= 6;
+        if ACTING.load(SeqCst) && meant {
+            TOUCHED.store(true, SeqCst)
+        }
+    }
+    CallNextHookEx(None, code, w, l)
+}
+
+unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let key = &*(l.0 as *const KBDLLHOOKSTRUCT);
+    let theirs = key.flags.0 & LLKHF_INJECTED.0 == 0 && matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+    if code >= 0 && theirs {
+        LAST_TOUCH.store(now(), SeqCst);
+        if ACTING.load(SeqCst) {
+            if key.vkCode == VK_ESCAPE.0 as u32 {
+                stop();
+                TOUCHED.store(true, SeqCst);
+                return LRESULT(1);
+            }
+            // Swallow their first key: it was meant for another window, not the field we are in.
+            if !TOUCHED.swap(true, SeqCst) {
+                return LRESULT(1);
+            }
+        } else if key.vkCode == VK_ESCAPE.0 as u32 {
+            stop()
+        }
+    }
+    CallNextHookEx(None, code, w, l)
+}
+
+unsafe extern "system" fn on_change(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, _: i32, _: u32, _: u32) {
+    if object != OBJID_CURSOR.0 && object != OBJID_CARET.0 {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        CHANGED.lock().unwrap().get_or_insert_default().insert(pid, now());
+    }
+}
+
+/// Starts watching, once. Without it starfall could not give way, so it must not drive.
+pub(super) fn watch() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        let (ready, watching) = mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), None, 0);
+            let keys = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), None, 0);
+            for (from, to) in [
+                (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND),
+                (EVENT_OBJECT_CREATE, EVENT_OBJECT_ACCELERATORCHANGE),
+            ] {
+                SetWinEventHook(from, to, None, Some(on_change), 0, 0, WINEVENT_OUTOFCONTEXT);
+            }
+            let _ = ready.send(mouse.is_ok() && keys.is_ok());
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).as_bool() {}
+        });
+        assert!(watching.recv().unwrap_or(false), "cannot notice the person's hand, so not driving");
+        LAST_TOUCH.store(now(), SeqCst); // begin only once they have let go
+    });
+}
