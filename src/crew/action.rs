@@ -125,3 +125,42 @@ impl Action {
         matches!(self, Action::Find(_) | Action::Look | Action::Join | Action::Ask(_) | Action::Done(_))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Action::*, Target::*, *};
+
+    fn read(s: &str) -> Action {
+        Action::read(s).unwrap().unwrap()
+    }
+
+    #[test]
+    fn targets_are_names_ids_or_points() {
+        assert_eq!(read(r#"press "Save as""#), Press(Name("Save as".into())));
+        assert_eq!(read("press 12"), Press(Id(12)));
+        assert_eq!(read("double 10,20.6"), Double(At(10, 20)));
+        assert_eq!(read("press A1"), Press(Name("A1".into())));
+        assert!(Action::read("press").is_err());
+    }
+    #[test]
+    fn text_keeps_its_quotes_and_lines() {
+        assert_eq!(read(r#"type "a \"b\"\nc""#), Type("a \"b\"\nc".into()));
+        assert_eq!(read(r#"set 4 "new name""#), Set(Id(4), "new name".into()));
+        assert_eq!(read(r#"done "It is "Pro" now""#), Done("It is \"Pro\" now".into()));
+    }
+    #[test]
+    fn expectations_may_leave_out_the_value() {
+        assert_eq!(read(r#"expect "Bold" on"#), Expect(Name("Bold".into()), Some("on".into())));
+        assert_eq!(read(r#"expect 7 = "42""#), Expect(Id(7), Some("42".into())));
+        assert_eq!(read(r#"expect "Saved""#), Expect(Name("Saved".into()), None));
+    }
+    #[test]
+    fn waiting_takes_words_or_time() {
+        assert_eq!(read("wait 200"), Pause(200));
+        assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into()));
+    }
+    #[test]
+    fn prose_is_not_an_action() {
+        assert_eq!(Action::read("Now I will open it").unwrap(), None);
+    }
+}
