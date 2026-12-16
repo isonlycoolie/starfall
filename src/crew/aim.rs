@@ -26,7 +26,7 @@ impl Worker {
     pub(super) fn aim(&mut self, t: &Target) -> Result<Aim, String> {
         match t {
             Target::Name(name) => self.named(name).map(|c| Aim::Control(Box::new(c))),
-            Target::At(x, y) => Ok(Aim::Point(self.point((*x, *y)))),
+            Target::At(..) | Target::Seen(..) => self.place(t).map(Aim::Point),
             Target::Id(id) => {
                 let c = self.known.get(*id).ok_or(format!("{id} is gone"))?;
                 Ok(Aim::Control(Box::new(c.clone())))

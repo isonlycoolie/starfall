@@ -6,6 +6,7 @@ mod change;
 mod hold;
 mod pace;
 mod prove;
+mod see;
 mod session;
 mod team;
 mod wait;

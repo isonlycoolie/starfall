@@ -1,5 +1,5 @@
 //! Carrying out one action.
-use super::{action::Action, aim::Aim, worker::*};
+use super::{action::*, aim::Aim, worker::*};
 use crate::desktop::{self, frame, front, launch, open, pid, title, visible};
 use crate::feed::{is_surface, middle, Control, Kind};
 use crate::hand::person::{self, quiet};
@@ -149,8 +149,8 @@ impl Worker {
         self.hand()?.type_text(text, w)
     }
 
-    fn drag(&mut self, points: &[(i32, i32)]) -> Result<(), String> {
-        let path: Vec<POINT> = points.iter().map(|p| self.point(*p)).collect();
+    fn drag(&mut self, points: &[Target]) -> Result<(), String> {
+        let path: Vec<POINT> = points.iter().map(|p| self.place(p)).collect::<Result<_, _>>()?;
         // Dragging from its edge resizes a drawing area instead of drawing on it. Say so at once.
         let holds = |c: &Control, p: &POINT| {
             p.x >= c.rect.left - 8 && p.x <= c.rect.right + 8 && p.y >= c.rect.top - 8 && p.y <= c.rect.bottom + 8
