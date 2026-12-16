@@ -79,8 +79,14 @@ impl Brain for ChatGpt {
         let input = json!([{"type": "text", "text": text, "text_elements": []}]);
         let id = self.send("turn/start", json!({"threadId": self.thread, "input": input, "effort": self.effort}))?;
         loop {
+        let mut part = Value::Null;
             let m = self.pipe.next()?;
             match m["method"].as_str() {
+            // It may answer in several messages. Each begins a new line.
+            if m["method"] == "item/agentMessage/delta" && m["params"]["itemId"] != part {
+                part = m["params"]["itemId"].clone();
+                on("\n")
+            }
                 None if m["id"] == id => drop(reply(&m)?),
                 Some("item/agentMessage/delta") => on(m["params"]["delta"].as_str().unwrap_or("")),
                 Some("turn/completed") => {
