@@ -100,4 +100,46 @@ impl Team {
     pub fn has_owner(&self, w: Window) -> bool {
         self.owner.lock().unwrap().contains_key(&w)
     }
+
+    /// Gives a job to another worker, with its own conversation and window.
+    pub fn start_helper(self: &Arc<Team>, job: String) {
+        let team = self.clone();
+        let id = {
+            let mut h = team.helpers.lock().unwrap();
+            h.started += 1;
+            h.started + 1
+        };
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            let (outcome, report) = match (team.pool.take(), Worker::new(id, team.clone())) {
+                (Ok(mut brain), Ok(mut w)) => (w.run(&mut *brain, &job), w.report),
+                (Err(e), _) | (_, Err(e)) => (Outcome::Failed(e), Report::default()),
+            };
+            let said = match outcome {
+                Outcome::Done(x) => x,
+                Outcome::Asks(x) => format!("needs the person: {x}"),
+                Outcome::Failed(x) => format!("could not: {x}"),
+                Outcome::Stopped => "was stopped".into(),
+            };
+            team.owner.lock().unwrap().retain(|_, o| *o != id); // its windows are free again
+            let mut h = team.helpers.lock().unwrap();
+            h.answers.push(format!("WORKER on {job:?} says: {said} ({:.0} s)", start.elapsed().as_secs_f64()));
+            h.report.by_hand += report.by_hand;
+            h.report.actions += report.actions;
+            h.report.workers += 1;
+            team.bell.notify_all();
+        });
+    }
+    /// Waits for `count` helpers and returns what they found.
+    pub fn answers(&self, count: usize) -> String {
+        let mut h = self.helpers.lock().unwrap();
+        while h.answers.len() < count && !person::stopped() {
+            h = self.bell.wait_timeout(h, Duration::from_millis(100)).unwrap().0
+        }
+        h.answers.drain(..).collect::<Vec<_>>().join("\n") + "\nAll workers have finished.\n"
+    }
+    /// What the helpers did since the last time this was asked.
+    pub fn helpers_report(&self) -> Report {
+        std::mem::take(&mut self.helpers.lock().unwrap().report)
+    }
 }
