@@ -39,3 +39,74 @@ component Entry inherits Rectangle {
         }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// One of several, opened to choose. Long lists can be searched.
+export component Dropdown inherits Rectangle {
+    in property <[Item]> options;
+    in property <int> chosen: -1;
+    // What to show when closed.
+    in property <string> text: root.chosen >= 0 && root.chosen < root.options.length ? root.options[root.chosen].name : "";
+    in property <string> label;
+    in property <bool> searchable;
+    callback choose(int);
+    callback search(string);
+
+    property <bool> has-icon: root.chosen >= 0 && root.chosen < root.options.length && root.options[root.chosen].icon.width > 0;
+    // A short list shows whole. A long one ends in half a row, so that one sees it goes on.
+    property <length> all: 12px + 34px * root.options.length;
+    property <length> tall: (root.searchable ? 40px + min(root.all, 267px) : min(root.all, 420px));
+    // Below the field, or above it, or wherever the window has room.
+    property <length> at: root.absolute-position.y;
+    property <length> bottom: 550px;
+    property <length> top: root.at + root.height + 6px + root.tall <= root.bottom ? root.at + root.height + 6px
+        : root.at - root.tall - 6px >= 30px ? root.at - root.tall - 6px : root.bottom - root.tall;
+
+    height: 36px;
+    border-radius: 10px;
+    background: touch.has-hover ? Theme.hover : Theme.canvas;
+    border-width: 1px;
+    border-color: Theme.edge;
+    animate background { duration: Motion.quick; }
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.text;
+    accessible-expandable: true;
+    accessible-expanded: false;
+    accessible-action-default => { root.open(); }
+    accessible-action-expand => { root.open(); }
+
+    function open() {
+        root.search("");
+        menu.show();
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.options[root.chosen].icon; tint: root.options[root.chosen].plain ? Theme.ink : transparent; }
+        }
+        Words {
+            text: root.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.down; width: 16px; height: 16px; } }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+
+    menu := PopupWindow {
+        y: root.top - root.at;
+        x: 0;
+        width: root.width;
+        height: root.tall;
+        close-policy: close-on-click-outside;
+        // It grows out of the field it belongs to.
+        sheet := Rectangle {
+            property <bool> grown;
+            height: self.grown ? root.tall : root.height;
