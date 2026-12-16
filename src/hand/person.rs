@@ -14,6 +14,7 @@ static ACTING: AtomicBool = AtomicBool::new(false);
 static TOUCHED: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+static SPEAKS: AtomicBool = AtomicBool::new(false);
 static MOVES: AtomicU32 = AtomicU32::new(0);
 static LAST_TOUCH: AtomicU64 = AtomicU64::new(0);
 /// When each program last said something of its own changed.
@@ -45,6 +46,13 @@ pub fn gave_up() -> bool {
 /// The person said something new: leave the rest of this step and hear them.
 pub fn interrupt(on: bool) {
     INTERRUPTED.store(on, SeqCst)
+}
+/// Someone seems to speak: wait at the next safe place until it is known what they want.
+pub fn speaks(on: bool) {
+    SPEAKS.store(on, SeqCst)
+}
+pub fn is_speaking() -> bool {
+    SPEAKS.load(SeqCst) && !stopped()
 }
 pub fn stop() {
     STOP.store(true, SeqCst)
