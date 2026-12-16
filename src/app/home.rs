@@ -203,3 +203,73 @@ impl Home {
             self.set_time("".into());
             self.set_busy(true)
         }
+        // Out of the way: the person watches the work itself.
+        let _ = self.app.hide();
+        self.show_companion()
+    }
+    pub fn stop(&self) {
+        if self.busy() {
+            person::stop();
+            self.ended(Outcome::Stopped, Report::default())
+        }
+    }
+    fn hear(&self, news: News) {
+        // Word of a question that was stopped may still come while the next one runs.
+        let now = self.began.borrow().map(|b| b.0);
+        match news {
+            News::Step(of, words) if now == Some(of) => self.set_step(words.into()),
+            News::Ended(of, outcome, report) if now == Some(of) => self.ended(outcome, report),
+            _ => {}
+        }
+    }
+    fn ended(&self, outcome: Outcome, report: Report) {
+        // Stop was pressed: the person has already seen the end.
+        let Some((_, began)) = self.began.borrow_mut().take() else { return };
+        let (asks, failed) = (matches!(outcome, Outcome::Asks(_)), matches!(outcome, Outcome::Failed(_)));
+        let text = match outcome {
+            Outcome::Done(x) | Outcome::Asks(x) | Outcome::Failed(x) => x,
+            Outcome::Stopped => "Stopped.".into(),
+        };
+        let spent = if report.seconds > 0.0 { report.seconds } else { began.elapsed().as_secs_f64() };
+        self.said.push(Message { mine: false, failed, text: text.clone().into(), note: seconds(spent) });
+        self.set_busy(false);
+        self.set_step("".into());
+        self.say(text, asks)
+    }
+
+    pub fn listen(&self, spot: Spot) {
+        if self.voice.borrow().is_some() {
+            return self.stop_listening();
+        }
+        self.app.set_listening(true);
+        self.companion.set_listening(true);
+        self.refresh_mood();
+        *self.voice.borrow_mut() = Some((spot, Voice::start(&self.words(spot))))
+    }
+    pub fn stop_listening(&self) {
+        self.app.set_listening(false);
+        self.companion.set_listening(false);
+        if let Some((_, v)) = self.voice.borrow_mut().take() {
+            v.stop()
+        }
+        self.refresh_mood()
+    }
+    fn words(&self, spot: Spot) -> SharedString {
+        if spot == Spot::Window {
+            self.app.get_words()
+        } else {
+            self.companion.get_words()
+        }
+    }
+    fn tick(&self) {
+        if let Some((_, began)) = *self.began.borrow() {
+            self.set_time(format!("{} s", began.elapsed().as_secs()).into())
+        }
+        self.follow_drag();
+        let spot = self.voice.borrow().as_ref().map(|v| v.0);
+        let Some(words) = spot.map(|s| self.words(s)) else { return };
+        if self.voice.borrow_mut().as_mut().is_some_and(|v| v.1.finished(&words)) {
+            self.send(&words)
+        }
+    }
+}
