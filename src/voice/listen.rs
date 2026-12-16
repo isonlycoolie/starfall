@@ -72,3 +72,37 @@ pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn silence_is_silent_and_speech_is_not() {
+        assert_eq!(loudness(&[0.0; PIECE]), 0.0);
+        assert!(loudness(&[0.1; PIECE]) > 0.8);
+    }
+    /// Needs the voice files, and recordings in the folder STARFALL_WAVS.
+    #[test]
+    #[ignore]
+    fn recordings_become_sentences() {
+        let folder = std::env::var("STARFALL_WAVS").unwrap();
+        let mut ears = Ears::new().unwrap();
+        let said = RefCell::new(vec![]);
+        let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).collect();
+        files.sort();
+        for f in files {
+            let bytes = std::fs::read(f).unwrap();
+            let mut sound: Vec<f32> =
+                bytes[46..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+            sound.resize(sound.len() + RATE, 0.0);
+            for piece in sound.chunks_exact(PIECE) {
+                ears.hear(piece, true, &|h| {
+                    if let Heard::Said(s) = h {
+                        said.borrow_mut().push(s)
+                    }
+                })
+            }
+        }
+        println!("{:#?}", said.borrow());
+        assert!(said.borrow().iter().any(|s| s.contains("Scroll down")));
+    }
+}
