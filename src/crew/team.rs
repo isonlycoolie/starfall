@@ -45,3 +45,59 @@ struct Helpers {
     answers: Vec<String>,
     report: Report,
 }
+
+pub struct Team {
+    pub programs: Vec<Program>,
+    pub pool: Arc<Pool>,
+    pub tell: Box<dyn Fn(Event) + Send + Sync>,
+    /// Empty while a worker holds it.
+    hand: Mutex<Option<Hand>>,
+    free: Condvar,
+    /// Workers that want the hand right now.
+    queue: AtomicUsize,
+    /// Windows the person had open before the job.
+    pub theirs: Mutex<HashSet<Window>>,
+    /// Which worker each window belongs to.
+    owner: Mutex<HashMap<Window, usize>>,
+    helpers: Mutex<Helpers>,
+    bell: Condvar,
+}
+
+impl Team {
+    pub fn new(hand: Hand, programs: Vec<Program>, pool: Arc<Pool>, tell: Box<dyn Fn(Event) + Send + Sync>) -> Team {
+        let (theirs, owner) = Default::default();
+        let (queue, helpers, bell, free) = Default::default();
+        Team { programs, pool, tell, hand: Mutex::new(Some(hand)), free, queue, theirs, owner, helpers, bell }
+    }
+    pub fn take_hand(&self) -> Hand {
+        self.queue.fetch_add(1, SeqCst);
+        let mut place = self.hand.lock().unwrap();
+        let hand = loop {
+            if let Some(h) = place.take() {
+                break h;
+            }
+            place = self.free.wait(place).unwrap()
+        };
+        self.queue.fetch_sub(1, SeqCst);
+        hand
+    }
+    pub fn give_back(&self, hand: Hand) {
+        *self.hand.lock().unwrap() = Some(hand);
+        self.free.notify_one()
+    }
+    pub fn someone_needs_the_hand(&self) -> bool {
+        self.queue.load(SeqCst) > 0
+    }
+    /// Is this window another worker's?
+    pub fn belongs_to_another(&self, w: Window, me: usize) -> bool {
+        self.owner.lock().unwrap().get(&w).is_some_and(|o| *o != me)
+    }
+    pub fn claim(&self, w: Window, me: usize) {
+        if w != 0 {
+            self.owner.lock().unwrap().entry(w).or_insert(me);
+        }
+    }
+    pub fn has_owner(&self, w: Window) -> bool {
+        self.owner.lock().unwrap().contains_key(&w)
+    }
+}
