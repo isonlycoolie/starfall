@@ -1,0 +1,60 @@
+//! One long conversation by voice: the microphone stays open, and every sentence goes where it belongs.
+use super::home::{on_window, Home};
+use crate::hand::person;
+use crate::voice::{fetch, ready, Heard, Voice, MEGABYTES};
+use slint::{Timer, TimerMode};
+use std::cell::{Cell, RefCell};
+use std::time::Duration;
+
+#[derive(Default)]
+pub struct Listening {
+    voice: RefCell<Option<Voice>>,
+    fetching: Cell<bool>,
+    tuck: Timer,
+}
+
+/// Said on its own this means now, without asking any AI.
+fn means_stop(words: &str) -> bool {
+    let plain: String = words.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
+    let mut words = plain.split_whitespace().peekable();
+    words.peek().is_some() && words.all(|w| w == "stop")
+}
+
+impl Home {
+    /// The microphone button: on until it is pressed again.
+    pub fn listen(&self) {
+        if self.is_listening() {
+            return self.stop_listening();
+        }
+        if !ready() {
+            return self.fetch_voice();
+        }
+        self.note("Getting ready to listen");
+        *self.listening.voice.borrow_mut() = Some(Voice::start(|heard| on_window(move |h| h.heard(heard))))
+    }
+    pub fn is_listening(&self) -> bool {
+        self.listening.voice.borrow().is_some()
+    }
+    pub fn stop_listening(&self) {
+        *self.listening.voice.borrow_mut() = None;
+        person::speaks(false);
+        self.show_listening(false);
+        self.note("");
+        self.hearing("")
+    }
+    fn show_listening(&self, on: bool) {
+        self.app.set_listening(on);
+        self.companion.set_listening(on);
+        self.app.set_voice(0.0);
+        self.companion.set_voice(0.0);
+        self.refresh_mood()
+    }
+    /// Something about the voice itself, where one would write.
+    fn note(&self, words: &str) {
+        self.app.set_voice_note(words.into())
+    }
+    fn hearing(&self, words: &str) {
+        self.app.set_hearing(words.into());
+        self.companion.set_hearing(words.into())
+    }
+
