@@ -1,24 +1,46 @@
-import { Palette } from "std-widgets.slint";
+import "../assets/fonts/Inter-Regular.ttf";
+import "../assets/fonts/Inter-Medium.ttf";
+import "../assets/fonts/Inter-SemiBold.ttf";
 
-// Night sky and daylight. One accent: the colour of a falling star.
+// White or charcoal, and nothing else. Colour is kept for the star when it is awake.
 export global Theme {
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> surface: dark ? #12141d : #fcfbf8;
-    out property <color> raised: dark ? #1c1f2c : #f1efe9;
-    out property <color> pressed: dark ? #272b3c : #e6e3da;
-    out property <color> line: dark ? #262a39 : #e5e2d9;
-    out property <color> ink: dark ? #f3f4f9 : #171923;
-    out property <color> soft: dark ? #9aa0b8 : #6a6e80;
-    out property <color> faint: dark ? #666c85 : #9b9eac;
-    out property <color> star: dark ? #ffd27a : #c98a12;
-    out property <color> sky: dark ? #8f9bff : #4b57d6;
-    out property <color> wrong: dark ? #ff8f8f : #b93a3a;
-    out property <color> shade: dark ? #00000099 : #20243a30;
+    in property <bool> dark;
 
-    out property <string> font: "Segoe UI Variable Text";
-    out property <string> display: "Segoe UI Variable Display";
-    out property <length> big: 19px;
+    // Surfaces, from the window up.
+    out property <color> canvas: root.dark ? #212121 : #ffffff;
+    out property <color> well: root.dark ? #1b1b1b : #f3f3f3;
+    out property <color> card: root.dark ? #282828 : #fafafa;
+    out property <color> raised: root.dark ? #303030 : #ffffff;
+    out property <color> bubble: root.dark ? #303030 : #f3f3f3;
+    out property <color> menu: root.dark ? #2a2a2a : #ffffff;
+    out property <color> chosen: root.dark ? #343434 : #ffffff;
+    out property <color> hover: root.dark ? #343434 : #efefef;
+    out property <color> pressed: root.dark ? #3e3e3e : #e5e5e5;
+
+    out property <color> line: root.dark ? #343434 : #ebebeb;
+    out property <color> edge: root.dark ? #3d3d3d : #dedede;
+    out property <color> focus: root.dark ? #5a5a5a : #b4b4b4;
+
+    out property <color> ink: root.dark ? #ececec : #0d0d0d;
+    out property <color> soft: root.dark ? #a3a3a3 : #5d5d5d;
+    out property <color> faint: root.dark ? #808080 : #8a8a8a;
+    // The one thing to press, and what is written on it.
+    out property <color> strong: root.dark ? #ffffff : #0d0d0d;
+    out property <color> strong-hover: root.dark ? #e2e2e2 : #333333;
+    out property <color> strong-off: root.dark ? #6b6b6b : #d4d4d4;
+    out property <color> on-strong: root.dark ? #212121 : #ffffff;
+
+    out property <color> glow: root.dark ? #ffd27a : #eda31a;
+    out property <color> asks: root.dark ? #6b5a35 : #f0d596;
+    out property <color> good: root.dark ? #7fd69b : #2f9e57;
+    out property <color> wrong: root.dark ? #ff9a8f : #c9372c;
+    out property <color> selection: root.dark ? #4d6a9a : #b9d6fb;
+    out property <color> shade: root.dark ? #00000099 : #00000038;
+
+    out property <string> font: "Inter";
+    out property <length> title: 23px;
     out property <length> text: 14px;
     out property <length> small: 12px;
     out property <duration> quick: 140ms;
+    out property <duration> smooth: 260ms;
 }
