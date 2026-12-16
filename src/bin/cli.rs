@@ -4,10 +4,12 @@ use starfall::crew::{Event, Outcome, Session, RULES};
 use starfall::desktop::{open, programs, title, use_real_pixels};
 use starfall::feed::{Known, Watch};
 use starfall::hand::Hand;
+use starfall::sight::Sight;
 use std::time::{Duration, Instant};
 
 const HELP: &str = "starfall-cli go [--chatgpt] [-m model] [-e effort] [-v] <job>
 starfall-cli state <window title>    what the AI would be told about a window
+starfall-cli see <window title> <file.png>    what it would be shown if it asked
 starfall-cli programs                what this machine can open";
 
 fn main() {
@@ -17,6 +19,7 @@ fn main() {
     match command.as_str() {
         "go" => go(args),
         "state" => state(&args.join(" ")),
+        "see" if args.len() == 2 => see(&args[0], &args[1]),
         "programs" => programs().iter().for_each(|p| println!("{}", p.name)),
         _ => println!("{HELP}"),
     }
@@ -67,6 +70,19 @@ fn go(mut args: Vec<String>) {
         "\n{:.1} s (and {:.1} s waiting for you), {} turns, {} actions, {} workers. A person's hands alone: about {:.0} s, {:.1}x",
         r.seconds, r.polite, r.turns, r.actions, r.workers, r.by_hand, r.by_hand / r.seconds
     );
+}
+
+/// What the AI would be shown, written to a file, to check it by eye.
+fn see(name: &str, file: &str) {
+    let start = Instant::now();
+    let found = open().into_iter().find(|w| title(*w).contains(name)).ok_or("no such window".to_string());
+    match found.and_then(|w| Sight::of(w, None, None)) {
+        Ok(s) => {
+            println!("{}x{}, {} KB in {:?}", s.width, s.height, s.png.len() / 1024, start.elapsed());
+            let _ = std::fs::write(file, s.bytes());
+        }
+        Err(e) => println!("{e}"),
+    }
 }
 
 fn state(name: &str) {
