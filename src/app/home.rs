@@ -148,3 +148,64 @@ impl Home {
         let _ = self.app.hide();
     }
 
+    fn send(&self, words: &str) {
+        let words = words.trim();
+        if words.is_empty() {
+            return;
+        }
+        self.stop_listening();
+        self.asked.set(self.asked.get() + 1);
+        self.engine.ask(self.asked.get(), words.into());
+        *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
+        self.app.set_asked(words.into());
+        self.app.set_words("".into());
+        self.app.set_step("Thinking".into());
+        self.show(Mode::Working)
+    }
+    fn hear(&self, news: News) {
+        // Word of a question that was stopped may still come while the next one runs.
+        let now = self.began.borrow().map(|b| b.0);
+        match news {
+            News::Step(of, words) if now == Some(of) => self.app.set_step(words.into()),
+            News::Ended(of, outcome, report) if now == Some(of) => self.ended(outcome, report),
+            _ => {}
+        }
+    }
+    fn ended(&self, outcome: Outcome, report: Report) {
+        // Stop was pressed: the person has already seen the end.
+        let Some((_, began)) = self.began.borrow_mut().take() else { return };
+        let (mode, said) = match outcome {
+            Outcome::Done(x) => (Mode::Done, x),
+            Outcome::Asks(x) => (Mode::Asking, x),
+            Outcome::Failed(x) => (Mode::Failed, x),
+            Outcome::Stopped => (Mode::Done, "Stopped.".into()),
+        };
+        self.app.set_said(said.into());
+        let spent = if report.seconds > 0.0 { report.seconds } else { began.elapsed().as_secs_f64() };
+        self.app.set_spent(seconds(spent));
+        self.show(mode)
+    }
+
+    fn listen(&self) {
+        if self.voice.borrow().is_some() {
+            return self.stop_listening();
+        }
+        self.app.set_listening(true);
+        *self.voice.borrow_mut() = Some(Voice::start(&self.app.get_words()))
+    }
+    fn stop_listening(&self) {
+        self.app.set_listening(false);
+        if let Some(v) = self.voice.borrow_mut().take() {
+            v.stop()
+        }
+    }
+    fn tick(&self) {
+        if let Some((_, began)) = *self.began.borrow() {
+            self.app.set_spent(seconds(began.elapsed().as_secs_f64()))
+        }
+        let words = self.app.get_words();
+        if self.voice.borrow_mut().as_mut().is_some_and(|v| v.finished(&words)) {
+            self.send(&words)
+        }
+    }
+}
