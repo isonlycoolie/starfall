@@ -22,6 +22,8 @@ pub struct Spoken {
     shown: Cell<usize>,
     letters: Timer,
     shape: Timer,
+    /// The part of the window that exists.
+    part: Cell<RECT>,
     dragged: Cell<bool>,
 }
 
@@ -63,7 +65,8 @@ impl Home {
         OURS[1].store(w, SeqCst);
         window::be_a_tool(w);
         window::let_clicks_through(w, false);
-        self.only_the_card()
+        self.spoken.part.take();
+        self.show_only(self.card())
     }
     pub fn hide_companion(&self) {
         self.stop_listening();
@@ -120,18 +123,27 @@ impl Home {
 
     /// Growing needs the room at once; shrinking gives it up when the card has arrived.
     fn reshape(&self) {
-        if let Some(w) = self.handle(Spot::Companion) {
-            window::everywhere(w)
-        }
-        self.spoken.shape.start(TimerMode::SingleShot, CHANGING, || on_window(|h| h.only_the_card()))
+        let (was, next) = (self.spoken.part.get(), self.card());
+        self.show_only(RECT {
+            left: was.left.min(next.left),
+            top: was.top.min(next.top),
+            right: was.right.max(next.right),
+            bottom: next.bottom,
+        });
+        self.spoken.shape.start(TimerMode::SingleShot, CHANGING, || on_window(|h| h.show_only(h.card())))
     }
-    fn only_the_card(&self) {
-        let (c, Some(w)) = (&self.companion, self.handle(Spot::Companion)) else { return };
+    fn show_only(&self, part: RECT) {
+        if let Some(w) = self.handle(Spot::Companion).filter(|_| self.spoken.part.replace(part) != part) {
+            window::only(w, part)
+        }
+    }
+    /// Where the card is in its window, with the room for its shadow.
+    fn card(&self) -> RECT {
+        let c = &self.companion;
         let real = |v: f32| (v * c.window().scale_factor()).round() as i32;
         let (wide, tall) = (c.get_card_width() + 2.0 * ROOM, c.get_card_height() + 2.0 * ROOM);
         let left = (SIZE.0 - wide) / 2.0;
-        let part = RECT { left: real(left), top: real(SIZE.1 - tall), right: real(left + wide), bottom: real(SIZE.1) };
-        window::only(w, part)
+        RECT { left: real(left), top: real(SIZE.1 - tall), right: real(left + wide), bottom: real(SIZE.1) }
     }
     pub fn follow_drag(&self) {
         let Some(w) = self.handle(Spot::Companion).filter(|_| self.spoken.dragged.get()) else { return };

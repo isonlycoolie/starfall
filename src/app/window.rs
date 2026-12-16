@@ -93,24 +93,23 @@ pub fn let_clicks_through(w: Window, through: bool) {
     }
 }
 
-/// Only this part of the window exists: the rest neither shows nor takes clicks.
+/// Only this part of the window exists: the rest neither shows nor takes clicks. Windows is not to draw anything
+/// itself, since it would do so in white.
 pub fn only(w: Window, r: RECT) {
     unsafe {
         let part = CreateRectRgn(r.left, r.top, r.right, r.bottom);
-        SetWindowRgn(hwnd(w), Some(part), true);
+        SetWindowRgn(hwnd(w), Some(part), false);
     }
 }
 
-/// The whole window again.
-pub fn everywhere(w: Window) {
-    unsafe { SetWindowRgn(hwnd(w), None, true) };
-}
-
-/// Not in the taskbar or Alt+Tab, and it never takes the keyboard by appearing.
+/// Not in the taskbar or Alt+Tab, it never takes the keyboard by appearing, and it has no frame that Windows could
+/// draw for a moment.
 pub fn be_a_tool(w: Window) {
     unsafe {
         let now = GetWindowLongPtrW(hwnd(w), GWL_EXSTYLE);
         let next = (now | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
         SetWindowLongPtrW(hwnd(w), GWL_EXSTYLE, next);
+        let frame = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 as isize;
+        SetWindowLongPtrW(hwnd(w), GWL_STYLE, GetWindowLongPtrW(hwnd(w), GWL_STYLE) & !frame);
     }
 }
