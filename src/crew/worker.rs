@@ -85,6 +85,98 @@ impl Worker {
         (self.team.tell)(Event::Note { worker: self.id, text })
     }
 
+    /// Works on a job, or goes on with the conversation, until there is an answer.
+    pub fn run(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
+        let outcome = self.converse(brain, job);
+        self.release();
+        outcome
+    }
+
+    fn converse(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
+        let mut text = self.brief(job);
+        self.window = front();
+        for _ in 0..MOST_TURNS {
+            let (start, mut first) = (Instant::now(), None);
+            let mut turn = Turn::default();
+            let said = brain.ask(&text, &mut |words| {
+                first.get_or_insert_with(|| start.elapsed());
+                turn.hear(words, self)
+            });
+            turn.hear("\n", self);
+            self.report.turns += 1;
+            if person::stopped() {
+                return Outcome::Stopped;
+            }
+            if let Err(e) = said {
+                return Outcome::Failed(format!("the AI stopped: {e}"));
+            }
+            let reading = Instant::now();
+            text = match self.after(turn) {
+                Ok(next) => next,
+                Err(outcome) => return outcome,
+            };
+            let thought = first.unwrap_or_default();
+            let told = text.clone();
+            (self.team.tell)(Event::Turn { worker: self.id, told, thought, read: reading.elapsed() });
+        }
+        Outcome::Failed("it took too many turns".into())
+    }
+
+    fn brief(&self, job: &str) -> String {
+        let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
+        let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
+        if self.report.turns > 0 {
+            return format!("OPEN WINDOWS {windows}\nTHE PERSON SAYS {job}");
+        }
+        let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
+        format!("PROGRAMS {programs}\nOPEN WINDOWS {windows}\nJOB {job}")
+    }
+
+    /// What to tell the AI next, or how it ended.
+    fn after(&mut self, turn: Turn) -> Result<String, Outcome> {
+        let (mut join, mut find) = (false, None);
+        match turn.end {
+            Some(Action::Ask(question)) => return Err(Outcome::Asks(question)),
+            // "Done" counts only if everything before it held and what was typed is really there.
+            Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
+                if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
+                    return Err(Outcome::Done(answer));
+                }
+            }
+            Some(Action::Done(_) | Action::Join) => join = true,
+            Some(Action::Find(words)) => find = Some(words),
+            _ => {}
+        }
+        let mut text = self.state(find.as_deref(), join);
+        if join {
+            self.release();
+            text += &self.team.answers(std::mem::take(&mut self.helpers))
+        }
+        if let Some(why) = turn.failed {
+            text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.")
+        }
+        Ok(text)
+    }
+
+    fn state(&mut self, find: Option<&str>, join: bool) -> String {
+        if self.window == 0 {
+            return "You have no window yet.\n".into();
+        }
+        let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
+        // An open menu closes if another window comes forward, so keep the hand until it is used.
+        if r.popups == 0 || join {
+            self.release()
+        }
+        let mut notes = String::new();
+        if self.team.belongs_to_another(r.window, self.id) {
+            notes += "THIS WINDOW BELONGS TO ANOTHER WORKER. Do nothing in it except make a new window of your own from it (the program's new-window command), then go on there.\n"
+        } else if !self.known.has_met(r.window) && self.team.theirs.lock().unwrap().contains(&r.window) {
+            notes += "This window was open before the job and may hold the person's own work: do not change that unless the job is about it. open \"App\" gives a fresh window.\n"
+        }
+        let lost = self.lost(&r);
+        notes + &self.known.state(&r, find) + &lost
+    }
+
     /// Does one action, giving way to the person as often as they need.
     fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
         if let Action::Also(job) = a {
