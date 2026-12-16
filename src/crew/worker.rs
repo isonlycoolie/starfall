@@ -251,7 +251,12 @@ impl Turn {
             *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
             return;
         }
-        if line.is_empty() || line.starts_with("```") || self.end.is_some() || self.failed.is_some() {
+        if line.is_empty()
+            || line.starts_with("```")
+            || self.end.is_some()
+            || self.failed.is_some()
+            || person::stopped()
+        {
             return;
         }
         let result = match Action::read(line) {
