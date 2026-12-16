@@ -88,7 +88,7 @@ impl Worker {
                 let either = alternatives(name);
                 r.controls.iter().filter(|c| either.iter().any(|w| mentions(c, w))).collect()
             }
-            Target::At(..) => vec![],
+            Target::At(..) | Target::Seen(..) => vec![],
         }
     }
 

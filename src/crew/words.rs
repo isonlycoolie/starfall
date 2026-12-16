@@ -8,7 +8,7 @@ fn named(t: &Target, known: &Known) -> Option<String> {
     let name = match t {
         Target::Name(n) => n.clone(),
         Target::Id(id) => known.get(*id).map(|c| c.name.clone()).filter(|n| !n.trim().is_empty())?,
-        Target::At(..) => return None,
+        Target::At(..) | Target::Seen(..) => return None,
     };
     Some(cut(&name, SHORT))
 }
@@ -33,6 +33,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Expect(..) => "Making sure".into(),
         Action::Find(words) => format!("Looking for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
         Action::Look => "Looking".into(),
+        Action::See(_) => "Looking at a picture of it".into(),
         Action::Also(_) => "Starting a second worker".into(),
         Action::Join => "Waiting for the other worker".into(),
         Action::Ask(_) => "Asking you".into(),

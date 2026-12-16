@@ -7,6 +7,17 @@ pub enum Target {
     Id(usize),
     /// Counted from the window's corner.
     At(i32, i32),
+    /// A spot in the last picture, written @x,y.
+    Seen(i32, i32),
+}
+
+/// What to take a picture of.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Part {
+    Whole,
+    Of(Target),
+    /// Two corners.
+    Box(Target, Target),
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -22,7 +33,7 @@ pub enum Action {
     Pick(Target, String),
     Type(String),
     Key(String),
-    Drag(Vec<(i32, i32)>),
+    Drag(Vec<Target>),
     Scroll(i32),
     Pause(u64),
     Wait(String),
@@ -30,6 +41,7 @@ pub enum Action {
     Expect(Target, Option<String>),
     Find(String),
     Look,
+    See(Part),
     Also(String),
     Join,
     Ask(String),
@@ -60,10 +72,21 @@ fn whole(s: &str) -> String {
     s.strip_suffix('"').unwrap_or(s).replace("\\n", "\n").replace("\\\"", "\"")
 }
 
-fn point(s: &str) -> Result<(i32, i32), String> {
+fn point(s: &str) -> Result<Target, String> {
     let number = |v: &str| v.trim().parse::<f64>().map(|v| v as i32).map_err(|_| format!("{s:?} is not a point"));
-    let (x, y) = s.split_once(',').ok_or(format!("{s:?} is not a point"))?;
-    Ok((number(x)?, number(y)?))
+    let (x, y) = s.trim_start_matches('@').split_once(',').ok_or(format!("{s:?} is not a point"))?;
+    let make = if s.starts_with('@') { Target::Seen } else { Target::At };
+    Ok(make(number(x)?, number(y)?))
+}
+
+fn part(s: &str) -> Result<Part, String> {
+    if s.trim().is_empty() {
+        return Ok(Part::Whole);
+    }
+    Ok(match target(s)? {
+        (a @ (Target::At(..) | Target::Seen(..)), more) => Part::Box(a, point(more)?),
+        (one, _) => Part::Of(one),
+    })
 }
 
 fn target(s: &str) -> Result<(Target, &str), String> {
@@ -72,8 +95,7 @@ fn target(s: &str) -> Result<(Target, &str), String> {
     }
     let (first, rest) = s.trim().split_once(' ').unwrap_or((s.trim(), ""));
     if first.contains(',') {
-        let (x, y) = point(first)?;
-        return Ok((Target::At(x, y), rest.trim()));
+        return Ok((point(first)?, rest.trim()));
     }
     match first.parse() {
         Ok(id) => Ok((Target::Id(id), rest.trim())),
@@ -113,6 +135,7 @@ impl Action {
             }
             "find" => Action::Find(text(rest)),
             "look" => Action::Look,
+            "see" => Action::See(part(rest)?),
             "also" => Action::Also(text(rest)),
             "join" => Action::Join,
             "ask" => Action::Ask(whole(rest)),
@@ -122,7 +145,8 @@ impl Action {
     }
     /// Does it end the AI's turn?
     pub fn ends_turn(&self) -> bool {
-        matches!(self, Action::Find(_) | Action::Look | Action::Join | Action::Ask(_) | Action::Done(_))
+        use Action::*;
+        matches!(self, Find(_) | Look | See(_) | Join | Ask(_) | Done(_))
     }
 }
 
@@ -141,6 +165,14 @@ mod tests {
         assert_eq!(read("double 10,20.6"), Double(At(10, 20)));
         assert_eq!(read("press A1"), Press(Name("A1".into())));
         assert!(Action::read("press").is_err());
+    }
+    #[test]
+    fn seeing_takes_a_part_a_box_or_nothing() {
+        assert_eq!(read("see"), See(Part::Whole));
+        assert_eq!(read(r#"see "Seat map""#), See(Part::Of(Name("Seat map".into()))));
+        assert_eq!(read("see 10,20 300,400"), See(Part::Box(At(10, 20), At(300, 400))));
+        assert_eq!(read("press @12,34"), Press(Seen(12, 34)));
+        assert_eq!(read("drag @1,2 3,4"), Drag(vec![Seen(1, 2), At(3, 4)]));
     }
     #[test]
     fn text_keeps_its_quotes_and_lines() {
