@@ -34,3 +34,78 @@ const PATTERNS: [UIA_PATTERN_ID; 5] = [
     UIA_SelectionItemPatternId,
     UIA_ExpandCollapsePatternId,
 ];
+unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
+    let Some(kind) = Kind::of(el.CachedControlType()?) else { return Ok(None) };
+    let (out_of_view, rect) = (el.CachedIsOffscreen()?.as_bool(), el.CachedBoundingRectangle()?);
+    if !out_of_view && rect.right <= rect.left {
+        return Ok(None);
+    }
+    let focused = el.CachedHasKeyboardFocus()?.as_bool();
+    let name = el.CachedName().unwrap_or_default().to_string();
+    let help = el.CachedHelpText().unwrap_or_default().to_string();
+    // What is in a password field is never read.
+    let value = if el.CachedIsPassword()?.as_bool() { String::new() } else { value(&el, kind, out_of_view, focused) };
+    Ok(Some(Control {
+        key: key(&el),
+        kind,
+        state: state(&el)?,
+        value,
+        shortcut: el.CachedAcceleratorKey().unwrap_or_default().to_string(),
+        help: if help == name { String::new() } else { help },
+        name,
+        out_of_view,
+        focused,
+        rect,
+        window,
+        el,
+    }))
+}
+
+unsafe fn value(el: &IUIAutomationElement, kind: Kind, out_of_view: bool, focused: bool) -> String {
+    if kind == Kind::Slider {
+        let p = el.GetCachedPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId);
+        return p.and_then(|p| p.CachedValue()).map(|v| v.to_string()).unwrap_or_default();
+    }
+    let p = el.GetCachedPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId);
+    let value = p.and_then(|p| p.CachedValue()).unwrap_or_default().to_string();
+    // Some places keep their words in a text layer instead of a value.
+    let layered = kind == Kind::Doc || (kind == Kind::Field && focused);
+    if value.is_empty() && layered && !out_of_view {
+        let p = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
+        return p.and_then(|p| p.DocumentRange()?.GetText(1500)).unwrap_or_default().to_string();
+    }
+    value
+}
+
+unsafe fn state(el: &IUIAutomationElement) -> Result<&'static str> {
+    if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId) {
+        match p.CachedExpandCollapseState()? {
+            ExpandCollapseState_Collapsed => return Ok("closed"),
+            ExpandCollapseState_Expanded => return Ok("open"),
+            _ => {}
+        }
+    }
+    if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
+        return Ok(if p.CachedToggleState()? == ToggleState_On { "on" } else { "off" });
+    }
+    if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
+        if p.CachedIsSelected()?.as_bool() {
+            return Ok("selected");
+        }
+    }
+    Ok(if el.CachedIsEnabled()?.as_bool() { "" } else { "disabled" })
+}
+
+unsafe fn key(el: &IUIAutomationElement) -> Vec<i32> {
+    let Ok(v) = el.GetCachedPropertyValue(UIA_RuntimeIdPropertyId) else { return vec![] };
+    let array = v.Anonymous.Anonymous.Anonymous.parray;
+    if array.is_null() {
+        return vec![];
+    }
+    let part = |i: i32| {
+        let mut x = 0i32;
+        let _ = SafeArrayGetElement(array, &i, &mut x as *mut _ as *mut _);
+        x
+    };
+    (0..=SafeArrayGetUBound(array, 1).unwrap_or(-1)).map(part).collect()
+}
