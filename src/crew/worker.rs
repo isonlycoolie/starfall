@@ -4,6 +4,7 @@ use crate::brain::Brain;
 use crate::desktop::{front, frozen, open, program_of, title, Window};
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
+use crate::sight::Sight;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,9 @@ pub struct Worker {
     pub(super) acted: Instant,
     pub(super) before: Option<Arc<Reading>>,
     pub(super) typed: Typed,
+    /// The last picture it was shown.
+    pub(super) sight: Option<Sight>,
+    pub(super) unsent: bool,
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
     helpers: usize,
@@ -103,7 +107,9 @@ impl Worker {
         for _ in 0..MOST_TURNS {
             let (start, mut first) = (Instant::now(), None);
             let mut turn = Turn::default();
-            let said = brain.ask(&text, &mut |words| {
+            let unsent = std::mem::take(&mut self.unsent);
+            let picture = self.sight.as_ref().filter(|_| unsent).map(|s| s.png.clone());
+            let said = brain.ask(&text, picture.as_deref(), &mut |words| {
                 first.get_or_insert_with(|| start.elapsed());
                 turn.hear(words, self)
             });
@@ -147,7 +153,7 @@ impl Worker {
         if silent {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
-        let (mut join, mut find) = (false, None);
+        let (mut join, mut find, mut see) = (false, None, None);
         match turn.end {
             Some(Action::Ask(question)) => return Err(Outcome::Asks(question)),
             // "Done" counts only if everything before it held and what was typed is really there.
@@ -169,9 +175,13 @@ impl Worker {
             text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.")
         }
         Ok(text)
+            Some(Action::See(part)) => see = Some(part),
     }
 
     fn state(&mut self, find: Option<&str>, join: bool) -> String {
+        if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
+            text += &self.see(&part)
+        }
         if self.window == 0 && self.coming.is_some() {
             until(8000, || {
                 self.follow();
