@@ -34,6 +34,45 @@ const PATTERNS: [UIA_PATTERN_ID; 5] = [
     UIA_SelectionItemPatternId,
     UIA_ExpandCollapsePatternId,
 ];
+
+impl Reader {
+    pub fn new() -> Result<Reader> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let uia: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL)?;
+            let wanted = uia.CreateCacheRequest()?;
+            PROPERTIES.iter().try_for_each(|p| wanted.AddProperty(*p))?;
+            PATTERNS.iter().try_for_each(|p| wanted.AddPattern(*p))?;
+            Ok(Reader { uia, wanted })
+        }
+    }
+    /// Everything in a window, and whether it looks like a page that is still arriving.
+    pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool)> {
+        let found = self.find(w, &unsafe { self.uia.ControlViewCondition() }?)?;
+        let arriving = found.last().is_some_and(|c| {
+            c.kind == Kind::Doc && !c.out_of_view && c.rect.bottom - c.rect.top > 200 && !c.writable()
+        });
+        let silent = |c: &Control| c.name.is_empty() && c.value.is_empty();
+        let shown = |c: &Control| !(silent(c) && matches!(c.kind, Kind::Text | Kind::Area | Kind::Image));
+        Ok((found.into_iter().filter(shown).collect(), arriving))
+    }
+    /// Only what carries exactly this name. Much faster than everything.
+    pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
+        self.find(w, &self.name_is(name)?)
+    }
+    pub(crate) fn name_is(&self, name: &str) -> Result<IUIAutomationCondition> {
+        unsafe { self.uia.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(BSTR::from(name))) }
+    }
+    fn find(&self, w: Window, which: &IUIAutomationCondition) -> Result<Vec<Control>> {
+        unsafe {
+            let root = self.uia.ElementFromHandle(hwnd(w))?;
+            let all = root.FindAllBuildCache(TreeScope_Subtree, which, &self.wanted)?;
+            let each = (0..all.Length()?).map(|i| control(all.GetElement(i)?, w));
+            Ok(each.collect::<Result<Vec<_>>>()?.into_iter().flatten().collect())
+        }
+    }
+}
+
 unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
     let Some(kind) = Kind::of(el.CachedControlType()?) else { return Ok(None) };
     let (out_of_view, rect) = (el.CachedIsOffscreen()?.as_bool(), el.CachedBoundingRectangle()?);
