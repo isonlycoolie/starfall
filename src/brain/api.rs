@@ -1,9 +1,10 @@
 //! Any model behind an OpenAI-compatible address: a company's, a router's, or one running on this computer.
-use super::{Brain, Server};
+use super::{service::can_talk, Brain, Server};
+use crate::net::agent;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::time::Duration;
-use ureq::tls::{TlsConfig, TlsProvider};
+
 use ureq::{http, Agent, Body};
 
 pub struct Api {
@@ -15,12 +16,6 @@ pub struct Api {
     sees: bool,
     /// The whole conversation goes along every time; the server keeps none of it.
     said: Vec<Value>,
-}
-
-fn agent() -> Agent {
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).build();
-    let connect = Some(Duration::from_secs(10));
-    Agent::config_builder().tls_config(tls).timeout_connect(connect).http_status_as_error(false).build().into()
 }
 
 /// What went wrong, in words the person can act on.
@@ -48,7 +43,10 @@ fn unreachable(e: ureq::Error) -> String {
 /// The models a server offers.
 pub fn models(server: &Server) -> Result<Vec<String>, String> {
     let mut ask = agent().get(format!("{}/models", server.base()));
-    if !server.key.is_empty() {
+    if server.address.contains("api.anthropic.com") {
+        // Speaks like the others everywhere but here.
+        ask = ask.header("x-api-key", &server.key).header("anthropic-version", "2023-06-01")
+    } else if !server.key.is_empty() {
         ask = ask.header("Authorization", format!("Bearer {}", server.key))
     }
     let mut r = ask.config().timeout_global(Some(Duration::from_secs(15))).build().call().map_err(unreachable)?;
@@ -57,7 +55,10 @@ pub fn models(server: &Server) -> Result<Vec<String>, String> {
         return Err(explain(r.status().as_u16(), &body));
     }
     let v: Value = serde_json::from_str(&body).map_err(|_| "this address does not speak like an AI service")?;
-    Ok(v["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(String::from)).collect())
+    let mut all: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
+    // The newest first, where the service says how old they are.
+    all.sort_by_key(|m| std::cmp::Reverse(m["created"].as_i64().unwrap_or(0)));
+    Ok(all.iter().filter_map(|m| m["id"].as_str()).filter(|m| can_talk(m)).map(String::from).collect())
 }
 
 impl Api {
