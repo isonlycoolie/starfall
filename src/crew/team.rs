@@ -92,6 +92,9 @@ impl Team {
     pub fn belongs_to_another(&self, w: Window, me: usize) -> bool {
         self.owner.lock().unwrap().get(&w).is_some_and(|o| *o != me)
     }
+    pub fn belongs_to(&self, w: Window, me: usize) -> bool {
+        self.owner.lock().unwrap().get(&w) == Some(&me)
+    }
     pub fn claim(&self, w: Window, me: usize) {
         if w != 0 {
             self.owner.lock().unwrap().entry(w).or_insert(me);
