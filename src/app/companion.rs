@@ -94,3 +94,51 @@ impl Home {
                 self.companion.invoke_take_keyboard()
             }
         }
+    }
+    fn more_letters(&self) {
+        let words = self.spoken.words.borrow();
+        let all = words.chars().count();
+        // Half a second and a bit for a sentence, two seconds at most for a page.
+        let step = (all / 120).max(2);
+        let shown = (self.spoken.shown.get() + step).min(all);
+        self.spoken.shown.set(shown);
+        self.companion.set_said(words.chars().take(shown).collect::<String>().into());
+        if shown == all {
+            self.spoken.letters.stop()
+        }
+    }
+
+    pub fn refresh_mood(&self) {
+        let c = &self.companion;
+        c.set_mood(match () {
+            _ if c.get_listening() => Mood::Listening,
+            _ if self.busy() && c.get_step() == "Thinking" => Mood::Thinking,
+            _ if self.busy() => Mood::Working,
+            _ => Mood::Still,
+        })
+    }
+
+    /// Growing needs the room at once; shrinking gives it up when the card has arrived.
+    fn reshape(&self) {
+        if let Some(w) = self.handle(Spot::Companion) {
+            window::everywhere(w)
+        }
+        self.spoken.shape.start(TimerMode::SingleShot, CHANGING, || on_window(|h| h.only_the_card()))
+    }
+    fn only_the_card(&self) {
+        let (c, Some(w)) = (&self.companion, self.handle(Spot::Companion)) else { return };
+        let real = |v: f32| (v * c.window().scale_factor()).round() as i32;
+        let (wide, tall) = (c.get_card_width() + 2.0 * ROOM, c.get_card_height() + 2.0 * ROOM);
+        let left = (SIZE.0 - wide) / 2.0;
+        let part = RECT { left: real(left), top: real(SIZE.1 - tall), right: real(left + wide), bottom: real(SIZE.1) };
+        window::only(w, part)
+    }
+    pub fn follow_drag(&self) {
+        let Some(w) = self.handle(Spot::Companion).filter(|_| self.spoken.dragged.get()) else { return };
+        if window::drag_is_over(w) {
+            self.spoken.dragged.set(false);
+            self.settings.borrow_mut().place = Some(window::corner(w));
+            self.settings.borrow().save()
+        }
+    }
+}

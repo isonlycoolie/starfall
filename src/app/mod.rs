@@ -1,7 +1,9 @@
-//! The window: home, settings, the tray and the star.
+//! The window: the conversation, settings, the companion, the tray and the star.
 mod choices;
+mod companion;
 mod engine;
 mod home;
+mod secret;
 mod settings;
 mod shortcut;
 mod star;
