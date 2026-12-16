@@ -82,3 +82,46 @@ fn target(s: &str) -> Result<(Target, &str), String> {
         Err(_) => Err("this needs a name, an id or x,y".into()),
     }
 }
+
+impl Action {
+    /// None for a stray thought.
+    pub fn read(line: &str) -> Result<Option<Action>, String> {
+        let (verb, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
+        let on = |make: fn(Target) -> Action| target(rest).map(|t| make(t.0));
+        let with = |make: fn(Target, String) -> Action| target(rest).map(|(t, more)| make(t, text(more)));
+        Ok(Some(match verb {
+            "open" => Action::Open(text(rest)),
+            "use" => Action::Use(text(rest)),
+            "press" => on(Action::Press)?,
+            "double" => on(Action::Double)?,
+            "right" => on(Action::Right)?,
+            "hover" => on(Action::Hover)?,
+            "set" => with(Action::Set)?,
+            "pick" => with(Action::Pick)?,
+            "check" => target(rest).map(|(t, more)| Action::Check(t, text(more) == "on"))?,
+            "type" => Action::Type(text(rest)),
+            "key" => Action::Key(text(rest)),
+            "drag" => Action::Drag(rest.split_whitespace().map(point).collect::<Result<_, _>>()?),
+            "scroll" => {
+                let lines = rest.split_whitespace().next().and_then(|n| n.parse().ok());
+                Action::Scroll(lines.ok_or("scroll needs a number of lines")?)
+            }
+            "wait" => rest.trim().parse().map(Action::Pause).unwrap_or_else(|_| Action::Wait(text(rest))),
+            "expect" => {
+                let (t, more) = target(rest)?;
+                Action::Expect(t, (!more.is_empty()).then(|| text(more.trim_start_matches(['=', ' ']))))
+            }
+            "find" => Action::Find(text(rest)),
+            "look" => Action::Look,
+            "also" => Action::Also(text(rest)),
+            "join" => Action::Join,
+            "ask" => Action::Ask(whole(rest)),
+            "done" => Action::Done(whole(rest)),
+            _ => return Ok(None),
+        }))
+    }
+    /// Does it end the AI's turn?
+    pub fn ends_turn(&self) -> bool {
+        matches!(self, Action::Find(_) | Action::Look | Action::Join | Action::Ask(_) | Action::Done(_))
+    }
+}
