@@ -37,9 +37,8 @@ export component Companion inherits Window {
     property <bool> opened: root.speaks || root.writing;
     property <string> telling: root.hearing != "" ? root.hearing : root.busy ? root.step : root.listening ? "Listening" : "";
     property <bool> tells: root.telling != "" && !root.opened;
-    property <length> wide: root.opened ? 420px
-        : root.tells ? min(400px, 54px + doing.preferred-width + (root.busy ? 12px + clock.preferred-width + 54px : 22px))
-        : 56px;
+    // It keeps its width while words come and go: only opening and closing move it.
+    property <length> wide: root.opened ? 420px : root.tells ? 340px : 56px;
     property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + 56px : 56px;
     changed wide => { root.shape-changed(); }
     changed tall => { root.shape-changed(); }
@@ -113,14 +112,23 @@ export component Companion inherits Window {
             height: 56px;
             width: max(0px, parent.width - 54px);
             clip: true;
-            doing := Words {
+            Rectangle {
                 x: 0;
-                width: max(0px, parent.width - (root.busy ? clock.preferred-width + 12px + 54px : 18px));
+                width: max(0px, parent.width - (root.busy ? clock.preferred-width + 12px + 54px : 22px));
                 height: 100%;
-                text: root.telling;
-                font-size: 13px;
-                vertical-alignment: center;
-                overflow: elide;
+                clip: true;
+                // Of a long sentence, the newest words are the ones to see.
+                doing := Words {
+                    property <length> over: root.hearing == "" ? 0px : max(0px, self.preferred-width - parent.width);
+                    x: -self.over;
+                    width: parent.width + self.over;
+                    height: 100%;
+                    text: root.telling;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    animate x { duration: Motion.smooth; easing: Motion.ease; }
+                }
             }
             clock := Words {
                 x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
