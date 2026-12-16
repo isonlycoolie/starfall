@@ -10,8 +10,15 @@ pub struct ChatGpt {
     calls: u64,
 }
 
+/// The models this person's plan has, best known first.
+pub fn models() -> Result<Vec<String>, String> {
+    let list = ChatGpt::connect("low")?.call("model/list", json!({}))?;
+    let shown = list["data"].as_array().into_iter().flatten().filter(|m| m["hidden"] != true);
+    Ok(shown.filter_map(|m| m["model"].as_str().or(m["id"].as_str())).map(String::from).collect())
+}
+
 impl ChatGpt {
-    pub fn start(model: &str, effort: &str, rules: &str) -> Result<ChatGpt, String> {
+    fn connect(effort: &str) -> Result<ChatGpt, String> {
         let mut c = Command::new(locate::codex().ok_or("Codex is not installed")?);
         // It has our actions and nothing else: no shell, no web, no plug-ins of the person's.
         c.args(["app-server", "-c", "notify=[]", "-c", "web_search=\"disabled\""]);
@@ -22,6 +29,10 @@ impl ChatGpt {
         let client = json!({"name": "starfall", "title": "starfall", "version": env!("CARGO_PKG_VERSION")});
         me.call("initialize", json!({"clientInfo": client, "capabilities": null}))?;
         me.pipe.send(&json!({"method": "initialized"}))?;
+        Ok(me)
+    }
+    pub fn start(model: &str, effort: &str, rules: &str) -> Result<ChatGpt, String> {
+        let mut me = ChatGpt::connect(effort)?;
         let start = json!({
             "model": model,
             "baseInstructions": rules,

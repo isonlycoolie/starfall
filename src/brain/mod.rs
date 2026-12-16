@@ -53,7 +53,28 @@ impl Choice {
     }
 }
 
+/// "gpt-6-luna" as a person would write it.
+pub fn label(model: &str) -> String {
+    let word = |w: &str| match w {
+        "gpt" => "GPT".into(),
+        w => w[..1].to_uppercase() + &w[1..],
+    };
+    model.split('-').filter(|w| !w.is_empty()).map(word).collect::<Vec<_>>().join(" ")
+}
+
 impl Plan {
+    /// What to offer before the plan itself has answered.
+    pub fn usual_models(self) -> Vec<String> {
+        match self {
+            Plan::Claude => ["haiku", "sonnet", "opus"].map(String::from).to_vec(),
+            Plan::ChatGpt => vec![Choice::of(self).model],
+        }
+    }
+    /// The models this person's plan has. Takes a moment.
+    pub fn models(self) -> Vec<String> {
+        let asked = if self == Plan::ChatGpt { chatgpt::models() } else { Err(String::new()) };
+        asked.ok().filter(|m| !m.is_empty()).unwrap_or(self.usual_models())
+    }
     /// Is the program this plan works through installed?
     pub fn installed(self) -> bool {
         match self {
