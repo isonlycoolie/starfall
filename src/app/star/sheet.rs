@@ -74,3 +74,63 @@ impl Sheet {
     pub fn draw(&mut self, paint: impl FnOnce(&mut Canvas)) {
         let (width, height) = (self.size.cx, self.size.cy);
         // The picture lives as long as this sheet, and only this thread touches it.
+        let pixels = unsafe { std::slice::from_raw_parts_mut(self.pixels, (width * height * 4) as usize) };
+        let old = self.drawn;
+        for y in old.top..old.bottom {
+            let row = y * width;
+            pixels[((row + old.left) * 4) as usize..((row + old.right) * 4) as usize].fill(0)
+        }
+        let mut canvas = Canvas { pixels, width, height, corner: self.corner, touched: NOTHING };
+        paint(&mut canvas);
+        self.drawn = canvas.touched;
+        self.publish(old)
+    }
+
+    /// Gives Windows only the part that changed.
+    fn publish(&mut self, old: RECT) {
+        let new = self.drawn;
+        let changed = RECT {
+            left: old.left.min(new.left),
+            top: old.top.min(new.top),
+            right: old.right.max(new.right),
+            bottom: old.bottom.max(new.bottom),
+        };
+        if changed.left >= changed.right {
+            return;
+        }
+        let blend = BLENDFUNCTION { SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
+        let origin = POINT::default();
+        let update = UPDATELAYEREDWINDOWINFO {
+            cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+            psize: &self.size,
+            hdcSrc: self.memory,
+            pptSrc: &origin,
+            pptDst: &self.corner,
+            pblend: &blend,
+            dwFlags: ULW_ALPHA,
+            prcDirty: if self.shown { &changed } else { std::ptr::null() },
+            ..Default::default()
+        };
+        unsafe {
+            let _ = UpdateLayeredWindowIndirect(self.window, &update);
+            if !self.shown {
+                let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
+                self.shown = true
+            }
+        }
+    }
+    /// Windows sends every window a message now and then, and waits for it.
+    pub fn answer_windows(&self) {
+        let mut m = MSG::default();
+        while unsafe { PeekMessageW(&mut m, Some(self.window), 0, 0, PM_REMOVE) }.as_bool() {
+            unsafe { DispatchMessageW(&m) };
+        }
+    }
+    pub fn hide(&mut self) {
+        if self.shown {
+            self.draw(|_| ());
+            let _ = unsafe { ShowWindow(self.window, SW_HIDE) };
+            self.shown = false
+        }
+    }
+}
