@@ -148,3 +148,57 @@ export component Companion inherits Window {
                 width: 100%;
                 height: 100%;
                 enabled: root.opened;
+                vertical-alignment: center;
+                single-line: true;
+                color: Theme.ink;
+                selection-background-color: Theme.selection;
+                selection-foreground-color: Theme.ink;
+                font-family: Theme.font;
+                font-size: Theme.text;
+                accessible-label: "Tell it more";
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.writing = false;
+                        return accept;
+                    }
+                    reject
+                }
+                accepted => { root.send(self.text); }
+            }
+        }
+
+        if root.opened: IconButton {
+            x: parent.width - 116px;
+            y: parent.height - 44px;
+            icon: Icons.expand;
+            label: "Open the conversation";
+            icon-size: 16px;
+            clicked => { root.open(); }
+        }
+        if root.opened: IconButton {
+            x: parent.width - 80px;
+            y: parent.height - 44px;
+            icon: Icons.mic;
+            label: root.listening ? "Stop listening" : "Speak";
+            tint: root.listening ? Theme.glow : Theme.soft;
+            clicked => { root.listen(); }
+        }
+        if root.busy && (root.opened || root.tells): IconButton {
+            x: parent.width - 44px;
+            y: parent.height - 44px;
+            icon: Icons.stop;
+            label: "Stop";
+            icon-size: 15px;
+            tint: Theme.ink;
+            clicked => { root.stop(); }
+        }
+        if root.opened && !root.busy: IconButton {
+            x: parent.width - 44px;
+            y: parent.height - 44px;
+            icon: Icons.close;
+            label: "Close";
+            icon-size: 16px;
+            clicked => { root.dismiss(); }
+        }
+    }
+}
