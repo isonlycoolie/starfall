@@ -58,3 +58,34 @@ impl Home {
         self.companion.set_hearing(words.into())
     }
 
+    fn heard(&self, heard: Heard) {
+        // The last words of a microphone that is already closed.
+        if !self.is_listening() {
+            return;
+        }
+        match heard {
+            Heard::Ready => {
+                self.note("");
+                self.show_listening(true)
+            }
+            Heard::Level(l) => {
+                self.app.set_voice(l);
+                self.companion.set_voice(l)
+            }
+            Heard::Speaking(on) => person::speaks(on),
+            Heard::Saying(words) => self.hearing(&words),
+            Heard::Said(words) => {
+                self.hearing("");
+                if means_stop(&words) {
+                    self.stop()
+                } else {
+                    self.send(&words)
+                }
+            }
+            Heard::Failed(e) => {
+                self.stop_listening();
+                self.note(&format!("It cannot listen: {e}"))
+            }
+        }
+    }
+
