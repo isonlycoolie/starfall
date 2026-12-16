@@ -105,4 +105,37 @@ impl Worker {
         self.before = None;
         self.go_to(w)
     }
+
+    /// Keys go to whatever the last press opened, so let it open first.
+    fn ready_for_keys(&mut self) {
+        let (start, pid) = (Instant::now(), pid(self.window));
+        let busy = |me: &Worker| me.acted.elapsed() < Duration::from_millis(25) || quiet(pid) < 35;
+        while busy(self) && start.elapsed() < Duration::from_millis(400) {
+            nap(3)
+        }
+        self.follow()
+    }
+
+    fn type_text(&mut self, text: &str) -> Result<(), String> {
+        self.ready_for_keys();
+        if !self.known.has_met(self.window) {
+            // A program may have brought back something of the person's.
+            let holds = |c: &Control| {
+                let place = matches!(c.kind, Kind::Doc | Kind::Field) && c.focused && !c.out_of_view;
+                place && c.rect.bottom - c.rect.top > 70 && !c.value.trim().is_empty() && c.writable()
+            };
+            if self.eye.since(self.window, self.acted).is_some_and(|r| r.controls.iter().any(holds)) {
+                return Err("this window already holds something you have not seen; look at it first".into());
+            }
+        }
+        self.typed.sent = text.ends_with('\n');
+        self.typed.last = text.trim().to_lowercase();
+        if !self.typed.sent || text.contains('\t') {
+            // One piece is enough to prove it landed. Formulas turn into their results.
+            let pieces = text.split(['\n', '\t']).map(|p| p.trim().to_lowercase());
+            self.typed.unseen.extend(pieces.into_iter().find(|p| p.len() > 2 && !p.starts_with('=')))
+        }
+        let w = self.window;
+        self.hand()?.type_text(text, w)
+    }
 }
