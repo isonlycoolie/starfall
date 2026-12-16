@@ -1,0 +1,41 @@
+import { Motion, Theme } from "theme.slint";
+import { Icon, Icons, Words } from "parts.slint";
+
+export struct Item {
+    name: string,
+    icon: image,
+    // One colour: drawn in the colour of the text.
+    plain: bool,
+}
+
+component Entry inherits Rectangle {
+    in property <Item> item;
+    in property <bool> chosen;
+    callback clicked;
+    height: 34px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.item.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.item.icon; tint: root.item.plain ? Theme.ink : transparent; }
+        }
+        Words {
+            text: root.item.name;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.chosen: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.check; width: 15px; height: 15px; tint: Theme.ink; }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
