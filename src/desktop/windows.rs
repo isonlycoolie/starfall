@@ -21,7 +21,9 @@ pub fn pid(w: Window) -> u32 {
 pub fn title(w: Window) -> String {
     let mut b = [0u16; 256];
     let n = unsafe { GetWindowTextW(hwnd(w), &mut b) }.max(0) as usize;
-    String::from_utf16_lossy(&b[..n])
+    // Some programs put marks in their titles that nobody can see, or write again.
+    let unseen = |c: &char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}' | '\u{feff}');
+    String::from_utf16_lossy(&b[..n]).chars().filter(|c| !unseen(c)).collect()
 }
 
 pub fn exists(w: Window) -> bool {
