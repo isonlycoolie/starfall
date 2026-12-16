@@ -84,3 +84,67 @@ fn seconds(s: f64) -> SharedString {
     if s < 60.0 { format!("{s:.1} s") } else { format!("{:.0} min {:.0} s", (s / 60.0).floor(), s % 60.0) }.into()
 }
 
+impl Home {
+    fn connect(self: &Rc<Home>) {
+        let app = &self.app;
+        app.on_send(|words| on_window(move |h| h.send(&words)));
+        app.on_listen(|| on_window(|h| h.listen()));
+        app.on_leave(|| on_window(|h| h.leave()));
+        app.on_stop(|| {
+            person::stop();
+            on_window(|h| h.ended(Outcome::Stopped, Report::default()))
+        });
+        app.on_agree(|| {
+            on_window(|h| {
+                h.settings.borrow_mut().agreed = true;
+                h.settings.borrow().save();
+                h.show(Mode::Ready)
+            })
+        });
+        app.on_start_over(|| {
+            on_window(|h| {
+                h.engine.start_over();
+                h.app.set_words("".into());
+                h.show(Mode::Ready)
+            })
+        });
+    }
+
+    pub fn show(&self, mode: Mode) {
+        self.app.set_mode(mode);
+        let _ = self.app.show();
+        let small = mode == Mode::Working;
+        let place = if small { Place::Edge } else { Place::Centre };
+        // The same numbers as in app.slint: the card and the room for its shadow.
+        window::put(&self.app, place, if small { 452.0 } else { 692.0 }, 98.0);
+        let Some(w) = window::handle(self.app.window()) else { return };
+        OURS.store(w, SeqCst);
+        window::be_a_tool(w);
+        if !small {
+            window::let_clicks_through(w, false);
+            // Never takes the keyboard from someone who is typing elsewhere.
+            if !person::active_within(1200) || mode == Mode::Ready || mode == Mode::Settings {
+                window::bring_forward(w);
+                self.app.invoke_take_keyboard()
+            }
+        }
+    }
+    fn open(&self) {
+        let mode = self.app.get_mode();
+        self.show(mode)
+    }
+    fn toggle(&self) {
+        if self.app.get_mode() == Mode::Working {
+            return;
+        }
+        if self.app.window().is_visible() {
+            self.leave()
+        } else {
+            self.open()
+        }
+    }
+    fn leave(&self) {
+        self.stop_listening();
+        let _ = self.app.hide();
+    }
+
