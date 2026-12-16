@@ -1,9 +1,10 @@
 //! Puts the parts together: what the person does, and what they see.
 use super::companion::Spoken;
 use super::engine::{Engine, News};
+use super::listening::Listening;
+use super::own_key::OwnKey;
 use super::settings::Settings;
 use super::star::Star;
-use super::voice::Voice;
 use super::{shortcut, window, App, Companion, Message, Page, Tray};
 use crate::crew::{Outcome, Report};
 use crate::desktop::{use_real_pixels, Window};
@@ -35,11 +36,12 @@ pub(super) struct Home {
     pub settings: RefCell<Settings>,
     pub models: RefCell<Vec<String>>,
     pub spoken: Spoken,
+    pub own_key: OwnKey,
+    pub listening: Listening,
     said: Rc<VecModel<Message>>,
     /// The question being worked on: its number and when it began.
     began: RefCell<Option<(usize, Instant)>>,
     asked: Cell<usize>,
-    voice: RefCell<Option<(Spot, Voice)>>,
     seen: Cell<bool>,
 }
 
@@ -76,10 +78,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
         settings: RefCell::new(settings),
         models: Default::default(),
         spoken: Default::default(),
+        own_key: Default::default(),
+        listening: Default::default(),
         said,
         began: Default::default(),
         asked: Default::default(),
-        voice: Default::default(),
         seen: Default::default(),
     });
     HOME.set(Some(home.clone()));
@@ -112,7 +115,7 @@ impl Home {
     fn connect(&self) {
         let app = &self.app;
         app.on_send(|words| on_window(move |h| h.send(&words)));
-        app.on_listen(|| on_window(|h| h.listen(Spot::Window)));
+        app.on_listen(|| on_window(|h| h.listen()));
         app.on_stop(|| on_window(|h| h.stop()));
         app.on_leave(|| on_window(|h| h.leave()));
         app.on_minimise(|| on_window(|h| h.app.window().set_minimized(true)));
@@ -163,9 +166,12 @@ impl Home {
             self.open()
         }
     }
+    /// Closing the window does not end a conversation by voice.
     fn leave(&self) {
-        self.stop_listening();
         let _ = self.app.hide();
+        if self.is_listening() {
+            self.show_companion()
+        }
     }
     pub fn busy(&self) -> bool {
         self.began.borrow().is_some()
@@ -189,7 +195,6 @@ impl Home {
         if words.is_empty() {
             return;
         }
-        self.stop_listening();
         self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
         self.app.set_words("".into());
         self.companion.set_words("".into());
@@ -231,45 +236,21 @@ impl Home {
             Outcome::Stopped => "Stopped.".into(),
         };
         let spent = if report.seconds > 0.0 { report.seconds } else { began.elapsed().as_secs_f64() };
-        self.said.push(Message { mine: false, failed, text: text.clone().into(), note: seconds(spent) });
         self.set_busy(false);
         self.set_step("".into());
+        if text.is_empty() {
+            // Words that were not meant for us.
+            return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
+        }
+        self.said.push(Message { mine: false, failed, text: text.clone().into(), note: seconds(spent) });
+        self.tuck_away(text.chars().count());
         self.say(text, asks)
     }
 
-    pub fn listen(&self, spot: Spot) {
-        if self.voice.borrow().is_some() {
-            return self.stop_listening();
-        }
-        self.app.set_listening(true);
-        self.companion.set_listening(true);
-        self.refresh_mood();
-        *self.voice.borrow_mut() = Some((spot, Voice::start(&self.words(spot))))
-    }
-    pub fn stop_listening(&self) {
-        self.app.set_listening(false);
-        self.companion.set_listening(false);
-        if let Some((_, v)) = self.voice.borrow_mut().take() {
-            v.stop()
-        }
-        self.refresh_mood()
-    }
-    fn words(&self, spot: Spot) -> SharedString {
-        if spot == Spot::Window {
-            self.app.get_words()
-        } else {
-            self.companion.get_words()
-        }
-    }
     fn tick(&self) {
         if let Some((_, began)) = *self.began.borrow() {
             self.set_time(format!("{} s", began.elapsed().as_secs()).into())
         }
-        self.follow_drag();
-        let spot = self.voice.borrow().as_ref().map(|v| v.0);
-        let Some(words) = spot.map(|s| self.words(s)) else { return };
-        if self.voice.borrow_mut().as_mut().is_some_and(|v| v.1.finished(&words)) {
-            self.send(&words)
-        }
+        self.follow_drag()
     }
 }

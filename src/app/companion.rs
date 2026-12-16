@@ -29,7 +29,7 @@ impl Home {
     pub fn connect_companion(&self) {
         let c = &self.companion;
         c.on_send(|words| on_window(move |h| h.send(&words)));
-        c.on_listen(|| on_window(|h| h.listen(Spot::Companion)));
+        c.on_listen(|| on_window(|h| h.listen()));
         c.on_stop(|| on_window(|h| h.stop()));
         c.on_open(|| on_window(|h| h.open_instead()));
         c.on_dismiss(|| on_window(|h| h.hide_companion()));
@@ -72,7 +72,7 @@ impl Home {
     }
     fn open_instead(&self) {
         if !self.busy() {
-            self.hide_companion()
+            let _ = self.companion.hide();
         }
         self.open()
     }

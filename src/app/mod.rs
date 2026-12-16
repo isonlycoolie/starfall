@@ -3,11 +3,12 @@ mod choices;
 mod companion;
 mod engine;
 mod home;
+mod listening;
+mod own_key;
 mod secret;
 mod settings;
 mod shortcut;
 mod star;
-mod voice;
 mod window;
 
 slint::include_modules!();
