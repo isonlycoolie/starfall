@@ -38,7 +38,7 @@ impl Ears {
         } else if !behind && Instant::now() > self.again {
             let began = Instant::now();
             let so_far = self.recogniser.words(&self.sound);
-            self.again = Instant::now() + (began.elapsed() * 2).max(Duration::from_millis(250));
+            self.again = Instant::now() + (began.elapsed() * 4).max(Duration::from_millis(400));
             self.turns.saying(so_far, tell)
         }
     }

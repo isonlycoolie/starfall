@@ -105,7 +105,6 @@ impl Recogniser {
         let (encoder, decoder) = (text(&home.join("encoder.int8.onnx"))?, text(&home.join("decoder.int8.onnx"))?);
         let (joiner, tokens) = (text(&home.join("joiner.int8.onnx"))?, text(&home.join("tokens.txt"))?);
         let (model, cpu, kind) = (text(&home.join("silero_vad.onnx"))?, c"cpu", c"nemo_transducer");
-        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
         let settings = Words {
             rate: RATE as i32,
             features: 80,
@@ -114,7 +113,8 @@ impl Recogniser {
             joiner: joiner.as_ptr(),
             others: [0; 9],
             tokens: tokens.as_ptr(),
-            threads: cores.clamp(1, 4) as i32,
+            // More threads wait for work by spinning: nineteen times the processor time, and no sooner an answer.
+            threads: 1,
             debug: 0,
             provider: cpu.as_ptr(),
             kind: kind.as_ptr(),
