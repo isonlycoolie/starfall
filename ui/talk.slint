@@ -65,3 +65,98 @@ export component Examples inherits VerticalLayout {
         touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(e.text); } }
     }
 }
+
+component Bubble inherits HorizontalLayout {
+    in property <Message> message;
+    alignment: end;
+    Rectangle {
+        background: Theme.bubble;
+        border-radius: 18px;
+        max-width: 420px;
+        VerticalLayout {
+            padding: 10px;
+            padding-left: 15px;
+            padding-right: 15px;
+            Words { text: root.message.text; wrap: word-wrap; }
+        }
+    }
+}
+
+component Answer inherits VerticalLayout {
+    in property <Message> message;
+    spacing: 7px;
+    HorizontalLayout {
+        spacing: 10px;
+        if root.message.failed: VerticalLayout {
+            alignment: start;
+            Icon { source: Icons.alert; tint: Theme.wrong; }
+        }
+        Words { text: root.message.text; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+    if root.message.note != "": Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; }
+}
+
+export component Talk inherits Flickable {
+    in property <[Message]> messages;
+    in property <bool> busy;
+    in property <string> step;
+    in property <string> time;
+    content-height: list.preferred-height;
+    // Always at the newest word.
+    changed content-height => { self.content-y = min(0px, self.height - self.content-height); }
+    list := VerticalLayout {
+        width: root.width;
+        padding-left: 44px;
+        padding-right: 44px;
+        padding-top: 12px;
+        padding-bottom: 18px;
+        spacing: 20px;
+        alignment: start;
+        for m in root.messages: VerticalLayout {
+            if m.mine: Bubble { message: m; }
+            if !m.mine: Answer { message: m; }
+        }
+        if root.busy: HorizontalLayout {
+            spacing: 11px;
+            Logo { width: 22px; height: 22px; mood: root.step == "Thinking" ? Mood.thinking : Mood.working; }
+            Words {
+                text: root.step;
+                color: Theme.soft;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Words { text: root.time; color: Theme.faint; font-size: Theme.small; vertical-alignment: center; }
+        }
+    }
+}
+
+// The first time: what it sends, and to whom.
+export component Hello inherits Rectangle {
+    in property <string> ai;
+    callback agree;
+    VerticalLayout {
+        alignment: center;
+        padding-left: 90px;
+        padding-right: 90px;
+        spacing: 14px;
+        HorizontalLayout { alignment: start; Logo { width: 46px; height: 46px; } }
+        Rectangle { height: 4px; }
+        Words {
+            text: "starfall uses your mouse and keyboard for you";
+            font-size: Theme.title;
+            font-weight: 500;
+            wrap: word-wrap;
+        }
+        Words {
+            text: "The words in the windows it works in go to your own " + root.ai + ", and nowhere else. When words are not enough it takes a picture of that window, which you can turn off in Settings.\n\nTouch the mouse and it waits. Press Esc and it stops.";
+            color: Theme.soft;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 4px; }
+        HorizontalLayout {
+            alignment: start;
+            TextButton { text: "Start"; strong: true; min-width: 92px; clicked => { root.agree(); } }
+        }
+    }
+}
