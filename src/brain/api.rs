@@ -167,3 +167,81 @@ impl Brain for Api {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// A server that answers each request with the next of these, and gives back what it was asked.
+    fn server(answers: Vec<(u16, String)>) -> (Server, std::thread::JoinHandle<Vec<String>>) {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/v1/", door.local_addr().unwrap());
+        let work = std::thread::spawn(move || {
+            let answer = |(status, body): (u16, String)| {
+                let (mut s, _) = door.accept().unwrap();
+                let (mut heard, mut b) = (vec![], [0u8; 4096]);
+                loop {
+                    let n = s.read(&mut b).unwrap();
+                    heard.extend_from_slice(&b[..n]);
+                    let text = String::from_utf8_lossy(&heard).to_string();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+                    let length = head
+                        .to_lowercase()
+                        .split("content-length: ")
+                        .nth(1)
+                        .map(|l| l.split("\r\n").next().unwrap().parse::<usize>().unwrap());
+                    if body.len() >= length.unwrap_or(0) {
+                        break;
+                    }
+                }
+                let head =
+                    format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                s.write_all((head + &body).as_bytes()).unwrap();
+                String::from_utf8_lossy(&heard).to_string()
+            };
+            answers.into_iter().map(answer).collect()
+        });
+        (Server { address, key: "k".into() }, work)
+    }
+    fn words(s: &str) -> String {
+        format!("data: {}\n\ndata: [DONE]\n\n", json!({"choices": [{"delta": {"content": s}}]}))
+    }
+
+    #[test]
+    fn it_streams_and_remembers() {
+        let (s, work) = server(vec![(200, words("look\n")), (200, words("done \"x\""))]);
+        let mut api = Api::start(&s, "m", "low", "rules").unwrap();
+        let mut heard = String::new();
+        api.ask("one", None, &mut |w| heard += w).unwrap();
+        api.ask("two", None, &mut |w| heard += w).unwrap();
+        assert_eq!(heard, "look\ndone \"x\"");
+        let asked = work.join().unwrap();
+        assert!(asked[0].contains("/v1/chat/completions") && asked[0].contains("Bearer k"));
+        assert!(asked[1].contains("\"look\\n\""), "the second question carries the first answer");
+    }
+    #[test]
+    fn a_model_that_cannot_see_is_told_so_and_goes_on() {
+        let refuse = r#"{"error":{"message":"image input is not supported"}}"#;
+        let (s, work) = server(vec![(400, refuse.into()), (200, words("ask \"x\""))]);
+        let mut api = Api::start(&s, "m", "low", "rules").unwrap();
+        api.ask("see", Some("AAAA"), &mut |_| ()).unwrap();
+        let asked = work.join().unwrap();
+        assert!(asked[0].contains("image_url") && !asked[1].contains("image_url"));
+        assert!(asked[1].contains("cannot see pictures"));
+    }
+    #[test]
+    fn what_a_server_does_not_know_is_left_out() {
+        let refuse = r#"{"error":{"message":"Unknown parameter: reasoning_effort"}}"#;
+        let (s, work) = server(vec![(400, refuse.into()), (200, words("look"))]);
+        Api::start(&s, "m", "low", "rules").unwrap().ask("one", None, &mut |_| ()).unwrap();
+        let asked = work.join().unwrap();
+        assert!(asked[0].contains("reasoning_effort") && !asked[1].contains("reasoning_effort"));
+    }
+    #[test]
+    fn a_bad_key_is_said_plainly() {
+        let (s, _work) = server(vec![(401, "{}".into())]);
+        let e = Api::start(&s, "m", "low", "rules").unwrap().ask("one", None, &mut |_| ());
+        assert_eq!(e.unwrap_err(), "the key was not accepted");
+    }
+}
