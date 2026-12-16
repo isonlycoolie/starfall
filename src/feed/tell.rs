@@ -41,3 +41,70 @@ fn repeats(c: &Control, next: Option<&Control>, said: &[String]) -> bool {
         && said.iter().any(|s| s.contains(&c.name));
     wraps || echoes
 }
+
+impl Known {
+    /// The state of a window for the AI: all of it the first time, then only the differences.
+    pub fn state(&mut self, r: &Reading, find: Option<&str>) -> String {
+        let (f, first) = (frame(r.window), self.meet(r.window));
+        let (mut page, mut alive, mut said) = (Page::default(), HashSet::new(), [const { String::new() }; 3]);
+        for (i, c) in r.controls.iter().enumerate() {
+            let repeated = repeats(c, r.controls.get(i + 1), &said);
+            if !c.name.is_empty() && !repeated {
+                said.rotate_left(1);
+                said[2] = c.name.clone()
+            }
+            if repeated {
+                alive.extend(self.id_of(c));
+                continue;
+            }
+            let id = self.remember(c);
+            alive.insert(id);
+            self.difference(id, c, describe(c, f), first, &mut page)
+        }
+        page.flush();
+        let gone = self.forget_all_but(&alive);
+        match gone.len() {
+            0 => {}
+            1..=60 => page.lines.push(format!("- {}", gone.iter().map(usize::to_string).collect::<Vec<_>>().join(" "))),
+            n => page.lines.push(format!("- most of what was shown before ({n} things)")),
+        }
+        if !page.out_of_view.is_empty() {
+            page.lines.push("OUT OF VIEW:".into());
+            page.lines.append(&mut page.out_of_view)
+        }
+        if page.left_out > 0 {
+            page.lines.push(format!("and {} more further on: find \"words\" to get at them", page.left_out))
+        }
+        page.lines.extend(find.map(|words| matches_for(words, &r.controls, self)));
+        if page.lines.is_empty() {
+            page.lines.push("nothing changed".into())
+        }
+        let (name, program) = (cut(&title(r.window), 120), program_of(r.window));
+        format!("STATE of {name:?} ({program}) {}x{}\n{}\n", f.right - f.left, f.bottom - f.top, page.lines.join("\n"))
+    }
+
+    fn difference(&mut self, id: usize, c: &Control, line: String, first: bool, page: &mut Page) {
+        if self.told(id) == line {
+            return;
+        }
+        if c.out_of_view && page.out_of_view.len() >= MOST_OUT_OF_VIEW {
+            page.left_out += 1;
+            return;
+        }
+        let mark = match (first, self.told(id).is_empty()) {
+            (true, _) => "",
+            (_, true) => "+ ",
+            _ => "~ ",
+        };
+        match (c.kind == Kind::Text, c.out_of_view) {
+            (true, false) => page.word(cut(&c.name, 200)),
+            (true, true) => page.out_of_view.push(format!("\"{}\"", cut(&c.name, 200))),
+            (false, true) => page.out_of_view.push(format!("{mark}{id} {line}")),
+            (false, false) => {
+                page.flush();
+                page.lines.push(format!("{mark}{id} {line}"))
+            }
+        }
+        self.tell(id, line)
+    }
+}
