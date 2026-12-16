@@ -65,4 +65,44 @@ impl Worker {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn pick(&mut self, c: &Control, option: &str) -> Result<(), String> {
+        let at = c.place()?;
+        self.hand()?.click(at, c.window)?;
+        let mut spot = None;
+        until(800, || {
+            spot = self.option_at(c, option);
+            spot.is_some()
+        });
+        let spot = spot.ok_or(format!("{option:?} is not in the list"))?;
+        self.hand()?.click(spot, c.window)?;
+        let right = || matches!(chosen(c).as_str(), s if s.is_empty() || s == option);
+        if until(600, right) {
+            Ok(())
+        } else {
+            Err(format!("it now shows {:?}", chosen(c)))
+        }
+    }
+
+    /// The list may open inside the control or in a window of its own.
+    fn option_at(&self, c: &Control, option: &str) -> Option<POINT> {
+        let named = self.reader.name_is(option).ok()?;
+        let windows = family(c.window).into_iter();
+        let mut roots = vec![c.el.clone()];
+        roots.extend(windows.filter_map(|w| unsafe { self.reader.uia.ElementFromHandle(hwnd(w)) }.ok()));
+        roots.iter().find_map(|root| unsafe {
+            let item = root.FindFirst(TreeScope_Descendants, &named).ok()?;
+            let kind = item.CurrentControlType().ok()?;
+            if kind != UIA_ListItemControlTypeId && kind != UIA_MenuItemControlTypeId {
+                return None;
+            }
+            if item.CurrentIsOffscreen().is_ok_and(|b| b.as_bool()) {
+                let p = item.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+                let _ = p.and_then(|p| p.ScrollIntoView());
+                nap(60)
+            }
+            item.CurrentBoundingRectangle().ok().filter(|r| r.right > r.left).map(middle)
+        })
+    }
 }
