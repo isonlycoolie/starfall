@@ -1,0 +1,85 @@
+import { Theme } from "theme.slint";
+import { Choice, RoundButton, Shapes, Switch } from "parts.slint";
+
+component Row inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> note;
+    in property <bool> wrong;
+    spacing: 20px;
+    min-height: 48px;
+    VerticalLayout {
+        width: 210px;
+        alignment: center;
+        spacing: 1px;
+        Text { text: root.name; color: Theme.ink; font-family: Theme.font; font-size: Theme.text; }
+        if root.note != "": Text {
+            text: root.note;
+            color: root.wrong ? Theme.wrong : Theme.faint;
+            font-family: Theme.font;
+            font-size: Theme.small;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout { horizontal-stretch: 1; alignment: center; @children }
+}
+
+export component Settings inherits VerticalLayout {
+    in property <int> plan;
+    in property <string> plan-note;
+    in property <bool> plan-wrong;
+    in property <[string]> models;
+    in property <int> model;
+    in property <int> effort;
+    in property <bool> star;
+    in property <string> shortcut;
+    callback choose-plan(int);
+    callback choose-model(int);
+    callback choose-effort(int);
+    callback flip-star;
+    callback back;
+    padding-left: 22px;
+    padding-right: 22px;
+    padding-top: 13px;
+    padding-bottom: 18px;
+    spacing: 3px;
+    HorizontalLayout {
+        spacing: 7px;
+        padding-bottom: 12px;
+        Rectangle { width: 27px; RoundButton { x: -8px; shape: Shapes.back; label: "Back"; clicked => { root.back(); } } }
+        Text {
+            text: "Settings";
+            color: Theme.ink;
+            font-family: Theme.display;
+            font-size: 17px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    Row {
+        name: "Your AI";
+        note: root.plan-note;
+        wrong: root.plan-wrong;
+        Choice { options: ["Claude", "ChatGPT"]; chosen: root.plan; choose(i) => { root.choose-plan(i); } }
+    }
+    Row {
+        name: "Model";
+        Choice { options: root.models; chosen: root.model; choose(i) => { root.choose-model(i); } }
+    }
+    Row {
+        name: "Thinking";
+        note: "Quick is right for most jobs";
+        Choice { options: ["Quick", "Careful", "Deep"]; chosen: root.effort; choose(i) => { root.choose-effort(i); } }
+    }
+    Row {
+        name: "Falling star";
+        note: "Shows where the pointer went";
+        HorizontalLayout { alignment: end; Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } } }
+    }
+    Row {
+        name: "Open starfall";
+        HorizontalLayout {
+            alignment: end;
+            Text { text: root.shortcut; color: Theme.soft; font-family: Theme.font; font-size: 13px; }
+        }
+    }
+}
