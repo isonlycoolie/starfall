@@ -95,3 +95,79 @@ export component Composer inherits Rectangle {
                         root.send(self.text);
                         return accept;
                     }
+                    reject
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 32px;
+            spacing: 4px;
+            Rectangle { horizontal-stretch: 1; }
+            chip := Rectangle {
+                border-radius: 9px;
+                background: chip-touch.has-hover ? Theme.pressed : transparent;
+                accessible-role: button;
+                accessible-label: "Model and thinking";
+                accessible-action-default => { menu.show(); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 5px;
+                    Words { text: root.model-name; font-size: 13px; vertical-alignment: center; }
+                    Words { text: root.effort-name; color: Theme.soft; font-size: 13px; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Icon { source: Icons.down; width: 14px; height: 14px; } }
+                }
+                chip-touch := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+                menu := PopupWindow {
+                    property <length> tall: 12px + 26px * 2 + 32px * (root.models.length + 3) + 9px;
+                    x: chip.width - self.width;
+                    y: -self.tall - 8px;
+                    width: 210px;
+                    height: self.tall;
+                    Rectangle {
+                        background: Theme.menu;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.edge;
+                        VerticalLayout {
+                            padding: 6px;
+                            HorizontalLayout { padding-left: 10px; Heading { text: "Model"; } }
+                            for name[i] in root.models: Pick {
+                                text: name;
+                                chosen: i == root.model;
+                                clicked => { root.choose-model(i); menu.close(); }
+                            }
+                            Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.line; } }
+                            HorizontalLayout { padding-left: 10px; Heading { text: "Thinking"; } }
+                            for name[i] in ["Quick", "Careful", "Deep"]: Pick {
+                                text: name;
+                                chosen: i == root.effort;
+                                clicked => { root.choose-effort(i); menu.close(); }
+                            }
+                        }
+                    }
+                }
+            }
+            IconButton {
+                icon: Icons.mic;
+                label: root.listening ? "Stop listening" : "Speak";
+                tint: root.listening ? Theme.glow : Theme.soft;
+                clicked => { input.focus(); root.listen(); }
+            }
+            if !root.busy: IconButton {
+                icon: Icons.send;
+                label: "Send";
+                strong: true;
+                enabled: input.text != "";
+                clicked => { root.send(input.text); }
+            }
+            if root.busy: IconButton {
+                icon: Icons.stop;
+                label: "Stop";
+                strong: true;
+                icon-size: 15px;
+                clicked => { root.stop(); }
+            }
+        }
+    }
+}
