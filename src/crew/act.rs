@@ -68,4 +68,41 @@ impl Worker {
         self.acted = Instant::now();
         Ok(())
     }
+
+    fn open(&mut self, name: &str) -> Result<(), String> {
+        let (low, all) = (name.to_lowercase(), &self.team.programs);
+        let exact = all.iter().find(|p| p.name.to_lowercase() == low);
+        let program = exact.or_else(|| all.iter().find(|p| p.name.to_lowercase().contains(&low)));
+        let program = program.ok_or(format!("no program called {name:?} is installed"))?.clone();
+        self.window = front();
+        self.hand()?;
+        let (was, old, start, mut new) = (front(), visible(), Instant::now(), 0);
+        launch(&program)?;
+        until(2500, || {
+            let fresh = |w: &desktop::Window| !old.contains(w) && !self.team.belongs_to_another(*w, self.id);
+            new = open().into_iter().find(fresh).unwrap_or(0);
+            // Or an old one that came forward, because the program only ever has one.
+            let f = front();
+            if new == 0 && start.elapsed() > Duration::from_millis(900) && f != was && f != 0 && !title(f).is_empty() {
+                new = f
+            }
+            new != 0 || person::stopped()
+        });
+        if new == 0 {
+            // It is slow. The window is picked up when it comes.
+            self.coming = Some(old);
+            self.window = front();
+            return Ok(());
+        }
+        self.go_to(new)
+    }
+
+    fn use_window(&mut self, name: &str) -> Result<(), String> {
+        let (low, all) = (name.to_lowercase(), open());
+        let exact = all.iter().find(|w| title(**w).to_lowercase() == low);
+        let found = exact.or_else(|| all.iter().find(|w| title(**w).to_lowercase().contains(&low)));
+        let w = *found.ok_or(format!("no window called {name:?} is open"))?;
+        self.before = None;
+        self.go_to(w)
+    }
 }
