@@ -59,3 +59,53 @@ impl Mic {
         if unsafe { waveInOpen(&mut mic, ANY_DEVICE, &format, 0, 0, 0) } != 0 {
             return Err("no microphone could be opened. Check that one is connected and that Windows lets desktop apps use it (Settings, Privacy, Microphone).".into());
         }
+        let mut sound = vec![[0i16; PIECE]; PIECES].into_boxed_slice();
+        let header = |s: &mut [i16; PIECE]| Header {
+            data: s.as_mut_ptr(),
+            length: (PIECE * 2) as u32,
+            recorded: 0,
+            user: 0,
+            flags: 0,
+            loops: 0,
+            next: null_mut(),
+            reserved: 0,
+        };
+        let mut headers: Box<[Header]> = sound.iter_mut().map(header).collect();
+        for h in headers.iter_mut() {
+            unsafe {
+                waveInPrepareHeader(mic, h, SIZE);
+                waveInAddBuffer(mic, h, SIZE);
+            }
+        }
+        unsafe { waveInStart(mic) };
+        Ok(Mic { mic, headers, _sound: sound, next: 0 })
+    }
+
+    /// The next piece, once it is there.
+    pub fn read(&mut self) -> Option<[f32; PIECE]> {
+        let h = &mut self.headers[self.next];
+        // Windows sets this from its own thread.
+        if unsafe { std::ptr::read_volatile(&h.flags) } & DONE == 0 {
+            return None;
+        }
+        let heard = unsafe { std::slice::from_raw_parts(h.data, (h.recorded / 2) as usize) };
+        let mut out = [0.0; PIECE];
+        out.iter_mut().zip(heard).for_each(|(o, s)| *o = *s as f32 / 32768.0);
+        h.flags &= !DONE;
+        unsafe { waveInAddBuffer(self.mic, h, SIZE) };
+        self.next = (self.next + 1) % PIECES;
+        Some(out)
+    }
+}
+
+impl Drop for Mic {
+    fn drop(&mut self) {
+        unsafe {
+            waveInReset(self.mic);
+            for h in self.headers.iter_mut() {
+                waveInUnprepareHeader(self.mic, h, SIZE);
+            }
+            waveInClose(self.mic);
+        }
+    }
+}
