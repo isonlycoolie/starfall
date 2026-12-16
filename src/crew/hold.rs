@@ -1,0 +1,93 @@
+//! Taking the hand for a burst of actions, and letting it go.
+use super::worker::{nap, until, Worker};
+use crate::desktop::{exists, front, hwnd, open, pid, pops_from, Window};
+use crate::hand::{person, Hand};
+use std::time::{Duration, Instant};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+impl Worker {
+    /// The hand, with this worker's window in front.
+    pub(super) fn hand(&mut self) -> Result<&mut Hand, String> {
+        if self.holding.is_none() {
+            let hand = self.team.take_hand();
+            let start = Instant::now();
+            let free = person::wait_until_still(700);
+            if start.elapsed() > Duration::from_millis(50) {
+                self.report.polite += start.elapsed().as_secs_f64()
+            }
+            self.holding = Some(hand);
+            if !free {
+                self.release();
+                return Err("stopped".into());
+            }
+            person::acting(true);
+            self.bring_forward()?;
+        }
+        Ok(self.holding.as_mut().unwrap())
+    }
+    pub(super) fn release(&mut self) {
+        if let Some(hand) = self.holding.take() {
+            person::acting(false);
+            self.team.give_back(hand)
+        }
+    }
+    pub(super) fn bring_forward(&mut self) -> Result<(), String> {
+        if self.window == 0 {
+            self.window = front()
+        }
+        let (w, f) = (self.window, front());
+        if f == w || !exists(w) || (f != 0 && pid(f) == pid(w) && pops_from(f, w)) {
+            return Ok(());
+        }
+        unsafe {
+            if IsIconic(hwnd(w)).as_bool() {
+                let _ = ShowWindow(hwnd(w), SW_RESTORE);
+            }
+            // Windows lets a program change the front window only right after a key.
+            if let Some(hand) = &mut self.holding {
+                let _ = hand.tap(&[VK_MENU]);
+            }
+            let _ = SetForegroundWindow(hwnd(w));
+        }
+        if until(600, || front() == w) {
+            Ok(())
+        } else {
+            Err("its window would not come to the front".into())
+        }
+    }
+    pub(super) fn go_to(&mut self, w: Window) -> Result<(), String> {
+        self.window = w;
+        self.team.claim(w, self.id);
+        if self.holding.is_some() {
+            return self.bring_forward();
+        }
+        self.hand().map(drop)
+    }
+    /// Keeps up with the program: the window it opened for us is now ours.
+    pub(super) fn follow(&mut self) {
+        // A slow program's window may come long after it was asked for.
+        if let Some(old) = &self.coming {
+            let new = open().into_iter().find(|w| !old.contains(w) && !self.team.belongs_to_another(*w, self.id));
+            if let Some(w) = new {
+                self.coming = None;
+                self.window = w;
+                self.team.claim(w, self.id);
+                if self.holding.is_some() {
+                    let _ = self.bring_forward();
+                }
+                return;
+            }
+        }
+        // While the hand is ours the window in front is too, unless the person just went somewhere else.
+        let f = front();
+        if self.holding.is_some() && f != 0 && (pid(f) == pid(self.window) || !person::active_within(1500)) {
+            self.window = f;
+            self.team.claim(f, self.id)
+        }
+        if !exists(self.window) {
+            nap(20);
+            self.window = front()
+        }
+    }
+}
