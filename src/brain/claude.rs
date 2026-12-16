@@ -23,8 +23,14 @@ impl Claude {
 }
 
 impl Brain for Claude {
-    fn ask(&mut self, text: &str, on: &mut dyn FnMut(&str)) -> Result<(), String> {
-        self.0.send(&json!({"type": "user", "message": {"role": "user", "content": text}}))?;
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String> {
+        let mut content = vec![json!({"type": "text", "text": text})];
+        content.extend(
+            picture.map(
+                |png| json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}}),
+            ),
+        );
+        self.0.send(&json!({"type": "user", "message": {"role": "user", "content": content}}))?;
         loop {
             let m = self.0.next()?;
             if m["type"] == "stream_event" {

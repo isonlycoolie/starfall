@@ -75,18 +75,19 @@ fn reply(m: &Value) -> Result<Value, String> {
 }
 
 impl Brain for ChatGpt {
-    fn ask(&mut self, text: &str, on: &mut dyn FnMut(&str)) -> Result<(), String> {
-        let input = json!([{"type": "text", "text": text, "text_elements": []}]);
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String> {
+        let mut input = vec![json!({"type": "text", "text": text, "text_elements": []})];
+        input.extend(picture.map(|png| json!({"type": "image", "url": format!("data:image/png;base64,{png}")})));
         let id = self.send("turn/start", json!({"threadId": self.thread, "input": input, "effort": self.effort}))?;
-        loop {
         let mut part = Value::Null;
+        loop {
             let m = self.pipe.next()?;
-            match m["method"].as_str() {
             // It may answer in several messages. Each begins a new line.
             if m["method"] == "item/agentMessage/delta" && m["params"]["itemId"] != part {
                 part = m["params"]["itemId"].clone();
                 on("\n")
             }
+            match m["method"].as_str() {
                 None if m["id"] == id => drop(reply(&m)?),
                 Some("item/agentMessage/delta") => on(m["params"]["delta"].as_str().unwrap_or("")),
                 Some("turn/completed") => {

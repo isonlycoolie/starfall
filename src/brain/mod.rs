@@ -8,8 +8,9 @@ mod pool;
 pub use pool::Pool;
 
 pub trait Brain: Send {
-    /// Sends one message and streams the reply to `on`. The conversation itself is the only memory.
-    fn ask(&mut self, text: &str, on: &mut dyn FnMut(&str)) -> Result<(), String>;
+    /// Sends one message, with a PNG in base64 if there is something to see, and streams the reply to `on`.
+    /// The conversation itself is the only memory.
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String>;
 }
 
 /// Which of the person's own plans does the thinking.
@@ -48,7 +49,7 @@ impl Choice {
             Plan::Claude => Box::new(claude::Claude::start(&self.model, &self.effort, rules)?),
             Plan::ChatGpt => Box::new(chatgpt::ChatGpt::start(&self.model, &self.effort, rules)?),
         };
-        brain.ask("Reply with: look", &mut |_| ())?;
+        brain.ask("Reply with: look", None, &mut |_| ())?;
         Ok(brain)
     }
 }
