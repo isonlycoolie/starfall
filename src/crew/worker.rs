@@ -51,8 +51,24 @@ struct Turn {
     /// What it said besides actions.
     prose: String,
     acted: bool,
+    /// The last line that was carried out, and those the person's words came before.
+    last: String,
+    undone: Vec<String>,
     end: Option<Action>,
     failed: Option<String>,
+}
+
+/// What the person said in the middle of it, and where that left the work.
+fn interrupted(said: &[String], turn: &Turn) -> String {
+    let mut told: String = said.iter().map(|w| format!("THE PERSON SAYS NOW {w}\n")).collect();
+    if !turn.last.is_empty() {
+        told += &format!("LAST DONE {}\n", cut(&turn.last, 120))
+    }
+    if !turn.undone.is_empty() {
+        let lines: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
+        told += &format!("LEFT UNDONE\n{}\n", lines.join("\n"))
+    }
+    told
 }
 
 pub(super) fn nap(ms: u64) {
@@ -151,18 +167,13 @@ impl Worker {
     /// What to tell the AI next, or how it ended.
     fn after(&mut self, mut turn: Turn) -> Result<String, Outcome> {
         // What the person says meanwhile comes before anything the AI meant to do.
-        let mut heard = String::new();
-        if self.id == 1 {
-            for words in self.team.mail.take() {
-                heard += &format!("THE PERSON SAYS NOW {words}\nWhat you had not done yet was left out. Do what they say from here on; what they asked before still stands unless this changes it.\n")
-            }
-        }
-        if !heard.is_empty() {
+        let said = if self.id == 1 { self.team.mail.take() } else { vec![] };
+        if !said.is_empty() {
             (turn.end, turn.failed) = (None, None);
-            return Ok(heard + &self.state(None, false));
+            return Ok(interrupted(&said, &turn) + &self.state(None, false));
         }
         // Some give up before they have tried anything. Once, they are told that they can.
-        let gave_up = matches!(turn.end, Some(Action::Done(_) | Action::Ask(_)));
+        let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x)) if !x.is_empty());
         if gave_up && !self.tried && self.report.actions == 0 {
             self.tried = true;
             return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
@@ -243,6 +254,16 @@ impl Worker {
         format!("{:?}, open since before the job, came to the front. If the job goes on there: use it.\n", title(f))
     }
 
+    /// Between two actions nothing is half done, so this is where to wait while the person speaks.
+    fn hear_out(&mut self) {
+        let start = Instant::now();
+        while person::is_speaking() && start.elapsed() < Duration::from_secs(30) {
+            self.release();
+            nap(15)
+        }
+        self.report.polite += start.elapsed().as_secs_f64()
+    }
+
     /// Does one action, giving way to the person as often as they need.
     fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
         if let Action::Also(job) = a {
@@ -252,6 +273,10 @@ impl Worker {
             self.helpers += 1;
             self.team.start_helper(job.clone());
             return Ok(());
+        }
+        self.hear_out();
+        if person::stopped() {
+            return Err("stopped".into());
         }
         self.report.by_hand += by_hand(a);
         self.report.actions += 1;
@@ -283,13 +308,11 @@ impl Turn {
             *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
             return;
         }
-        if line.is_empty()
-            || line.starts_with("```")
-            || self.end.is_some()
-            || self.failed.is_some()
-            || person::stopped()
-        {
+        if line.is_empty() || line.starts_with("```") || self.end.is_some() || self.failed.is_some() {
             return;
+        }
+        if person::stopped() {
+            return self.undone.push(line.into());
         }
         let result = match Action::read(line) {
             Ok(None) => return self.prose += line,
@@ -300,7 +323,12 @@ impl Turn {
                     return;
                 }
                 self.acted = true;
-                w.perform(line, &a)
+                let done = w.perform(line, &a);
+                if done.is_err() && person::stopped() {
+                    return self.undone.push(line.into());
+                }
+                self.last = line.into();
+                done
             }
             Err(e) => Err(e),
         };
