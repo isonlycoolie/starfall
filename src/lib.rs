@@ -7,3 +7,4 @@ pub mod feed;
 pub mod hand;
 mod net;
 pub mod sight;
+pub mod voice;
