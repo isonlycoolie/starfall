@@ -99,3 +99,75 @@ component Source inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+export component Settings inherits Rectangle {
+    in property <int> plan;
+    in property <[Connection]> connections;
+    in property <int> effort;
+    in property <bool> star;
+    in property <bool> pictures;
+    in property <string> shortcut;
+    in-out property <string> address;
+    in-out property <string> key;
+    in-out property <string> api-model;
+    in property <string> api-says;
+    in property <bool> api-wrong;
+    in property <bool> api-busy;
+    callback choose-plan(int);
+    callback choose-effort(int);
+    callback connect(string, string, string);
+    callback flip-star;
+    callback flip-pictures;
+    callback choose-look(int);
+
+    Flickable {
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: 80px;
+            padding-right: 80px;
+            padding-top: 4px;
+            padding-bottom: 32px;
+            spacing: 10px;
+            Words { text: "Settings"; font-size: Theme.title; font-weight: 500; }
+            Rectangle { height: 6px; }
+
+            Title { text: "Your AI"; }
+            Card {
+                for c[i] in root.connections: VerticalLayout {
+                    if i > 0: Line { }
+                    Source {
+                        icon: i == 2 ? Icons.plug : Icons.laptop;
+                        source: c;
+                        chosen: i == root.plan;
+                        clicked => { root.choose-plan(i); }
+                    }
+                }
+                if root.plan == 2: VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    Field { hint: "Address, like https://openrouter.ai/api/v1"; text <=> root.address; }
+                    Field { hint: "Key (leave empty for a model on this computer)"; secret: true; text <=> root.key; }
+                    Field { hint: "Model"; text <=> root.api-model; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        padding-top: 4px;
+                        Words {
+                            text: root.api-says;
+                            color: root.api-wrong ? Theme.wrong : Theme.soft;
+                            font-size: Theme.small;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TextButton {
+                                text: root.api-busy ? "Checking" : "Connect";
+                                strong: !root.api-busy;
+                                clicked => {
+                                    if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
+                                }
+                            }
