@@ -38,6 +38,13 @@ fn says(c: &Control) -> String {
     }
 }
 
+/// Anywhere on a page, in view or not.
+fn in_text(t: &Target, r: &Reading) -> bool {
+    let Target::Name(words) = t else { return false };
+    let text = r.text().to_lowercase();
+    alternatives(words).iter().any(|w| text.contains(w))
+}
+
 impl Worker {
     /// Holds at once if it is so, or as soon as it becomes so.
     pub(super) fn expect(&mut self, t: &Target, value: Option<&str>) -> Result<(), String> {
@@ -47,6 +54,9 @@ impl Worker {
             if let Some(r) = self.eye.since(self.window, from) {
                 let found = self.meant(t, &r);
                 if found.iter().any(|c| value.is_none_or(|v| holds(c, v))) {
+                    return Ok(());
+                }
+                if value.is_none() && in_text(t, &r) {
                     return Ok(());
                 }
                 seen = found.first().map(|c| says(c));
@@ -83,7 +93,9 @@ impl Worker {
     }
 
     fn not_seen(&mut self, r: &Reading) -> Vec<String> {
-        self.typed.unseen.retain(|w| !r.controls.iter().any(|c| mentions(c, w)));
+        self.typed
+            .unseen
+            .retain(|w| !r.controls.iter().any(|c| mentions(c, w)) && !r.text().to_lowercase().contains(w));
         std::mem::take(&mut self.typed.unseen)
     }
     pub(super) fn all_landed(&mut self, r: &Reading) -> bool {

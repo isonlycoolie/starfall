@@ -78,7 +78,11 @@ impl Worker {
             let in_title = start.elapsed() > ms(300)
                 && !echo(titled.split(" - ").next().unwrap_or(""))
                 && wanted.iter().any(|w| titled.contains(w));
-            if in_title || r.controls.iter().any(|c| says(c) && (old_counts || new(c))) {
+            let far_down = || old_counts && wanted.iter().any(|w| r.text().to_lowercase().contains(w));
+            if in_title
+                || r.controls.iter().any(|c| says(c) && (new(c) || (old_counts && !c.out_of_view)))
+                || far_down()
+            {
                 return Ok(());
             }
             if r.controls.len() != size || r.arriving {
@@ -87,6 +91,7 @@ impl Worker {
             // Something else came and has settled: the words were a wrong guess. Asking again costs less than waiting.
             let stayed = r.controls.iter().filter(|c| was.contains_key(c.key.as_slice())).count();
             let patience = match (stayed * 3 > size * 2, self.typed.sent) {
+                _ if was.is_empty() => ms(3000), // a program that is still starting
                 (true, _) => ms(7000),
                 (false, true) => ms(1200),
                 (false, false) => ms(600),
