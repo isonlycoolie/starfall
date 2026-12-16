@@ -86,3 +86,54 @@ pub struct Recogniser {
     library: Library,
     words: Thing,
     silence: Thing,
+}
+
+fn text(path: &Path) -> Result<CString, String> {
+    CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())
+}
+
+impl Recogniser {
+    pub fn start() -> Result<Recogniser, String> {
+        let home = folder().ok_or("the voice folder is missing")?;
+        let file: Vec<u16> =
+            home.join("sherpa-onnx-c-api.dll").as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        // Its neighbours must come from the same folder: Windows has an older one of the same name.
+        let module = unsafe { LoadLibraryExW(PCWSTR(file.as_ptr()), None, LOAD_WITH_ALTERED_SEARCH_PATH) };
+        let module = module.map_err(|e| format!("the voice part could not be loaded: {e}"))?;
+        let library = unsafe { Library::of(module) }.ok_or("the voice part is not the one expected")?;
+
+        let (encoder, decoder) = (text(&home.join("encoder.int8.onnx"))?, text(&home.join("decoder.int8.onnx"))?);
+        let (joiner, tokens) = (text(&home.join("joiner.int8.onnx"))?, text(&home.join("tokens.txt"))?);
+        let (model, cpu, kind) = (text(&home.join("silero_vad.onnx"))?, c"cpu", c"nemo_transducer");
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let settings = Words {
+            rate: RATE as i32,
+            features: 80,
+            encoder: encoder.as_ptr(),
+            decoder: decoder.as_ptr(),
+            joiner: joiner.as_ptr(),
+            others: [0; 9],
+            tokens: tokens.as_ptr(),
+            threads: cores.clamp(1, 4) as i32,
+            debug: 0,
+            provider: cpu.as_ptr(),
+            kind: kind.as_ptr(),
+            rest: [0; 160],
+        };
+        let silence = Silence {
+            model: model.as_ptr(),
+            threshold: 0.4,
+            min_silence: 0.5,
+            min_speech: 0.1,
+            window: super::mic::PIECE as i32,
+            max_speech: 25.0,
+            gap: 0,
+            rate: RATE as i32,
+            threads: 1,
+            provider: cpu.as_ptr(),
+            debug: 0,
+            rest: [0; 16],
+        };
+        let words = unsafe { (library.new_words)(&settings) };
+        let silence = unsafe { (library.new_silence)(&silence, 60.0) };
+        if words == null() || silence == null() {
