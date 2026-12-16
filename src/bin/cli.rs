@@ -39,7 +39,7 @@ fn go(mut args: Vec<String>) {
     let show = move |e: Event| {
         let at = start.elapsed().as_secs_f64();
         match e {
-            Event::Step { worker, line } => println!("{at:>6.2}s {worker}  {line}"),
+            Event::Step { worker, line, .. } => println!("{at:>6.2}s {worker}  {line}"),
             Event::Note { worker, text } => println!("{at:>6.2}s {worker}  ({text})"),
             Event::Turn { worker, told, thought, read } => {
                 let (first, read) = (thought.as_secs_f64(), read.as_secs_f64());

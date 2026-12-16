@@ -9,6 +9,7 @@ mod prove;
 mod session;
 mod team;
 mod wait;
+mod words;
 mod worker;
 
 pub use session::Session;

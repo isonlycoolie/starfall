@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 /// What happens while a job runs, for whoever shows it.
 pub enum Event {
-    /// An action begins, in the AI's words.
-    Step { worker: usize, line: String },
+    /// An action begins: the AI's own line, and the same in plain words.
+    Step { worker: usize, line: String, words: String },
     /// Something the bridge noticed.
     Note { worker: usize, text: String },
     /// What the AI was told, and how long its first word took.

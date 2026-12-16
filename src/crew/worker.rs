@@ -1,5 +1,5 @@
 //! One worker: its own conversation, its own window, its own eyes.
-use super::{action::Action, pace::by_hand, team::*};
+use super::{action::Action, pace::by_hand, team::*, words::in_words};
 use crate::brain::Brain;
 use crate::desktop::{open, program_of, title, Window};
 use crate::feed::{cut, Known, Reader, Reading, Watch};
@@ -242,7 +242,7 @@ impl Turn {
         let result = match Action::read(line) {
             Ok(None) => return self.prose += line,
             Ok(Some(a)) => {
-                (w.team.tell)(Event::Step { worker: w.id, line: line.into() });
+                (w.team.tell)(Event::Step { worker: w.id, line: line.into(), words: in_words(&a, &w.known) });
                 if a.ends_turn() {
                     self.end = Some(a);
                     return;
