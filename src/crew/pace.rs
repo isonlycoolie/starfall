@@ -18,7 +18,7 @@ pub fn by_hand(a: &Action) -> f64 {
         Action::Hover(_) => THINK + POINT,
         Action::Set(_, text) => THINK + POINT + CLICK + keys(text),
         Action::Type(text) => THINK + keys(text),
-        Action::Key(combo) => THINK + KEY * combo.split('+').count() as f64,
+        Action::Key(combo) => THINK + KEY * combo.split(['+', ' ']).count() as f64,
         Action::Drag(points) => THINK + POINT * points.len() as f64 + CLICK,
         _ => 0.0,
     }

@@ -80,12 +80,16 @@ impl Hand {
         events.extend(keys.iter().rev().map(|k| event(*k, 0, apart(*k) | KEYEVENTF_KEYUP)));
         send(&events)
     }
-    /// "ctrl+shift+n", "enter", "f5"
-    pub fn keys(&mut self, combo: &str) -> Result<(), String> {
-        let combo = combo.to_lowercase().replace("++", "+plus");
-        let keys: Result<Vec<_>, _> =
-            combo.split('+').map(str::trim).map(|k| named(k).ok_or(format!("there is no key {k:?}"))).collect();
-        self.tap(&keys?)
+    /// "ctrl+shift+n", "enter", or several in a row: "ctrl+home shift+down"
+    pub fn keys(&mut self, combos: &str) -> Result<(), String> {
+        let combos = combos.to_lowercase().replace("++", "+plus");
+        let key = |k: &str| named(k).ok_or(format!("there is no key {k:?}"));
+        let all: Result<Vec<Vec<_>>, _> = combos.split_whitespace().map(|c| c.split('+').map(key).collect()).collect();
+        for combo in all? {
+            self.tap(&combo)?;
+            std::thread::sleep(Duration::from_millis(3))
+        }
+        Ok(())
     }
     /// Selects everything in the field, so typing replaces it. Works where Ctrl+A does not.
     pub fn select_field(&mut self) -> Result<(), String> {

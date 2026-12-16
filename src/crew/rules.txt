@@ -10,7 +10,7 @@ double T    right T    hover T
 set T "text"              replace what a field, combo or slider holds
 check T on|off            pick T "option"
 type "text"               \n is Enter
-key "ctrl+shift+n"
+key "ctrl+shift+n"        several in a row: key "ctrl+home shift+right shift+right"
 drag x,y x,y ...          hold the button through these points
 scroll n                  lines, negative is down; things out of view are already in the state and can be pressed without scrolling
 wait "words"              until something containing these words newly appears (a window, a page, a result). Give alternatives as "a|b". Short words you are sure of: labels differ between versions. Use it after anything slow, then keep going
