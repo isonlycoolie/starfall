@@ -1,0 +1,72 @@
+import { Theme } from "theme.slint";
+import { Star, Icon, RoundButton, Shapes, TextButton } from "parts.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export enum Mode { ready, working, asking, done, failed, hello, settings }
+
+// Where one writes. Enter sends, Shift+Enter starts a new line.
+export component Ask inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <bool> listening;
+    callback send(string);
+    callback listen;
+    callback leave;
+    public function take-keyboard() { input.focus(); }
+    min-height: 64px;
+    HorizontalLayout {
+        padding-left: 22px;
+        padding-right: 15px;
+        spacing: 15px;
+        VerticalLayout { alignment: center; Star { alive: root.listening; } }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-height: input.preferred-height + 40px;
+            Text {
+                visible: input.text == "" && input.preedit-text == "";
+                text: root.listening ? "Listening" : root.hint;
+                color: Theme.faint;
+                font-family: Theme.display;
+                font-size: Theme.big;
+                vertical-alignment: center;
+                width: 100%;
+                height: 100%;
+                overflow: elide;
+            }
+            input := TextInput {
+                y: (parent.height - self.height) / 2;
+                height: self.preferred-height;
+                width: 100%;
+                single-line: false;
+                wrap: word-wrap;
+                color: Theme.ink;
+                selection-background-color: Theme.star.with-alpha(0.35);
+                selection-foreground-color: Theme.ink;
+                font-family: Theme.display;
+                font-size: Theme.big;
+                accessible-label: "What should happen?";
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.leave();
+                        return accept;
+                    }
+                    if event.text == Key.Return && !event.modifiers.shift {
+                        root.send(self.text);
+                        return accept;
+                    }
+                    reject
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            RoundButton {
+                shape: Shapes.mic;
+                label: "Speak";
+                tint: root.listening ? Theme.star : Theme.soft;
+                clicked => { input.focus(); root.listen(); }
+            }
+        }
+    }
+}
+
