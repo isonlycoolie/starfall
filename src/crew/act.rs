@@ -138,4 +138,32 @@ impl Worker {
         let w = self.window;
         self.hand()?.type_text(text, w)
     }
+
+    fn drag(&mut self, points: &[(i32, i32)]) -> Result<(), String> {
+        let path: Vec<POINT> = points.iter().map(|p| self.point(*p)).collect();
+        // Dragging from its edge resizes a drawing area instead of drawing on it. Say so at once.
+        let holds = |c: &Control, p: &POINT| {
+            p.x >= c.rect.left - 8 && p.x <= c.rect.right + 8 && p.y >= c.rect.top - 8 && p.y <= c.rect.bottom + 8
+        };
+        let size = |c: &Control| c.rect_now().map(|r| (r.right - r.left, r.bottom - r.top)).unwrap_or_default();
+        let surface = self.before.as_ref().zip(path.first()).and_then(|(r, p)| {
+            let around = r.controls.iter().filter(|c| is_surface(c) && holds(c, p));
+            around.min_by_key(|c| (c.rect.right - c.rect.left) as i64 * (c.rect.bottom - c.rect.top) as i64).cloned()
+        });
+        let was = surface.as_ref().map(size);
+        let w = self.window;
+        self.hand()?.drag(&path, w)?;
+        nap(30);
+        match (&surface, was) {
+            (Some(c), Some(was)) if size(c) != was => {
+                let now = size(c);
+                let name = if c.name.is_empty() { c.kind.word() } else { c.name.clone() };
+                Err(format!(
+                    "that resized {name:?} from {}x{} to {}x{} instead of working inside it; undo if not meant, and start well inside its edges",
+                    was.0, was.1, now.0, now.1
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
 }
