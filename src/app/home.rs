@@ -108,3 +108,98 @@ fn seconds(s: f64) -> SharedString {
     if s < 60.0 { format!("{s:.1} s") } else { format!("{:.0} min {:.0} s", (s / 60.0).floor(), s % 60.0) }.into()
 }
 
+impl Home {
+    fn connect(&self) {
+        let app = &self.app;
+        app.on_send(|words| on_window(move |h| h.send(&words)));
+        app.on_listen(|| on_window(|h| h.listen(Spot::Window)));
+        app.on_stop(|| on_window(|h| h.stop()));
+        app.on_leave(|| on_window(|h| h.leave()));
+        app.on_minimise(|| on_window(|h| h.app.window().set_minimized(true)));
+        app.on_drag(|| on_window(|h| h.handle(Spot::Window).into_iter().for_each(window::drag)));
+        app.on_agree(|| {
+            on_window(|h| {
+                h.settings.borrow_mut().agreed = true;
+                h.settings.borrow().save();
+                h.app.set_page(Page::Home);
+                h.app.invoke_take_keyboard()
+            })
+        });
+        app.on_start_over(|| {
+            on_window(|h| {
+                h.stop();
+                h.engine.start_over();
+                h.said.clear();
+                h.hide_companion();
+                h.app.invoke_take_keyboard()
+            })
+        });
+    }
+
+    pub fn handle(&self, spot: Spot) -> Option<Window> {
+        match spot {
+            Spot::Window => window::handle(self.app.window()),
+            Spot::Companion => window::handle(self.companion.window()),
+        }
+    }
+    pub fn open(&self) {
+        self.app.window().set_minimized(false);
+        let _ = self.app.show();
+        if !self.seen.replace(true) {
+            window::centre(self.app.window(), SIZE.0, SIZE.1)
+        }
+        let Some(w) = self.handle(Spot::Window) else { return };
+        OURS[0].store(w, SeqCst);
+        window::bring_forward(w);
+        if self.app.get_page() == Page::Home {
+            self.app.invoke_take_keyboard()
+        }
+    }
+    fn toggle(&self) {
+        let w = self.app.window();
+        if w.is_visible() && !w.is_minimized() {
+            self.leave()
+        } else {
+            self.open()
+        }
+    }
+    fn leave(&self) {
+        self.stop_listening();
+        let _ = self.app.hide();
+    }
+    pub fn busy(&self) -> bool {
+        self.began.borrow().is_some()
+    }
+    fn set_busy(&self, on: bool) {
+        self.app.set_busy(on);
+        self.companion.set_busy(on)
+    }
+    fn set_step(&self, step: SharedString) {
+        self.app.set_step(step.clone());
+        self.companion.set_step(step);
+        self.refresh_mood()
+    }
+    fn set_time(&self, time: SharedString) {
+        self.app.set_time(time.clone());
+        self.companion.set_time(time)
+    }
+
+    pub fn send(&self, words: &str) {
+        let words = words.trim();
+        if words.is_empty() {
+            return;
+        }
+        self.stop_listening();
+        self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
+        self.app.set_words("".into());
+        self.companion.set_words("".into());
+        self.set_step("Thinking".into());
+        if self.busy() {
+            self.engine.add(words.into())
+        } else {
+            self.asked.set(self.asked.get() + 1);
+            self.engine.ask(self.asked.get(), words.into());
+            *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
+            self.set_time("".into());
+            self.set_busy(true)
+        }
