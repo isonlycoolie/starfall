@@ -1,0 +1,24 @@
+import { Palette } from "std-widgets.slint";
+
+// Night sky and daylight. One accent: the colour of a falling star.
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> surface: dark ? #12141d : #fcfbf8;
+    out property <color> raised: dark ? #1c1f2c : #f1efe9;
+    out property <color> pressed: dark ? #272b3c : #e6e3da;
+    out property <color> line: dark ? #262a39 : #e5e2d9;
+    out property <color> ink: dark ? #f3f4f9 : #171923;
+    out property <color> soft: dark ? #9aa0b8 : #6a6e80;
+    out property <color> faint: dark ? #666c85 : #9b9eac;
+    out property <color> star: dark ? #ffd27a : #c98a12;
+    out property <color> sky: dark ? #8f9bff : #4b57d6;
+    out property <color> wrong: dark ? #ff8f8f : #b93a3a;
+    out property <color> shade: dark ? #00000099 : #20243a30;
+
+    out property <string> font: "Segoe UI Variable Text";
+    out property <string> display: "Segoe UI Variable Display";
+    out property <length> big: 19px;
+    out property <length> text: 14px;
+    out property <length> small: 12px;
+    out property <duration> quick: 140ms;
+}
