@@ -1,67 +1,65 @@
 import { Theme } from "theme.slint";
 
-// The mark: a four-pointed star. It turns and breathes while thinking.
-export component Star inherits Rectangle {
-    in property <bool> alive;
-    in property <color> tint: Theme.star;
-    property <float> breath: alive ? (1 + sin(animation-tick() / 1ms * 0.28deg)) / 2 : 1;
-    width: 22px;
-    height: 22px;
-    Path {
-        width: parent.width * (0.72 + 0.28 * root.breath);
-        height: self.width;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        fill: root.tint;
-        commands: "M12 0 C12.9 7.6 16.4 11.1 24 12 C16.4 12.9 12.9 16.4 12 24 C11.1 16.4 7.6 12.9 0 12 C7.6 11.1 11.1 7.6 12 0 Z";
-    }
-}
-
-export component Icon inherits Rectangle {
-    in property <string> shape;
+export component Icon inherits Image {
     in property <color> tint: Theme.soft;
-    in property <bool> filled;
     width: 18px;
     height: 18px;
-    Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: root.filled ? transparent : root.tint;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        fill: root.filled ? root.tint : transparent;
-        commands: root.shape;
-    }
+    colorize: root.tint;
+    image-fit: contain;
 }
 
-export global Shapes {
-    out property <string> mic: "M12 3 C10.3 3 9 4.3 9 6 L9 11 C9 12.7 10.3 14 12 14 C13.7 14 15 12.7 15 11 L15 6 C15 4.3 13.7 3 12 3 Z M5.5 11 C5.5 14.6 8.4 17.5 12 17.5 C15.6 17.5 18.5 14.6 18.5 11 M12 17.5 L12 21";
-    out property <string> back: "M14.5 5.5 L8 12 L14.5 18.5";
-    out property <string> sliders: "M4 8 L13 8 M19 8 L20 8 M4 16 L5 16 M11 16 L20 16 M16 5.5 A2.5 2.5 0 1 1 15.99 5.5 Z M8 13.5 A2.5 2.5 0 1 1 7.99 13.5 Z";
-    out property <string> stop: "M7 5 L17 5 A2 2 0 0 1 19 7 L19 17 A2 2 0 0 1 17 19 L7 19 A2 2 0 0 1 5 17 L5 7 A2 2 0 0 1 7 5 Z";
-    out property <string> fresh: "M12 5 L12 19 M5 12 L19 12";
+export global Icons {
+    out property <image> mic: @image-url("../assets/icons/mic.svg");
+    out property <image> settings: @image-url("../assets/icons/settings.svg");
+    out property <image> send: @image-url("../assets/icons/send.svg");
+    out property <image> close: @image-url("../assets/icons/close.svg");
+    out property <image> minimise: @image-url("../assets/icons/minimise.svg");
+    out property <image> expand: @image-url("../assets/icons/expand.svg");
+    out property <image> stop: @image-url("../assets/icons/stop.svg");
+    out property <image> new: @image-url("../assets/icons/new.svg");
+    out property <image> back: @image-url("../assets/icons/back.svg");
+    out property <image> down: @image-url("../assets/icons/down.svg");
+    out property <image> check: @image-url("../assets/icons/check.svg");
+    out property <image> note: @image-url("../assets/icons/note.svg");
+    out property <image> table: @image-url("../assets/icons/table.svg");
+    out property <image> web: @image-url("../assets/icons/web.svg");
+    out property <image> alert: @image-url("../assets/icons/alert.svg");
+    out property <image> plug: @image-url("../assets/icons/plug.svg");
+    out property <image> laptop: @image-url("../assets/icons/laptop.svg");
 }
 
-export component RoundButton inherits Rectangle {
-    in property <string> shape;
+// Plain words in the one font.
+export component Words inherits Text {
+    color: Theme.ink;
+    font-family: Theme.font;
+    font-size: Theme.text;
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
     in property <string> label;
     in property <color> tint: Theme.soft;
-    in property <bool> filled;
+    in property <length> icon-size: 18px;
+    // The one thing to press: filled, with the icon cut out.
+    in property <bool> strong;
+    in property <bool> enabled: true;
     callback clicked;
-    width: 34px;
-    height: 34px;
-    border-radius: self.height / 2;
-    background: touch.pressed ? Theme.pressed : touch.has-hover ? Theme.raised : transparent;
+    width: 32px;
+    height: 32px;
+    border-radius: root.strong ? self.height / 2 : 9px;
+    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.quick; }
     accessible-role: button;
     accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
-    Icon { shape: root.shape; tint: root.tint; filled: root.filled; }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    Icon {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        tint: root.strong ? Theme.on-strong : touch.has-hover ? Theme.ink : root.tint;
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component TextButton inherits Rectangle {
@@ -69,22 +67,20 @@ export component TextButton inherits Rectangle {
     in property <bool> strong;
     callback clicked;
     height: 34px;
-    border-radius: 10px;
-    background: root.strong ? Theme.ink : touch.has-hover ? Theme.pressed : Theme.raised;
+    border-radius: self.height / 2;
+    background: root.strong ? (touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.has-hover ? Theme.pressed : Theme.hover;
     animate background { duration: Theme.quick; }
-    opacity: touch.pressed ? 0.8 : 1;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        Text {
+        padding-left: 16px;
+        padding-right: 16px;
+        Words {
             text: root.text;
-            color: root.strong ? Theme.surface : Theme.ink;
-            font-family: Theme.font;
+            color: root.strong ? Theme.on-strong : Theme.ink;
             font-size: 13px;
-            font-weight: 600;
+            font-weight: 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -92,63 +88,3 @@ export component TextButton inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// A row of choices where exactly one holds.
-export component Choice inherits Rectangle {
-    in property <[string]> options;
-    in property <int> chosen;
-    callback choose(int);
-    height: 34px;
-    border-radius: 10px;
-    background: Theme.raised;
-    HorizontalLayout {
-        padding: 3px;
-        spacing: 2px;
-        for option[i] in root.options: Rectangle {
-            horizontal-stretch: 1;
-            border-radius: 8px;
-            background: i == root.chosen ? Theme.surface : transparent;
-            accessible-role: radio-button;
-            accessible-label: option;
-            accessible-checked: i == root.chosen;
-            accessible-action-default => { root.choose(i); }
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                Text {
-                    text: option;
-                    color: i == root.chosen ? Theme.ink : Theme.soft;
-                    font-family: Theme.font;
-                    font-size: 13px;
-                    font-weight: i == root.chosen ? 600 : 400;
-                    vertical-alignment: center;
-                    horizontal-alignment: center;
-                }
-            }
-            TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); } }
-        }
-    }
-}
-
-export component Switch inherits Rectangle {
-    in property <bool> on;
-    in property <string> label;
-    callback flip;
-    width: 40px;
-    height: 24px;
-    border-radius: 12px;
-    background: root.on ? Theme.ink : Theme.pressed;
-    animate background { duration: Theme.quick; }
-    accessible-role: switch;
-    accessible-label: root.label;
-    accessible-checked: root.on;
-    accessible-action-default => { root.flip(); }
-    Rectangle {
-        x: root.on ? parent.width - self.width - 3px : 3px;
-        width: 18px;
-        height: 18px;
-        border-radius: 9px;
-        background: Theme.surface;
-        animate x { duration: Theme.quick; easing: ease-out; }
-    }
-    TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
-}
