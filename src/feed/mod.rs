@@ -3,6 +3,8 @@ mod control;
 mod describe;
 mod find;
 mod known;
+mod page;
+mod reach;
 mod read;
 mod tell;
 mod watch;

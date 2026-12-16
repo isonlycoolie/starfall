@@ -2,7 +2,7 @@
 use super::{Control, Reader};
 use crate::desktop::{family, pid, Window};
 use crate::hand::person::quiet;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// One reading of a window and everything that popped out of it.
@@ -14,6 +14,7 @@ pub struct Reading {
     pub arriving: bool,
     pub popups: usize,
     pub took: Duration,
+    pub(super) text: OnceLock<String>,
 }
 
 impl Reading {
@@ -96,7 +97,8 @@ fn keep_reading((eye, bell): &(Mutex<Eye>, Condvar)) {
         }
         let took = at.elapsed();
         rest = took * 3; // reading costs the program time too
-        let reading = Reading { at, window, controls, arriving, popups: windows.len() - 1, took };
+        let reading =
+            Reading { at, window, controls, arriving, popups: windows.len() - 1, took, text: OnceLock::new() };
         eye.lock().unwrap().newest = Some(Arc::new(reading));
         bell.notify_all();
     }
