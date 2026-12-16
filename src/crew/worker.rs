@@ -120,7 +120,7 @@ impl Worker {
             });
             turn.hear("\n", self);
             self.report.turns += 1;
-            if person::stopped() {
+            if person::gave_up() {
                 return Outcome::Stopped;
             }
             if let Err(e) = said {
@@ -149,7 +149,18 @@ impl Worker {
     }
 
     /// What to tell the AI next, or how it ended.
-    fn after(&mut self, turn: Turn) -> Result<String, Outcome> {
+    fn after(&mut self, mut turn: Turn) -> Result<String, Outcome> {
+        // What the person says meanwhile comes before anything the AI meant to do.
+        let mut heard = String::new();
+        if self.id == 1 {
+            for words in self.team.mail.take() {
+                heard += &format!("THE PERSON SAYS NOW {words}\nWhat you had not done yet was left out. Do what they say from here on; what they asked before still stands unless this changes it.\n")
+            }
+        }
+        if !heard.is_empty() {
+            (turn.end, turn.failed) = (None, None);
+            return Ok(heard + &self.state(None, false));
+        }
         // Some give up before they have tried anything. Once, they are told that they can.
         let gave_up = matches!(turn.end, Some(Action::Done(_) | Action::Ask(_)));
         if gave_up && !self.tried && self.report.actions == 0 {

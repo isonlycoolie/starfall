@@ -13,9 +13,14 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn begin(pool: Arc<Pool>, hand: Hand, tell: Box<dyn Fn(Event) + Send + Sync>) -> Result<Session, String> {
+    pub fn begin(
+        pool: Arc<Pool>,
+        hand: Hand,
+        mail: Arc<Mail>,
+        tell: Box<dyn Fn(Event) + Send + Sync>,
+    ) -> Result<Session, String> {
         let brain = pool.take()?;
-        let team = Arc::new(Team::new(hand, programs(), pool, tell));
+        let team = Arc::new(Team::new(hand, programs(), pool, mail, tell));
         let worker = Worker::new(1, team.clone())?;
         Ok(Session { team, worker, brain })
     }

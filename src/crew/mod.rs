@@ -14,7 +14,7 @@ mod words;
 mod worker;
 
 pub use session::Session;
-pub use team::{Event, Outcome, Report};
+pub use team::{Event, Mail, Outcome, Report};
 
 /// What the AI is told about the bridge. No program is named in it.
 pub const RULES: &str = include_str!("rules.txt");

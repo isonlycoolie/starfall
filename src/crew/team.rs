@@ -61,13 +61,36 @@ pub struct Team {
     owner: Mutex<HashMap<Window, usize>>,
     helpers: Mutex<Helpers>,
     bell: Condvar,
+    pub mail: Arc<Mail>,
+}
+
+/// What the person says while the work goes on.
+#[derive(Default)]
+pub struct Mail(Mutex<Vec<String>>);
+
+impl Mail {
+    pub fn put(&self, words: String) {
+        self.0.lock().unwrap().push(words);
+        person::interrupt(true)
+    }
+    pub fn take(&self) -> Vec<String> {
+        let mut all = self.0.lock().unwrap();
+        person::interrupt(false);
+        std::mem::take(&mut *all)
+    }
 }
 
 impl Team {
-    pub fn new(hand: Hand, programs: Vec<Program>, pool: Arc<Pool>, tell: Box<dyn Fn(Event) + Send + Sync>) -> Team {
+    pub fn new(
+        hand: Hand,
+        programs: Vec<Program>,
+        pool: Arc<Pool>,
+        mail: Arc<Mail>,
+        tell: Box<dyn Fn(Event) + Send + Sync>,
+    ) -> Team {
         let (theirs, owner) = Default::default();
         let (queue, helpers, bell, free) = Default::default();
-        Team { programs, pool, tell, hand: Mutex::new(Some(hand)), free, queue, theirs, owner, helpers, bell }
+        Team { programs, pool, tell, hand: Mutex::new(Some(hand)), free, queue, theirs, owner, helpers, bell, mail }
     }
     pub fn take_hand(&self) -> Hand {
         self.queue.fetch_add(1, SeqCst);
