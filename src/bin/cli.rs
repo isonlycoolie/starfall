@@ -1,0 +1,77 @@
+//! starfall from the command line.
+use starfall::brain::{Choice, Plan, Pool};
+use starfall::crew::{Event, Outcome, Session, RULES};
+use starfall::desktop::{open, programs, title, use_real_pixels};
+use starfall::feed::{Known, Watch};
+use starfall::hand::Hand;
+use std::time::{Duration, Instant};
+
+const HELP: &str = "starfall-cli go [--chatgpt] [-m model] [-e effort] [-v] <job>
+starfall-cli state <window title>    what the AI would be told about a window
+starfall-cli programs                what this machine can open";
+
+fn main() {
+    use_real_pixels();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let command = if args.is_empty() { String::new() } else { args.remove(0) };
+    match command.as_str() {
+        "go" => go(args),
+        "state" => state(&args.join(" ")),
+        "programs" => programs().iter().for_each(|p| println!("{}", p.name)),
+        _ => println!("{HELP}"),
+    }
+}
+
+fn go(mut args: Vec<String>) {
+    let mut flag = |name: &str| args.iter().position(|a| a == name).map(|i| args.remove(i)).is_some();
+    let (chatgpt, trace) = (flag("--chatgpt"), flag("-v"));
+    let mut option = |name: &str| {
+        let i = args.iter().position(|a| a == name).filter(|i| i + 1 < args.len())?;
+        args.remove(i);
+        Some(args.remove(i))
+    };
+    let mut choice = if chatgpt { Choice::of(Plan::ChatGpt) } else { Choice::default() };
+    choice.model = option("-m").unwrap_or(choice.model);
+    choice.effort = option("-e").unwrap_or(choice.effort);
+
+    let pool = Pool::new(choice, RULES, 1);
+    let start = Instant::now();
+    let show = move |e: Event| {
+        let at = start.elapsed().as_secs_f64();
+        match e {
+            Event::Step { worker, line } => println!("{at:>6.2}s {worker}  {line}"),
+            Event::Note { worker, text } => println!("{at:>6.2}s {worker}  ({text})"),
+            Event::Turn { worker, told, thought, read } => {
+                let (first, read) = (thought.as_secs_f64(), read.as_secs_f64());
+                println!("{at:>6.2}s {worker}  · first word {first:.2}s, state {} bytes in {read:.2}s", told.len());
+                if trace {
+                    println!("{told}")
+                }
+            }
+        }
+    };
+    let hand = Hand::new(Duration::from_millis(12));
+    let mut session = match Session::begin(pool, hand, Box::new(show)) {
+        Ok(s) => s,
+        Err(e) => return println!("{e}"),
+    };
+    println!("{:>6.2}s    ready", start.elapsed().as_secs_f64());
+    let (outcome, r) = session.ask(&args.join(" "));
+    match outcome {
+        Outcome::Done(x) => println!("\n{x}"),
+        Outcome::Asks(x) => println!("\nIt asks: {x}"),
+        Outcome::Failed(x) => println!("\nIt failed: {x}"),
+        Outcome::Stopped => println!("\nStopped."),
+    }
+    println!(
+        "\n{:.1} s (and {:.1} s waiting for you), {} turns, {} actions, {} workers. A person's hands alone: about {:.0} s, {:.1}x",
+        r.seconds, r.polite, r.turns, r.actions, r.workers, r.by_hand, r.by_hand / r.seconds
+    );
+}
+
+fn state(name: &str) {
+    for w in open().into_iter().filter(|w| title(*w).contains(name)) {
+        let Some(r) = Watch::start().since(w, Instant::now()) else { continue };
+        println!("{} controls in {:?}\n{}", r.controls.len(), r.took, Known::default().state(&r, None))
+    }
+}
