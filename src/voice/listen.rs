@@ -1,0 +1,74 @@
+//! From sound to sentences, while the person goes on speaking.
+use super::mic::{Mic, PIECE, RATE};
+use super::recogniser::Recogniser;
+use super::turns::Turns;
+use super::Heard;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::{Duration, Instant};
+
+/// Kept from before someone is noticed, so that the first sound of a sentence is not lost.
+const BEFORE: usize = RATE * 2 / 5;
+
+pub struct Ears {
+    recogniser: Recogniser,
+    sound: Vec<f32>,
+    turns: Turns,
+    /// When to read the unfinished sentence again: less often the longer that takes.
+    again: Instant,
+}
+
+impl Ears {
+    pub fn new() -> Result<Ears, String> {
+        Ok(Ears { recogniser: Recogniser::start()?, sound: vec![], turns: Turns::default(), again: Instant::now() })
+    }
+
+    /// `behind`: more sound is waiting, so there is no time for a sentence that is not over.
+    pub fn hear(&mut self, piece: &[f32], behind: bool, tell: &dyn Fn(Heard)) {
+        self.sound.extend_from_slice(piece);
+        let speaking = self.recogniser.hear(piece);
+        self.turns.sound(speaking, Instant::now(), tell);
+        while let Some(sentence) = self.recogniser.sentence() {
+            let said = self.recogniser.words(&sentence);
+            self.sound.clear();
+            self.turns.paused(said, Instant::now(), tell)
+        }
+        if !speaking {
+            let extra = self.sound.len().saturating_sub(BEFORE);
+            self.sound.drain(..extra);
+        } else if !behind && Instant::now() > self.again {
+            let began = Instant::now();
+            let so_far = self.recogniser.words(&self.sound);
+            self.again = Instant::now() + (began.elapsed() * 2).max(Duration::from_millis(250));
+            self.turns.saying(so_far, tell)
+        }
+    }
+}
+
+fn loudness(piece: &[f32]) -> f32 {
+    let power = piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32;
+    // From a quiet room to someone speaking up.
+    ((20.0 * power.sqrt().max(1e-5).log10() + 52.0) / 34.0).clamp(0.0, 1.0)
+}
+
+pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), String> {
+    let mut ears = Ears::new()?;
+    let mut mic = Mic::open()?;
+    tell(Heard::Ready);
+    let mut waiting: Vec<[f32; PIECE]> = vec![];
+    while on.load(SeqCst) {
+        waiting.extend(std::iter::from_fn(|| mic.read()));
+        let Some(last) = waiting.last() else {
+            std::thread::sleep(Duration::from_millis(8));
+            continue;
+        };
+        tell(Heard::Level(loudness(last)));
+        let count = waiting.len();
+        for (i, piece) in waiting.drain(..).enumerate() {
+            ears.hear(&piece, i + 1 < count, tell)
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
