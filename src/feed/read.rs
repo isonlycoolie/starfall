@@ -7,7 +7,8 @@ use windows::Win32::UI::Accessibility::*;
 
 pub struct Reader {
     pub(crate) uia: IUIAutomation,
-    wanted: IUIAutomationCacheRequest,
+    pub(super) wanted: IUIAutomationCacheRequest,
+    any: IUIAutomationCondition,
 }
 
 const PROPERTIES: [UIA_PROPERTY_ID; 15] = [
@@ -43,18 +44,39 @@ impl Reader {
             let wanted = uia.CreateCacheRequest()?;
             PROPERTIES.iter().try_for_each(|p| wanted.AddProperty(*p))?;
             PATTERNS.iter().try_for_each(|p| wanted.AddPattern(*p))?;
-            Ok(Reader { uia, wanted })
+            let any = uia.ControlViewCondition()?;
+            Ok(Reader { uia, wanted, any })
         }
     }
     /// Everything in a window, and whether it looks like a page that is still arriving.
     pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool)> {
-        let found = self.find(w, &unsafe { self.uia.ControlViewCondition() }?)?;
+        let mut found = vec![];
+        self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, w, false, &mut found)?;
         let arriving = found.last().is_some_and(|c| {
             c.kind == Kind::Doc && !c.out_of_view && c.rect.bottom - c.rect.top > 200 && !c.writable()
         });
         let silent = |c: &Control| c.name.is_empty() && c.value.is_empty();
         let shown = |c: &Control| !(silent(c) && matches!(c.kind, Kind::Text | Kind::Area | Kind::Image));
         Ok((found.into_iter().filter(shown).collect(), arriving))
+    }
+    /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is
+    /// in view is walked; the rest is there as text (see `page`).
+    fn walk(&self, from: &IUIAutomationElement, w: Window, in_page: bool, found: &mut Vec<Control>) -> Result<()> {
+        unsafe {
+            let all = from.FindAllBuildCache(TreeScope_Children, &self.any, &self.wanted)?;
+            for i in 0..all.Length()? {
+                let el = all.GetElement(i)?;
+                let (out_of_view, c) = (el.CachedIsOffscreen()?.as_bool(), control(el.clone(), w)?);
+                // What is inside these only repeats their name.
+                let whole = c.as_ref().is_some_and(|c| !c.name.is_empty() && c.kind.is_single());
+                let page = in_page || c.as_ref().is_some_and(|c| c.kind == Kind::Doc);
+                found.extend(c);
+                if !whole && !(in_page && out_of_view) {
+                    let _ = self.walk(&el, w, page, found); // a part may vanish while it is read
+                }
+            }
+        }
+        Ok(())
     }
     /// Only what carries exactly this name. Much faster than everything.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
@@ -73,7 +95,7 @@ impl Reader {
     }
 }
 
-unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
+pub(super) unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
     let Some(kind) = Kind::of(el.CachedControlType()?) else { return Ok(None) };
     let (out_of_view, rect) = (el.CachedIsOffscreen()?.as_bool(), el.CachedBoundingRectangle()?);
     if !out_of_view && rect.right <= rect.left {

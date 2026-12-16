@@ -51,6 +51,13 @@ impl Kind {
     pub fn word(self) -> String {
         format!("{self:?}").to_lowercase()
     }
+    /// One thing to a person, whatever it is made of.
+    pub(super) fn is_single(self) -> bool {
+        matches!(
+            self,
+            Kind::Button | Kind::Link | Kind::Check | Kind::Radio | Kind::Text | Kind::Image | Kind::Progress
+        )
+    }
     /// Only says something, cannot be used.
     pub fn is_label(self) -> bool {
         matches!(self, Kind::Text | Kind::Area | Kind::Doc | Kind::Progress)
