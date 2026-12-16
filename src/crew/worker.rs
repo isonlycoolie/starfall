@@ -24,6 +24,8 @@ pub struct Worker {
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
     helpers: usize,
+    /// Replies in a row without a single action.
+    idle: usize,
     pub report: Report,
 }
 
@@ -40,6 +42,9 @@ pub(super) struct Typed {
 #[derive(Default)]
 struct Turn {
     heard: String,
+    /// What it said besides actions.
+    prose: String,
+    acted: bool,
     end: Option<Action>,
     failed: Option<String>,
 }
@@ -78,6 +83,7 @@ impl Worker {
             typed: Typed::default(),
             coming: None,
             helpers: 0,
+            idle: 0,
             report: Report::default(),
         })
     }
@@ -133,6 +139,14 @@ impl Worker {
     }
 
     /// What to tell the AI next, or how it ended.
+        let silent = !turn.acted && turn.end.is_none() && turn.failed.is_none();
+        self.idle = if silent { self.idle + 1 } else { 0 };
+        if self.idle > 2 {
+            return Err(Outcome::Failed(format!("the AI did not act. It said: {}", cut(&turn.prose, 300))));
+        }
+        if silent {
+            return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
+        }
     fn after(&mut self, turn: Turn) -> Result<String, Outcome> {
         let (mut join, mut find) = (false, None);
         match turn.end {
@@ -221,7 +235,7 @@ impl Turn {
             return;
         }
         let result = match Action::read(line) {
-            Ok(None) => return,
+            Ok(None) => return self.prose += line,
             Ok(Some(a)) => {
                 (w.team.tell)(Event::Step { worker: w.id, line: line.into() });
                 if a.ends_turn() {
@@ -233,6 +247,7 @@ impl Turn {
             Err(e) => Err(e),
         };
         if let Err(e) = result {
+                self.acted = true;
             w.note(format!("stopped: {e}"));
             self.failed = Some(format!("{line}: {e}"))
         }
