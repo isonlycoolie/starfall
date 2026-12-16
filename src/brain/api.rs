@@ -75,3 +75,95 @@ impl Api {
         })
     }
 
+    fn post(&self) -> Result<http::Response<Body>, String> {
+        let mut body = json!({"model": self.model, "messages": self.said, "stream": true});
+        if let Some(effort) = &self.effort {
+            body["reasoning_effort"] = json!(effort)
+        }
+        let mut ask = self.agent.post(format!("{}/chat/completions", self.server.base()));
+        ask = ask.header("Content-Type", "application/json").header("Accept", "text/event-stream");
+        if !self.server.key.is_empty() {
+            ask = ask.header("Authorization", format!("Bearer {}", self.server.key))
+        }
+        ask.send(body.to_string()).map_err(unreachable)
+    }
+
+    /// Servers differ in what they take. What one refuses is left out from then on.
+    fn open(&mut self, picture: bool) -> Result<http::Response<Body>, String> {
+        loop {
+            let mut r = self.post()?;
+            let status = r.status().as_u16();
+            if r.status().is_success() {
+                return Ok(r);
+            }
+            let body = r.body_mut().read_to_string().unwrap_or_default();
+            let low = body.to_lowercase();
+            if self.effort.is_some() && (low.contains("reasoning") || low.contains("effort")) {
+                self.effort = None;
+            } else if picture && self.sees && matches!(status, 400 | 404 | 415 | 422 | 500) {
+                self.sees = false;
+                self.without_picture()
+            } else {
+                return Err(explain(status, &body));
+            }
+        }
+    }
+
+    /// Only the newest picture is worth its price every time.
+    fn forget_pictures(&mut self) {
+        for m in self.said.iter_mut().filter(|m| m["content"].is_array()) {
+            m["content"] = m["content"][0]["text"].take()
+        }
+    }
+    fn without_picture(&mut self) {
+        if let Some(last) = self.said.last_mut() {
+            let words = last["content"][0]["text"].as_str().unwrap_or("").to_string();
+            last["content"] = json!(format!("{words}\n{BLIND}"))
+        }
+    }
+}
+
+const BLIND: &str = "You were not shown the picture: this model cannot see pictures. Go on with words if you can. If you cannot, tell the person with ask that this model cannot see pictures and that one that can is needed.";
+
+impl Brain for Api {
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String> {
+        if picture.is_some() {
+            self.forget_pictures()
+        }
+        let content = match picture {
+            Some(_) if !self.sees => json!(format!("{text}\n{BLIND}")),
+            Some(png) => json!([
+                {"type": "text", "text": text},
+                {"type": "image_url", "image_url": {"url": format!("data:image/png;base64,{png}")}},
+            ]),
+            None => json!(text),
+        };
+        self.said.push(json!({"role": "user", "content": content}));
+        let r = match self.open(picture.is_some()) {
+            Ok(r) => r,
+            Err(e) => {
+                self.said.pop();
+                return Err(e);
+            }
+        };
+        let mut whole = String::new();
+        for line in BufReader::new(r.into_body().into_reader()).lines() {
+            let line = line.map_err(|e| format!("the connection broke: {e}"))?;
+            let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
+            if data == "[DONE]" {
+                break;
+            }
+            let v: Value = serde_json::from_str(data).unwrap_or_default();
+            if let Some(e) = v["error"]["message"].as_str() {
+                return Err(e.into());
+            }
+            if let Some(words) = v["choices"][0]["delta"]["content"].as_str() {
+                whole += words;
+                on(words)
+            }
+        }
+        self.said.push(json!({"role": "assistant", "content": whole}));
+        Ok(())
+    }
+}
+
