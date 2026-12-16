@@ -70,3 +70,96 @@ export component Ask inherits Rectangle {
     }
 }
 
+// What came of it.
+export component Answer inherits VerticalLayout {
+    in property <Mode> mode;
+    in property <string> asked;
+    in property <string> text;
+    padding-left: 59px;
+    padding-right: 26px;
+    padding-top: 18px;
+    padding-bottom: 6px;
+    spacing: 7px;
+    Text {
+        text: root.asked;
+        color: Theme.faint;
+        font-family: Theme.font;
+        font-size: 13px;
+        overflow: elide;
+    }
+    ScrollView {
+        // Long answers scroll instead of growing past the screen.
+        height: min(said.preferred-height, 300px);
+        said := Text {
+            width: 100%;
+            text: root.text;
+            color: root.mode == Mode.failed ? Theme.wrong : Theme.ink;
+            font-family: Theme.display;
+            font-size: 17px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// While it works: one line at the edge of the screen, out of the way.
+export component Pill inherits Rectangle {
+    in property <string> step;
+    in property <string> time;
+    callback stop;
+    height: 46px;
+    HorizontalLayout {
+        padding-left: 17px;
+        padding-right: 7px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Star { alive: true; width: 18px; height: 18px; } }
+        Text {
+            horizontal-stretch: 1;
+            text: root.step;
+            color: Theme.ink;
+            font-family: Theme.font;
+            font-size: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.time;
+            color: Theme.soft;
+            font-family: Theme.font;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            RoundButton { shape: Shapes.stop; filled: true; label: "Stop"; tint: Theme.ink; clicked => { root.stop(); } }
+        }
+    }
+}
+
+// The first time: what it sends, and to whom.
+export component Hello inherits VerticalLayout {
+    in property <string> ai;
+    callback agree;
+    padding: 28px;
+    spacing: 10px;
+    Star { width: 30px; height: 30px; }
+    Text {
+        text: "starfall uses your mouse and keyboard for you";
+        color: Theme.ink;
+        font-family: Theme.display;
+        font-size: 22px;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "The words in the windows it works in go to your own " + root.ai + ", and nowhere else. No pictures are taken. Touch the mouse and it waits. Press Esc and it stops.";
+        color: Theme.soft;
+        font-family: Theme.font;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    Rectangle { height: 6px; }
+    HorizontalLayout {
+        alignment: start;
+        TextButton { text: "Start"; strong: true; min-width: 96px; clicked => { root.agree(); } }
+    }
+}
