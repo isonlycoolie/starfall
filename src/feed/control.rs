@@ -56,3 +56,71 @@ impl Kind {
         matches!(self, Kind::Text | Kind::Area | Kind::Doc | Kind::Progress)
     }
 }
+
+#[derive(Clone)]
+pub struct Control {
+    /// Windows' own identity for it, kept for as long as it exists.
+    pub key: Vec<i32>,
+    pub kind: Kind,
+    pub name: String,
+    pub value: String,
+    pub state: &'static str,
+    pub shortcut: String,
+    pub help: String,
+    pub out_of_view: bool,
+    pub focused: bool,
+    pub rect: RECT,
+    pub window: Window,
+    pub(crate) el: IUIAutomationElement,
+}
+// Every thread here is in the same COM apartment, where these objects may be shared.
+unsafe impl Send for Control {}
+unsafe impl Sync for Control {}
+
+pub fn middle(r: RECT) -> POINT {
+    POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }
+}
+
+impl Control {
+    /// Where it is now, if anywhere.
+    pub fn rect_now(&self) -> Option<RECT> {
+        let r = unsafe { self.el.CurrentBoundingRectangle() }.ok()?;
+        (r.right > r.left && r.bottom > r.top).then_some(r)
+    }
+    /// The point to press, after bringing it into view if needed.
+    pub fn place(&self) -> Result<POINT, String> {
+        let w = frame(self.window);
+        let inside = |p: &POINT| p.x > w.left && p.x < w.right && p.y > w.top && p.y < w.bottom;
+        let point = || self.rect_now().map(middle).filter(inside);
+        let shown = || !unsafe { self.el.CurrentIsOffscreen() }.is_ok_and(|b| b.as_bool()) && point().is_some();
+        if !shown() && self.scroll_into_view() {
+            // Things glide to a stop; aim only once they have.
+            let (start, mut last) = (Instant::now(), None);
+            while start.elapsed() < Duration::from_millis(1200) {
+                std::thread::sleep(Duration::from_millis(35));
+                let now = self.rect_now().map(|r| (r.left, r.top));
+                if now.is_some() && now == last && shown() {
+                    break;
+                }
+                last = now;
+            }
+        }
+        point().ok_or("it is not on screen".into())
+    }
+    fn scroll_into_view(&self) -> bool {
+        unsafe {
+            let p = self.el.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+            p.and_then(|p| p.ScrollIntoView()).is_ok()
+        }
+    }
+    pub fn value_now(&self) -> String {
+        let p = unsafe { self.el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) };
+        let v = p.and_then(|p| unsafe { p.CurrentValue() }).unwrap_or_default();
+        v.to_string().replace("\r\n", "\n")
+    }
+    /// Web pages and viewers hold text too, but typing cannot hurt them.
+    pub fn writable(&self) -> bool {
+        let p = unsafe { self.el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) };
+        p.and_then(|p| unsafe { p.CurrentIsReadOnly() }).map_or(true, |r| !r.as_bool())
+    }
+}
