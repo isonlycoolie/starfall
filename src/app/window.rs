@@ -1,18 +1,11 @@
-//! Where our window stands, and when clicks go through it.
-use crate::desktop::{hwnd, Window};
+//! What our windows need from Windows itself: where they stand, how they are dragged, where clicks go through.
+use crate::desktop::{frame, hwnd, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use slint::{ComponentHandle, PhysicalPosition};
-use windows::Win32::Foundation::{POINT, RECT};
+use slint::PhysicalPosition;
+use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetFocus, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
-
-pub enum Place {
-    /// In the middle, where one looks.
-    Centre,
-    /// At the bottom edge, out of the way.
-    Edge,
-}
 
 pub fn handle(w: &slint::Window) -> Option<Window> {
     match w.window_handle().window_handle().ok()?.as_raw() {
@@ -21,27 +14,45 @@ pub fn handle(w: &slint::Window) -> Option<Window> {
     }
 }
 
-/// The part of the screen with the pointer that the taskbar leaves free.
-fn free_area() -> RECT {
+/// The part of the screen at this point that the taskbar leaves free.
+fn free_area(at: POINT) -> RECT {
     unsafe {
-        let mut at = POINT::default();
-        let _ = GetCursorPos(&mut at);
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTOPRIMARY), &mut info);
+        let _ = GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mut info);
         info.rcWork
     }
 }
 
-/// `width` and `height` as the window will be, not as it is: it may be about to change.
-pub fn put<T: ComponentHandle>(app: &T, place: Place, width: f32, height: f32) {
-    let (w, area) = (app.window(), free_area());
-    let real = |v: f32| (v * w.scale_factor()) as i32;
+fn pointer() -> POINT {
+    let mut at = POINT::default();
+    let _ = unsafe { GetCursorPos(&mut at) };
+    at
+}
+
+/// In the middle of the screen the pointer is on. `width` and `height` as they are in the interface.
+pub fn centre(w: &slint::Window, width: f32, height: f32) {
+    let (area, real) = (free_area(pointer()), |v: f32| (v * w.scale_factor()) as i32);
     let x = (area.left + area.right - real(width)) / 2;
-    let y = match place {
-        Place::Centre => area.top + (area.bottom - area.top) * 22 / 100,
-        Place::Edge => area.bottom - real(height) + real(12.0),
+    w.set_position(PhysicalPosition::new(x, (area.top + area.bottom - real(height)) / 2));
+}
+
+/// At the bottom edge, or where the person put it, as long as that is still on a screen.
+pub fn place(w: &slint::Window, width: f32, height: f32, wanted: Option<(i32, i32)>) {
+    let real = |v: f32| (v * w.scale_factor()) as i32;
+    let (wide, tall) = (real(width), real(height));
+    let middle = wanted.map(|(x, y)| POINT { x: x + wide / 2, y: y + tall - real(52.0) });
+    let area = free_area(middle.unwrap_or(pointer()));
+    let on_screen = |p: &POINT| p.x > area.left && p.x < area.right && p.y > area.top && p.y < area.bottom + real(30.0);
+    let (x, y) = match wanted {
+        Some(at) if middle.as_ref().is_some_and(on_screen) => at,
+        _ => ((area.left + area.right - wide) / 2, area.bottom - tall + real(6.0)),
     };
     w.set_position(PhysicalPosition::new(x, y));
+}
+
+pub fn corner(w: Window) -> (i32, i32) {
+    let f = frame(w);
+    (f.left, f.top)
 }
 
 pub fn bring_forward(w: Window) {
@@ -51,8 +62,27 @@ pub fn bring_forward(w: Window) {
     }
 }
 
+/// Lets Windows move it with the pointer, the way it moves any window by its title bar.
+pub fn drag(w: Window) {
+    unsafe {
+        let _ = ReleaseCapture();
+        let _ = PostMessageW(Some(hwnd(w)), WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
+    }
+}
+/// True once the button is up again. The window never saw that happen, so it is told.
+pub fn drag_is_over(w: Window) -> bool {
+    let over = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } >= 0;
+    if over {
+        let _ = unsafe { PostMessageW(Some(hwnd(w)), WM_LBUTTONUP, WPARAM(0), LPARAM(-1)) };
+    }
+    over
+}
+
 /// While the hand works, its clicks must reach what is under us.
 pub fn let_clicks_through(w: Window, through: bool) {
+    if w == 0 {
+        return;
+    }
     let bits = (WS_EX_TRANSPARENT | WS_EX_LAYERED).0 as isize;
     unsafe {
         let now = GetWindowLongPtrW(hwnd(w), GWL_EXSTYLE);
@@ -63,7 +93,20 @@ pub fn let_clicks_through(w: Window, through: bool) {
     }
 }
 
-/// Not in the taskbar or Alt+Tab: it is a tool, not a document.
+/// Only this part of the window exists: the rest neither shows nor takes clicks.
+pub fn only(w: Window, r: RECT) {
+    unsafe {
+        let part = CreateRectRgn(r.left, r.top, r.right, r.bottom);
+        SetWindowRgn(hwnd(w), Some(part), true);
+    }
+}
+
+/// The whole window again.
+pub fn everywhere(w: Window) {
+    unsafe { SetWindowRgn(hwnd(w), None, true) };
+}
+
+/// Not in the taskbar or Alt+Tab, and it never takes the keyboard by appearing.
 pub fn be_a_tool(w: Window) {
     unsafe {
         let now = GetWindowLongPtrW(hwnd(w), GWL_EXSTYLE);
