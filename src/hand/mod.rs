@@ -4,6 +4,8 @@ mod keyboard;
 pub mod person;
 mod pointer;
 
+pub use keyboard::press;
+
 use std::time::Duration;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT};

@@ -43,6 +43,12 @@ pub fn clear_stop() {
     STOP.store(false, SeqCst)
 }
 
+static WHEN_ACTING: Mutex<Option<Box<dyn Fn(bool) + Send>>> = Mutex::new(None);
+/// Calls this whenever the hand starts or stops working.
+pub fn when_acting(tell: impl Fn(bool) + Send + 'static) {
+    *WHEN_ACTING.lock().unwrap() = Some(Box::new(tell))
+}
+
 /// Only while acting does a touch interrupt. While the AI thinks, the mouse is the person's.
 pub fn acting(on: bool) {
     MOVES.store(0, SeqCst);
@@ -50,6 +56,9 @@ pub fn acting(on: bool) {
         TOUCHED.store(false, SeqCst)
     }
     ACTING.store(on, SeqCst);
+    if let Some(tell) = &*WHEN_ACTING.lock().unwrap() {
+        tell(on)
+    }
 }
 
 pub(super) fn still_ours() -> Result<(), String> {

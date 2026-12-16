@@ -73,12 +73,17 @@ fn letter(u: u16, out: &mut Vec<INPUT>) {
     }
 }
 
+/// Presses these together, then lets them go.
+pub fn press(keys: &[VIRTUAL_KEY]) -> Result<(), String> {
+    let mut events: Vec<INPUT> = keys.iter().map(|k| event(*k, 0, apart(*k))).collect();
+    events.extend(keys.iter().rev().map(|k| event(*k, 0, apart(*k) | KEYEVENTF_KEYUP)));
+    send(&events)
+}
+
 impl Hand {
     pub(crate) fn tap(&mut self, keys: &[VIRTUAL_KEY]) -> Result<(), String> {
         still_ours()?;
-        let mut events: Vec<INPUT> = keys.iter().map(|k| event(*k, 0, apart(*k))).collect();
-        events.extend(keys.iter().rev().map(|k| event(*k, 0, apart(*k) | KEYEVENTF_KEYUP)));
-        send(&events)
+        press(keys)
     }
     /// "ctrl+shift+n", "enter", or several in a row: "ctrl+home shift+down"
     pub fn keys(&mut self, combos: &str) -> Result<(), String> {
