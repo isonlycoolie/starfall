@@ -1,6 +1,6 @@
 //! The thread that does the work, so the window never waits.
 use crate::brain::{Choice, Pool};
-use crate::crew::{Event, Outcome, Report, Session, RULES};
+use crate::crew::{Event, Mail, Outcome, Report, Session, RULES};
 use crate::hand::Hand;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{mpsc, Arc};
@@ -26,27 +26,46 @@ type Tell = Arc<dyn Fn(News) + Send + Sync>;
 type OnMove = Arc<dyn Fn(POINT, POINT) + Send + Sync>;
 
 #[derive(Clone)]
-pub struct Engine(mpsc::Sender<Order>);
+pub struct Engine {
+    orders: mpsc::Sender<Order>,
+    mail: Arc<Mail>,
+}
 
 impl Engine {
     pub fn start(choice: Choice, tell: Tell, on_move: OnMove) -> Engine {
         let (send, orders) = mpsc::channel();
-        std::thread::spawn(move || work(orders, choice, tell, on_move));
-        Engine(send)
+        let mail = Arc::<Mail>::default();
+        let theirs = mail.clone();
+        std::thread::spawn(move || work(orders, choice, theirs, tell, on_move));
+        Engine { orders: send, mail }
     }
     pub fn ask(&self, number: usize, words: String) {
-        let _ = self.0.send(Order::Ask(number, words));
+        let _ = self.orders.send(Order::Ask(number, words));
+    }
+    /// Something more while it is still working.
+    pub fn add(&self, words: String) {
+        self.mail.put(words)
     }
     /// Forgets the conversation.
     pub fn start_over(&self) {
-        let _ = self.0.send(Order::StartOver);
+        let _ = self.orders.send(Order::StartOver);
     }
     pub fn choose(&self, choice: Choice) {
-        let _ = self.0.send(Order::Use(choice));
+        let _ = self.orders.send(Order::Use(choice));
     }
 }
 
-fn work(orders: mpsc::Receiver<Order>, choice: Choice, tell: Tell, on_move: OnMove) {
+/// A new AI in the middle of a conversation is told how it went so far.
+fn recall(past: &[(String, String)], words: &str) -> String {
+    if past.is_empty() {
+        return words.into();
+    }
+    let line = |(asked, said): &(String, String)| format!("they: {asked}\nyou: {said}\n");
+    let recent = &past[past.len().saturating_sub(12)..];
+    format!("{words}\nEARLIER IN THIS CONVERSATION\n{}", recent.iter().map(line).collect::<String>())
+}
+
+fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Tell, on_move: OnMove) {
     let mut pool = Pool::new(choice, RULES, 1);
     let asked = Arc::new(AtomicUsize::new(0));
     let begin = |pool: &Arc<Pool>| {
@@ -59,31 +78,51 @@ fn work(orders: mpsc::Receiver<Order>, choice: Choice, tell: Tell, on_move: OnMo
                 tell(News::Step(asked.load(SeqCst), words))
             }
         };
-        Session::begin(pool.clone(), hand, Box::new(steps))
+        Session::begin(pool.clone(), hand, mail.clone(), Box::new(steps))
     };
     // Ready before the first question, not because of it.
     let mut session = Some(begin(&pool));
+    let (mut past, mut fresh) = (vec![], true);
     for order in orders {
         match order {
             Order::Ask(number, words) => {
                 asked.store(number, SeqCst);
                 let mut current = session.take().filter(Result::is_ok).unwrap_or_else(|| begin(&pool));
-                let (outcome, report) = match &mut current {
-                    Ok(s) => s.ask(&words),
-                    Err(e) => (Outcome::Failed(e.clone()), Report::default()),
+                let mut asking = words.clone();
+                let (outcome, report) = loop {
+                    let told = if fresh { recall(&past, &asking) } else { asking };
+                    let ended = match &mut current {
+                        Ok(s) => s.ask(&told),
+                        Err(e) => (Outcome::Failed(e.clone()), Report::default()),
+                    };
+                    fresh = false;
+                    // Said at the very moment it finished.
+                    let late = mail.take();
+                    if late.is_empty() || matches!(ended.0, Outcome::Stopped | Outcome::Failed(_)) {
+                        break ended;
+                    }
+                    asking = late.join("\n")
                 };
+                let said = match &outcome {
+                    Outcome::Done(x) | Outcome::Asks(x) | Outcome::Failed(x) => x.clone(),
+                    Outcome::Stopped => "(they stopped you)".into(),
+                };
+                past.push((words, said));
                 // An AI that is gone cannot go on; the next question starts a new conversation.
                 let usable = !matches!(outcome, Outcome::Failed(_));
+                fresh = !usable;
                 session = usable.then_some(current);
                 tell(News::Ended(number, outcome, report));
             }
             Order::StartOver => {
+                (past, fresh) = (vec![], true);
                 drop(session.take());
                 session = Some(begin(&pool))
             }
             Order::Use(choice) => {
                 if *pool.choice() != choice {
                     drop(session.take());
+                    fresh = true;
                     pool = Pool::new(choice, RULES, 1);
                     session = Some(begin(&pool))
                 }
