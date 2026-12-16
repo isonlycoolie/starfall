@@ -1,22 +1,33 @@
 //! What the person chose, kept between starts. Nothing about their work is.
+use super::secret;
 use crate::brain::{Choice, Plan};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+pub const PLANS: [Plan; 3] = [Plan::Claude, Plan::ChatGpt, Plan::Api];
+const NAMES: [&str; 3] = ["claude", "chatgpt", "api"];
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
-    pub choice: Choice,
+    /// Which of `choices` thinks now. Each keeps its own model.
+    pub plan: usize,
+    pub choices: [Choice; 3],
+    /// Charcoal instead of white.
+    pub dark: bool,
     /// Show where the pointer went.
     pub star: bool,
     /// It may take a picture of the window it works in, when words are not enough.
     pub pictures: bool,
     /// They know what is sent to their AI.
     pub agreed: bool,
+    /// Where they put the companion.
+    pub place: Option<(i32, i32)>,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { choice: Choice::default(), star: true, pictures: true, agreed: false }
+        let choices = PLANS.map(Choice::of);
+        Settings { plan: 0, choices, dark: false, star: true, pictures: true, agreed: false, place: None }
     }
 }
 
@@ -34,38 +45,63 @@ impl Settings {
         let _ = file.parent().map(std::fs::create_dir_all);
         let _ = std::fs::write(file, format!("{:#}", self.to_json()));
     }
+    pub fn choice(&self) -> &Choice {
+        &self.choices[self.plan]
+    }
+    pub fn choice_mut(&mut self) -> &mut Choice {
+        &mut self.choices[self.plan]
+    }
     fn to_json(&self) -> Value {
-        let plan = if self.choice.plan == Plan::Claude { "claude" } else { "chatgpt" };
-        json!({
-            "plan": plan,
-            "model": self.choice.model,
-            "effort": self.choice.effort,
+        let mut v = json!({
+            "plan": NAMES[self.plan],
+            "dark": self.dark,
             "star": self.star,
             "pictures": self.pictures,
             "agreed": self.agreed,
-        })
+            "place": self.place,
+        });
+        for (name, c) in NAMES.iter().zip(&self.choices) {
+            v[name] = json!({"model": c.model, "effort": c.effort});
+            if !c.server.address.is_empty() {
+                v[name]["address"] = json!(c.server.address);
+                v[name]["key"] = json!(secret::lock(&c.server.key))
+            }
+        }
+        v
     }
 }
 
 impl From<&Value> for Settings {
     fn from(v: &Value) -> Settings {
-        let mut choice = Choice::of(if v["plan"] == "chatgpt" { Plan::ChatGpt } else { Plan::Claude });
-        let text = |key: &str| v[key].as_str().filter(|s| !s.is_empty()).map(String::from);
-        choice.model = text("model").unwrap_or(choice.model);
-        choice.effort = text("effort").unwrap_or(choice.effort);
-        Settings { choice, star: v["star"] != false, pictures: v["pictures"] != false, agreed: v["agreed"] == true }
+        let mut s = Settings { agreed: v["agreed"] == true, ..Settings::default() };
+        s.plan = NAMES.iter().position(|n| v["plan"] == *n).unwrap_or(0);
+        (s.star, s.pictures, s.dark) = (v["star"] != false, v["pictures"] != false, v["dark"] == true);
+        s.place = serde_json::from_value(v["place"].clone()).unwrap_or_default();
+        for (name, c) in NAMES.iter().zip(&mut s.choices) {
+            let text = |key: &str| v[name][key].as_str().filter(|s| !s.is_empty()).map(String::from);
+            c.model = text("model").unwrap_or(std::mem::take(&mut c.model));
+            c.effort = text("effort").unwrap_or(std::mem::take(&mut c.effort));
+            c.server.address = text("address").unwrap_or_default();
+            c.server.key = text("key").and_then(|k| secret::unlock(&k)).unwrap_or_default()
+        }
+        s
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brain::Server;
 
     #[test]
-    fn settings_survive_a_restart() {
-        let choice = Choice { plan: Plan::ChatGpt, model: "some-model".into(), effort: "high".into() };
-        let s = Settings { choice, star: false, pictures: false, agreed: true };
-        assert_eq!(Settings::from(&s.to_json()), s);
+    fn settings_survive_a_restart_and_the_key_is_locked() {
+        let mut s =
+            Settings { plan: 2, dark: true, star: false, agreed: true, place: Some((5, -6)), ..Settings::default() };
+        s.choice_mut().model = "some-model".into();
+        s.choice_mut().server = Server { address: "http://x/v1".into(), key: "sk-1".into() };
+        let written = s.to_json();
+        assert!(!written.to_string().contains("sk-1"));
+        assert_eq!(Settings::from(&written), s);
     }
     #[test]
     fn a_broken_file_means_the_usual_settings() {
