@@ -1,0 +1,33 @@
+import { Theme } from "theme.slint";
+import { Icon, IconButton, Icons, Words } from "parts.slint";
+
+// A line of the menu.
+component Pick inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked;
+    height: 32px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.pressed : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Words { text: root.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.chosen: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.check; width: 15px; height: 15px; tint: Theme.ink; }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Heading inherits Words {
+    color: Theme.faint;
+    font-size: Theme.small;
+    height: 26px;
+    vertical-alignment: center;
+}
+
