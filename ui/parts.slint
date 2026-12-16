@@ -88,3 +88,101 @@ export component TextButton inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// A row of choices where exactly one holds.
+export component Choice inherits Rectangle {
+    in property <[string]> options;
+    in property <int> chosen;
+    callback choose(int);
+    height: 34px;
+    border-radius: 10px;
+    background: Theme.well;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 8px;
+            background: i == root.chosen ? Theme.chosen : transparent;
+            animate background { duration: Theme.quick; }
+            accessible-role: radio-button;
+            accessible-label: option;
+            accessible-checked: i == root.chosen;
+            accessible-action-default => { root.choose(i); }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                Words {
+                    text: option;
+                    color: i == root.chosen ? Theme.ink : Theme.soft;
+                    font-size: 13px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); } }
+        }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback flip;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? Theme.strong : Theme.focus;
+    animate background { duration: Theme.quick; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flip(); }
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? Theme.on-strong : white;
+        animate x { duration: Theme.quick; easing: ease-out; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+}
+
+// One line of writing in settings.
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <bool> secret;
+    callback changed-by-hand(string);
+    height: 36px;
+    border-radius: 10px;
+    background: Theme.canvas;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.focus : Theme.edge;
+    animate border-color { duration: Theme.quick; }
+    Words {
+        x: 12px;
+        width: parent.width - 24px;
+        visible: input.text == "";
+        text: root.hint;
+        color: Theme.faint;
+        font-size: 13px;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.secret ? InputType.password : InputType.text;
+        color: Theme.ink;
+        selection-background-color: Theme.selection;
+        selection-foreground-color: Theme.ink;
+        font-family: Theme.font;
+        font-size: 13px;
+        accessible-label: root.hint;
+        edited => { root.changed-by-hand(self.text); }
+    }
+}
