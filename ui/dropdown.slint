@@ -110,3 +110,60 @@ export component Dropdown inherits Rectangle {
         sheet := Rectangle {
             property <bool> grown;
             height: self.grown ? root.tall : root.height;
+            y: root.top < root.at ? parent.height - self.height : 0px;
+            opacity: self.grown ? 1 : 0;
+            animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+            Timer {
+                interval: 1ms;
+                running: !sheet.grown;
+                triggered => { sheet.grown = true; }
+            }
+            background: Theme.menu;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            clip: true;
+            VerticalLayout {
+                y: 0;
+                height: root.tall;
+                padding: 6px;
+                if root.searchable: Rectangle {
+                    height: 40px;
+                    Words {
+                        x: 10px;
+                        visible: find.text == "";
+                        text: "Search";
+                        color: Theme.faint;
+                        font-size: 13px;
+                    }
+                    find := TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        vertical-alignment: center;
+                        single-line: true;
+                        color: Theme.ink;
+                        font-family: Theme.font;
+                        font-size: 13px;
+                        accessible-label: "Search";
+                        init => { self.focus(); }
+                        edited => { list.content-y = 0; root.search(self.text); }
+                    }
+                }
+                list := Flickable {
+                    vertical-stretch: 1;
+                    content-height: entries.preferred-height;
+                    entries := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        for item[i] in root.options: Entry {
+                            item: item;
+                            chosen: i == root.chosen;
+                            clicked => { root.choose(i); menu.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
