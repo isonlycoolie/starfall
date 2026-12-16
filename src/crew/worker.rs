@@ -30,6 +30,8 @@ pub struct Worker {
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
+    /// It has been told once that it can act.
+    tried: bool,
     pub report: Report,
 }
 
@@ -88,6 +90,9 @@ impl Worker {
             coming: None,
             helpers: 0,
             idle: 0,
+            sight: None,
+            unsent: false,
+            tried: false,
             report: Report::default(),
         })
     }
@@ -145,6 +150,12 @@ impl Worker {
 
     /// What to tell the AI next, or how it ended.
     fn after(&mut self, turn: Turn) -> Result<String, Outcome> {
+        // Some give up before they have tried anything. Once, they are told that they can.
+        let gave_up = matches!(turn.end, Some(Action::Done(_) | Action::Ask(_)));
+        if gave_up && !self.tried && self.report.actions == 0 {
+            self.tried = true;
+            return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
+        }
         let silent = !turn.acted && turn.end.is_none() && turn.failed.is_none();
         self.idle = if silent { self.idle + 1 } else { 0 };
         if self.idle > 2 {
@@ -164,9 +175,13 @@ impl Worker {
             }
             Some(Action::Done(_) | Action::Join) => join = true,
             Some(Action::Find(words)) => find = Some(words),
+            Some(Action::See(part)) => see = Some(part),
             _ => {}
         }
         let mut text = self.state(find.as_deref(), join);
+        if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
+            text += &self.see(&part)
+        }
         if join {
             self.release();
             text += &self.team.answers(std::mem::take(&mut self.helpers))
@@ -175,13 +190,9 @@ impl Worker {
             text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.")
         }
         Ok(text)
-            Some(Action::See(part)) => see = Some(part),
     }
 
     fn state(&mut self, find: Option<&str>, join: bool) -> String {
-        if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
-            text += &self.see(&part)
-        }
         if self.window == 0 && self.coming.is_some() {
             until(8000, || {
                 self.follow();
