@@ -5,8 +5,10 @@ mod claude;
 mod locate;
 mod pipe;
 mod pool;
+mod service;
 
 pub use pool::Pool;
+pub use service::{first_choice, service_at, SERVICES};
 
 pub trait Brain: Send {
     /// Sends one message, with a PNG in base64 if there is something to see, and streams the reply to `on`.
@@ -33,13 +35,10 @@ impl Server {
     /// However the person wrote it.
     fn base(&self) -> String {
         let a = self.address.trim().trim_end_matches('/').trim_end_matches("/chat/completions").trim_end_matches('/');
-        if a.contains("://") {
-            a.into()
-        } else if a.starts_with("localhost") || a.starts_with("127.") {
-            format!("http://{a}")
-        } else {
-            format!("https://{a}")
-        }
+        let here = a.starts_with("localhost") || a.starts_with("127.");
+        let whole = if a.contains("://") { a.into() } else { format!("http{}://{a}", if here { "" } else { "s" }) };
+        // Windows takes two seconds to find out that nobody answers at the other address of localhost.
+        whole.replacen("//localhost", "//127.0.0.1", 1)
     }
 }
 
@@ -137,7 +136,7 @@ mod tests {
         let base = |a: &str| Server { address: a.into(), key: String::new() }.base();
         assert_eq!(base(" https://openrouter.ai/api/v1/ "), "https://openrouter.ai/api/v1");
         assert_eq!(base("api.openai.com/v1/chat/completions"), "https://api.openai.com/v1");
-        assert_eq!(base("localhost:11434/v1"), "http://localhost:11434/v1");
+        assert_eq!(base("localhost:11434/v1"), "http://127.0.0.1:11434/v1");
     }
     #[test]
     fn models_have_readable_names() {
