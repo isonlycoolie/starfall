@@ -94,3 +94,57 @@ export component Companion inherits Window {
         }
 
         // The mark never leaves its corner; the rest opens beside it.
+        Logo {
+            x: 14px;
+            y: parent.height - 42px;
+            width: 28px;
+            height: 28px;
+            mood: root.mood;
+            voice: root.voice;
+        }
+
+        Rectangle {
+            visible: !root.opened && root.tells;
+            x: 54px;
+            y: parent.height - 56px;
+            height: 56px;
+            width: max(0px, parent.width - 54px);
+            clip: true;
+            doing := Words {
+                x: 0;
+                width: max(0px, parent.width - clock.preferred-width - 12px - (root.busy ? 54px : 18px));
+                height: 100%;
+                text: root.step;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            clock := Words {
+                x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
+                height: 100%;
+                text: root.time;
+                color: Theme.faint;
+                font-size: Theme.small;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            visible: root.opened;
+            x: 54px;
+            y: parent.height - 56px;
+            height: 56px;
+            width: max(0px, parent.width - 54px - 124px);
+            clip: true;
+            Words {
+                x: 0;
+                visible: input.text == "";
+                text: root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
+                color: Theme.faint;
+                vertical-alignment: center;
+                height: 100%;
+            }
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                enabled: root.opened;
