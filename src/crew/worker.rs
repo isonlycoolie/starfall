@@ -188,11 +188,11 @@ impl Worker {
             return format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
         }
         let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
+        let mut notes = self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
             self.release()
         }
-        let mut notes = String::new();
         if self.team.belongs_to_another(r.window, self.id) {
             notes += "THIS WINDOW BELONGS TO ANOTHER WORKER. Do nothing in it except make a new window of your own from it (the program's new-window command), then go on there.\n"
         } else if !self.known.has_met(r.window) && self.team.theirs.lock().unwrap().contains(&r.window) {
@@ -200,6 +200,15 @@ impl Worker {
         }
         let lost = self.lost(&r);
         notes + &self.known.state(&r, find) + &lost
+    }
+
+    /// An action may bring forward a window the person already had open. Its content is not read unasked.
+    fn led_elsewhere(&self) -> String {
+        let f = front();
+        if self.holding.is_none() || f == 0 || f == self.window || !self.team.theirs.lock().unwrap().contains(&f) {
+            return String::new();
+        }
+        format!("{:?}, open since before the job, came to the front. If the job goes on there: use it.\n", title(f))
     }
 
     /// Does one action, giving way to the person as often as they need.

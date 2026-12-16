@@ -21,16 +21,19 @@ impl Worker {
             Action::Use(name) => return self.use_window(name),
             _ => {}
         }
-        if self.window == 0 && !matches!(a, Action::Key(_)) {
+        // Without a window, keys would land in whatever the person has in front. Only the system's own are safe.
+        let system = matches!(a, Action::Key(k) if k.to_lowercase().starts_with("win"));
+        if self.window == 0 && !system {
             return Err("you have no window yet: open a program or use an open window first".into());
         }
         self.hand()?;
         self.follow();
+        self.bring_forward()?;
         self.before = self.eye.latest();
         match a {
             Action::Type(text) => self.type_text(text)?,
             Action::Key(combo) => {
-                self.ready_for_keys();
+                self.ready_for_keys()?;
                 self.typed.sent = combo.to_lowercase().contains("enter");
                 self.hand()?.keys(combo)?
             }
@@ -86,7 +89,8 @@ impl Worker {
             new = open().into_iter().find(fresh).unwrap_or(0);
             // Or an old one that came forward, because the program only ever has one.
             let f = front();
-            if new == 0 && start.elapsed() > Duration::from_millis(900) && f != was && f != 0 && !title(f).is_empty() {
+            let came = f != was && f != 0 && !title(f).is_empty() && !person::active_within(1500);
+            if new == 0 && start.elapsed() > Duration::from_millis(900) && came {
                 new = f
             }
             new != 0 || person::stopped()
@@ -112,17 +116,18 @@ impl Worker {
     }
 
     /// Keys go to whatever the last press opened, so let it open first.
-    fn ready_for_keys(&mut self) {
+    fn ready_for_keys(&mut self) -> Result<(), String> {
         let (start, pid) = (Instant::now(), pid(self.window));
         let busy = |me: &Worker| me.acted.elapsed() < Duration::from_millis(25) || quiet(pid) < 35;
         while busy(self) && start.elapsed() < Duration::from_millis(400) {
             nap(3)
         }
-        self.follow()
+        self.follow();
+        self.bring_forward()
     }
 
     fn type_text(&mut self, text: &str) -> Result<(), String> {
-        self.ready_for_keys();
+        self.ready_for_keys()?;
         if !self.known.has_met(self.window) {
             // A program may have brought back something of the person's.
             let holds = |c: &Control| {

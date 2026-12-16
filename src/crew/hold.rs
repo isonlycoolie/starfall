@@ -26,7 +26,10 @@ impl Worker {
                 return Err("stopped".into());
             }
             person::acting(true);
-            self.bring_forward()?;
+            if let Err(e) = self.bring_forward() {
+                self.release(); // what is in front is not ours
+                return Err(e);
+            }
         }
         Ok(self.holding.as_mut().unwrap())
     }
@@ -38,8 +41,14 @@ impl Worker {
     }
     pub(super) fn bring_forward(&mut self) -> Result<(), String> {
         let (w, f) = (self.window, front());
-        if f == w || !exists(w) || (f != 0 && pid(f) == pid(w) && pops_from(f, w)) {
+        if w != 0 && !exists(w) {
+            return Err("its window is gone".into());
+        }
+        if f == w || w == 0 || (f != 0 && pid(f) == pid(w) && pops_from(f, w)) {
             return Ok(());
+        }
+        if frozen(w) {
+            return Err(FROZEN.into());
         }
         unsafe {
             if IsIconic(hwnd(w)).as_bool() {
@@ -47,14 +56,15 @@ impl Worker {
             }
             // Windows lets a program change the front window only right after a key.
             if let Some(hand) = &mut self.holding {
-        if frozen(w) {
-            return Err(FROZEN.into());
-        }
                 hand.tap(&[VK_MENU])?
             }
             let _ = SetForegroundWindow(hwnd(w));
             if until(250, || front() == w) {
                 return Ok(());
+            }
+            if frozen(f) {
+                SwitchToThisWindow(hwnd(w), true); // what Alt+Tab does; it asks nothing of the frozen one
+                return if until(800, || front() == w) { Ok(()) } else { Err(BLOCKED.into()) };
             }
             // Or when it shares the keyboard with the window that is there now.
             let (mine, theirs) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
@@ -62,10 +72,6 @@ impl Worker {
             let _ = BringWindowToTop(hwnd(w));
             let _ = SetForegroundWindow(hwnd(w));
             let _ = AttachThreadInput(mine, theirs, false);
-            if frozen(f) {
-                SwitchToThisWindow(hwnd(w), true); // what Alt+Tab does; it asks nothing of the frozen one
-                return if until(800, || front() == w) { Ok(()) } else { Err(BLOCKED.into()) };
-            }
         }
         if until(400, || front() == w) {
             Ok(())
@@ -81,11 +87,17 @@ impl Worker {
         }
         self.hand().map(drop)
     }
+    /// Did our actions bring this window about? One the person already had open never counts: going there has to be
+    /// asked for by name.
+    pub(super) fn came_from_us(&self, w: Window) -> bool {
+        let theirs = self.team.theirs.lock().unwrap().contains(&w) || self.team.belongs_to_another(w, self.id);
+        !theirs && (pid(w) == pid(self.window) || !person::active_within(1500))
+    }
     /// Keeps up with the program: the window it opened for us is now ours.
     pub(super) fn follow(&mut self) {
         // A slow program's window may come long after it was asked for.
         if let Some(old) = &self.coming {
-            let new = open().into_iter().find(|w| !old.contains(w) && !self.team.belongs_to_another(*w, self.id));
+            let new = open().into_iter().find(|w| !old.contains(w) && self.came_from_us(*w));
             if let Some(w) = new {
                 self.coming = None;
                 self.window = w;
@@ -96,10 +108,8 @@ impl Worker {
                 return;
             }
         }
-        // While the hand is ours the window in front is too, unless the person just went somewhere else.
         let f = front();
-        let ours = self.holding.is_some() && (pid(f) == pid(self.window) || !person::active_within(1500));
-        if f != 0 && ours {
+        if f != 0 && self.holding.is_some() && (self.team.belongs_to(f, self.id) || self.came_from_us(f)) {
             self.window = f;
             self.team.claim(f, self.id)
         }
