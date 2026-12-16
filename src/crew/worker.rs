@@ -1,7 +1,7 @@
 //! One worker: its own conversation, its own window, its own eyes.
-use super::{action::Action, pace::by_hand, team::*, words::in_words};
+use super::{action::Action, hold::FROZEN, pace::by_hand, team::*, words::in_words};
 use crate::brain::Brain;
-use crate::desktop::{open, program_of, title, Window};
+use crate::desktop::{front, frozen, open, program_of, title, Window};
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
 use std::sync::Arc;
@@ -180,6 +180,12 @@ impl Worker {
         }
         if self.window == 0 {
             return "You have no window. Open a program or use an open window.\n".into();
+        }
+        // A frozen program cannot be read. Give it a moment, then say so instead of repeating what it last showed.
+        until(4000, || !frozen(self.window) || person::stopped());
+        if frozen(self.window) {
+            self.release();
+            return format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
         }
         let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
         // An open menu closes if another window comes forward, so keep the hand until it is used.

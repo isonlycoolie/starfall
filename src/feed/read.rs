@@ -1,7 +1,7 @@
 //! Reads a window in one round trip.
 use super::{Control, Kind};
 use crate::desktop::{hwnd, Window};
-use windows::core::{Result, BSTR};
+use windows::core::{Interface, Result, BSTR};
 use windows::Win32::System::{Com::*, Ole::*, Variant::VARIANT};
 use windows::Win32::UI::Accessibility::*;
 
@@ -41,6 +41,10 @@ impl Reader {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let uia: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL)?;
+            // A program that does not answer must not hold us up.
+            let patience: IUIAutomation2 = uia.cast()?;
+            patience.SetConnectionTimeout(2000)?;
+            patience.SetTransactionTimeout(6000)?;
             let wanted = uia.CreateCacheRequest()?;
             PROPERTIES.iter().try_for_each(|p| wanted.AddProperty(*p))?;
             PATTERNS.iter().try_for_each(|p| wanted.AddPattern(*p))?;

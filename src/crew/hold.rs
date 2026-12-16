@@ -1,11 +1,14 @@
 //! Taking the hand for a burst of actions, and letting it go.
 use super::worker::{until, Worker};
-use crate::desktop::{exists, front, hwnd, open, pid, pops_from, Window};
+use crate::desktop::{exists, front, frozen, hwnd, open, pid, pops_from, Window};
 use crate::hand::{person, Hand};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+const BLOCKED: &str = "its window would not come to the front";
+pub(super) const FROZEN: &str = "this program is frozen: Windows says it is not responding";
 
 impl Worker {
     /// The hand, with this worker's window in front.
@@ -40,10 +43,13 @@ impl Worker {
         }
         unsafe {
             if IsIconic(hwnd(w)).as_bool() {
-                let _ = ShowWindow(hwnd(w), SW_RESTORE);
+                let _ = ShowWindowAsync(hwnd(w), SW_RESTORE);
             }
             // Windows lets a program change the front window only right after a key.
             if let Some(hand) = &mut self.holding {
+        if frozen(w) {
+            return Err(FROZEN.into());
+        }
                 hand.tap(&[VK_MENU])?
             }
             let _ = SetForegroundWindow(hwnd(w));
@@ -56,11 +62,15 @@ impl Worker {
             let _ = BringWindowToTop(hwnd(w));
             let _ = SetForegroundWindow(hwnd(w));
             let _ = AttachThreadInput(mine, theirs, false);
+            if frozen(f) {
+                SwitchToThisWindow(hwnd(w), true); // what Alt+Tab does; it asks nothing of the frozen one
+                return if until(800, || front() == w) { Ok(()) } else { Err(BLOCKED.into()) };
+            }
         }
         if until(400, || front() == w) {
             Ok(())
         } else {
-            Err("its window would not come to the front".into())
+            Err(BLOCKED.into())
         }
     }
     pub(super) fn go_to(&mut self, w: Window) -> Result<(), String> {

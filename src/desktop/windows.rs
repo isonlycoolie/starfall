@@ -28,6 +28,11 @@ pub fn exists(w: Window) -> bool {
     unsafe { IsWindow(Some(hwnd(w))).as_bool() }
 }
 
+/// Windows has had no sign of life from it for five seconds. Anything that waits for its answer would hang with it.
+pub fn frozen(w: Window) -> bool {
+    unsafe { IsHungAppWindow(hwnd(w)).as_bool() }
+}
+
 /// The window in front, or 0 when it is our own.
 pub fn front() -> Window {
     let w = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT).0 as Window };
