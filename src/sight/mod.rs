@@ -1,0 +1,98 @@
+//! For what words cannot tell: a seat plan, a map, a chart. Never the feed, only when the AI asks, and only of the
+//! window it works in. A picture goes to the person's own AI and is not kept.
+mod capture;
+mod shrink;
+
+use crate::desktop::{frame, Window};
+use crate::feed::Control;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use windows::Win32::Foundation::{POINT, RECT};
+
+static ALLOWED: AtomicBool = AtomicBool::new(true);
+/// The person decides whether pictures may be taken at all.
+pub fn allow(on: bool) {
+    ALLOWED.store(on, SeqCst)
+}
+
+/// An AI shrinks anything larger itself, and then its spots would no longer be ours.
+const LONGEST: f64 = 1400.0;
+const MOST: f64 = 1_100_000.0;
+/// Around a small part, so it can be told where it belongs.
+const MARGIN: i32 = 40;
+
+/// Colours row by row, three bytes each.
+pub(crate) struct Picture {
+    pub width: i32,
+    pub height: i32,
+    pub pixels: Vec<u8>,
+}
+
+/// A part of a window as it was seen, and how to get from a spot in it back to the screen.
+pub struct Sight {
+    pub png: String,
+    pub width: i32,
+    pub height: i32,
+    window: Window,
+    /// From the corner of what was asked for to the corner of the picture.
+    shift: POINT,
+    of: Option<Control>,
+    shrunk: f64,
+}
+
+fn corner(window: Window, of: &Option<Control>) -> Option<POINT> {
+    let r = of.as_ref().map_or(Some(frame(window)), Control::rect_now)?;
+    Some(POINT { x: r.left, y: r.top })
+}
+
+impl Sight {
+    /// `part` is on the screen; nothing means the whole window. `of` is the control it belongs to, if any.
+    pub fn of(window: Window, part: Option<RECT>, of: Option<Control>) -> Result<Sight, String> {
+        if !ALLOWED.load(SeqCst) {
+            return Err("the person does not want pictures taken; go on with words, or ask them".into());
+        }
+        let edge = frame(window);
+        let r = part.unwrap_or(edge);
+        let r = RECT {
+            left: (r.left - MARGIN).max(edge.left),
+            top: (r.top - MARGIN).max(edge.top),
+            right: (r.right + MARGIN).min(edge.right),
+            bottom: (r.bottom + MARGIN).min(edge.bottom),
+        };
+        if r.right - r.left < 8 || r.bottom - r.top < 8 {
+            return Err("that part is not in view".into());
+        }
+        let full = capture::capture(window, r)?;
+        if full.pixels.chunks_exact(3).all(|p| p == &full.pixels[..3]) {
+            return Err("this window does not let itself be seen".into());
+        }
+        let (w, h) = (full.width as f64, full.height as f64);
+        let shrunk = (w.max(h) / LONGEST).max((w * h / MOST).sqrt()).max(1.0);
+        let small = shrink::shrink(full, shrunk);
+        let from = corner(window, &of).ok_or("that part is gone")?;
+        Ok(Sight {
+            png: STANDARD.encode(shrink::png(&small)?),
+            width: small.width,
+            height: small.height,
+            window,
+            shift: POINT { x: r.left - from.x, y: r.top - from.y },
+            of,
+            shrunk,
+        })
+    }
+    pub fn bytes(&self) -> Vec<u8> {
+        STANDARD.decode(&self.png).unwrap_or_default()
+    }
+    /// Where a spot in the picture is on the screen now, even if the part has moved since.
+    pub fn spot(&self, window: Window, (x, y): (i32, i32)) -> Result<POINT, String> {
+        if window != self.window {
+            return Err("the last picture was of another window; see this one first".into());
+        }
+        if x < 0 || y < 0 || x > self.width || y > self.height {
+            return Err(format!("the last picture is only {}x{}", self.width, self.height));
+        }
+        let from = corner(window, &self.of).ok_or("what the picture showed is gone; see again")?;
+        let real = |v: i32| ((v as f64 + 0.5) * self.shrunk) as i32;
+        Ok(POINT { x: from.x + self.shift.x + real(x), y: from.y + self.shift.y + real(y) })
+    }
+}

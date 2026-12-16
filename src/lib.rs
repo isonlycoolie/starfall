@@ -5,3 +5,4 @@ pub mod crew;
 pub mod desktop;
 pub mod feed;
 pub mod hand;
+pub mod sight;
