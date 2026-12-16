@@ -171,3 +171,52 @@ export component Settings inherits Rectangle {
                                     if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 8px; }
+
+            Title { text: "How it works"; }
+            Card {
+                Row {
+                    name: "Look";
+                    Choice {
+                        width: 158px;
+                        options: ["Light", "Dark"];
+                        chosen: Theme.dark ? 1 : 0;
+                        choose(i) => { root.choose-look(i); }
+                    }
+                }
+                Line { }
+                Row {
+                    name: "Thinking";
+                    note: "Quick is right for most jobs";
+                    Choice {
+                        width: 236px;
+                        options: ["Quick", "Careful", "Deep"];
+                        chosen: root.effort;
+                        choose(i) => { root.choose-effort(i); }
+                    }
+                }
+                Line { }
+                Row {
+                    name: "Pictures";
+                    note: "Only when words are not enough";
+                    Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
+                }
+                Line { }
+                Row {
+                    name: "Falling star";
+                    note: "Shows where the pointer went";
+                    Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
+                }
+                Line { }
+                Row {
+                    name: "Open starfall";
+                    Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
+                }
+            }
+        }
+    }
+}
