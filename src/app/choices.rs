@@ -94,3 +94,58 @@ impl Home {
         });
     }
 
+    fn change(&self, how: impl FnOnce(&mut Settings)) {
+        how(&mut self.settings.borrow_mut());
+        let now = self.settings.borrow().clone();
+        now.save();
+        self.star.show(now.star);
+        sight::allow(now.pictures);
+        self.engine.choose(now.choice().clone());
+        self.refresh_settings()
+    }
+
+    fn show_fields(&self) {
+        let api = self.settings.borrow().choices[API].clone();
+        self.app.set_address(api.server.address.into());
+        self.app.set_key(api.server.key.into());
+        self.app.set_api_model(api.model.into())
+    }
+    pub fn refresh_settings(&self) {
+        let (s, app) = (self.settings.borrow().clone(), &self.app);
+        let choice = s.choice().clone();
+        app.set_ai(if choice.plan == Plan::Api { "AI service" } else { name(choice.plan) }.into());
+        app.set_plan(s.plan as i32);
+        app.set_connections(ModelRc::new(VecModel::from(s.choices.iter().map(connection).collect::<Vec<_>>())));
+        app.set_effort(EFFORTS.iter().position(|e| *e == choice.effort).unwrap_or(0) as i32);
+        app.global::<Theme>().set_dark(s.dark);
+        self.companion.global::<Theme>().set_dark(s.dark);
+        app.set_star(s.star);
+        app.set_pictures(s.pictures);
+        self.show_models(choice.usual_models());
+        if choice.plan == Plan::Claude || !choice.ready() {
+            return;
+        }
+        std::thread::spawn(move || {
+            let Ok(models) = choice.models() else { return };
+            on_window(move |h| {
+                if *h.settings.borrow().choice() == choice {
+                    h.show_models(models)
+                }
+            })
+        });
+    }
+    fn show_models(&self, mut models: Vec<String>) {
+        let chosen = self.settings.borrow().choice().model.clone();
+        if !chosen.is_empty() && !models.iter().take(MODELS).any(|m| *m == chosen) {
+            models.retain(|m| *m != chosen);
+            models.insert(0, chosen.clone())
+        }
+        models.truncate(MODELS);
+        let shown = |m: &String| SharedString::from(label(m));
+        let app = &self.app;
+        app.set_model(models.iter().position(|m| *m == chosen).unwrap_or(0) as i32);
+        app.set_model_name(if chosen.is_empty() { "Choose a model".into() } else { shown(&chosen) });
+        app.set_models(ModelRc::new(VecModel::from(models.iter().map(shown).collect::<Vec<_>>())));
+        *self.models.borrow_mut() = models
+    }
+}
