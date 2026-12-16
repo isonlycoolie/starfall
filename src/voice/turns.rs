@@ -87,3 +87,74 @@ impl Turns {
 }
 
 #[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// Plays this out, with times in ms, and tells what came of it.
+    fn play(script: impl FnOnce(&mut Turns, &dyn Fn(u64) -> Instant, &dyn Fn(Heard))) -> Vec<String> {
+        let (start, log) = (Instant::now(), RefCell::new(vec![]));
+        let tell = |h: Heard| {
+            log.borrow_mut().push(match h {
+                Heard::Speaking(on) => if on { "wait" } else { "go on" }.to_string(),
+                Heard::Said(s) => s,
+                _ => return,
+            })
+        };
+        script(&mut Turns::default(), &|ms| start + Duration::from_millis(ms), &tell);
+        log.into_inner()
+    }
+
+    #[test]
+    fn a_click_changes_nothing() {
+        let log = play(|t, at, tell| {
+            t.sound(true, at(0), tell);
+            t.sound(true, at(100), tell);
+            t.sound(false, at(200), tell)
+        });
+        assert!(log.is_empty());
+    }
+    #[test]
+    fn noise_only_makes_it_wait_a_moment() {
+        let log = play(|t, at, tell| {
+            (0..40).for_each(|i| t.sound(true, at(i * 100), tell));
+            t.paused(String::new(), at(4100), tell);
+        });
+        assert_eq!(log, ["wait", "go on"]);
+    }
+    #[test]
+    fn words_are_heard_before_anything_goes_on() {
+        let log = play(|t, at, tell| {
+            t.sound(true, at(0), tell);
+            t.sound(true, at(300), tell);
+            t.saying("No, no".into(), tell);
+            (4..40).for_each(|i| t.sound(true, at(i * 100), tell));
+            t.paused("No, no, another one.".into(), at(4100), tell)
+        });
+        assert_eq!(log, ["wait", "No, no, another one.", "go on"]);
+    }
+    #[test]
+    fn a_pause_inside_a_sentence_does_not_end_it() {
+        let log = play(|t, at, tell| {
+            t.sound(true, at(0), tell);
+            t.sound(true, at(300), tell);
+            t.paused("Open the".into(), at(1000), tell);
+            t.sound(false, at(1300), tell);
+            t.sound(true, at(1500), tell);
+            t.sound(true, at(1800), tell);
+            t.paused("browser.".into(), at(2400), tell)
+        });
+        assert_eq!(log, ["wait", "Open the browser.", "go on"]);
+    }
+    #[test]
+    fn an_unfinished_sentence_is_taken_after_a_while() {
+        let log = play(|t, at, tell| {
+            t.sound(true, at(0), tell);
+            t.sound(true, at(300), tell);
+            t.paused("Go back".into(), at(1000), tell);
+            t.sound(false, at(1500), tell);
+            t.sound(false, at(2000), tell)
+        });
+        assert_eq!(log, ["wait", "Go back", "go on"]);
+    }
+}
