@@ -1,5 +1,5 @@
 //! Looking something up in a window that is too long to tell in full.
-use super::{describe::cut, Control, Kind, Known};
+use super::{describe::cut, Control, Kind, Known, Reading};
 
 fn mentions(c: &Control, words: &[String]) -> bool {
     let (name, value) = (c.name.to_lowercase(), c.value.to_lowercase());
@@ -12,10 +12,10 @@ pub fn alternatives(words: &str) -> Vec<String> {
 }
 
 /// Everything that contains the words, each with what follows it.
-pub(super) fn matches_for(words: &str, all: &[Control], known: &Known) -> String {
-    let wanted = alternatives(words);
+pub(super) fn matches_for(words: &str, r: &Reading, known: &Known) -> String {
+    let (wanted, all) = (alternatives(words), &r.controls);
     let mut found = vec![];
-    for (i, c) in all.iter().enumerate().filter(|(_, c)| mentions(c, &wanted)).take(60) {
+    for (i, c) in all.iter().enumerate().filter(|(_, c)| mentions(c, &wanted)).take(40) {
         let id = known.id_of(c).map(|id| id.to_string()).unwrap_or_default();
         let mut line = format!("{id} {} {}", c.kind.word(), cut(&c.name, 600));
         if c.kind != Kind::Link && !c.value.is_empty() {
@@ -32,6 +32,9 @@ pub(super) fn matches_for(words: &str, all: &[Control], known: &Known) -> String
             }
         }
         found.push(line)
+    }
+    for passage in r.passages(&wanted, 15) {
+        found.push(format!("in the page: … {} …", cut(&passage, 400)))
     }
     let found = if found.is_empty() { "nothing".into() } else { found.join("\n") };
     format!("FOUND for {words:?}:\n{found}")

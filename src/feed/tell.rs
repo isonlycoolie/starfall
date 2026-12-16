@@ -75,7 +75,13 @@ impl Known {
         if page.left_out > 0 {
             page.lines.push(format!("and {} more further on: find \"words\" to get at them", page.left_out))
         }
-        page.lines.extend(find.map(|words| matches_for(words, &r.controls, self)));
+        if first && find.is_none() {
+            let more = r.text().chars().count();
+            if more > 6000 {
+                page.lines.push(format!("This page goes on: {more} characters in all. What is out of view is not listed, but find \"words\" searches all of it and press \"its words\" reaches it"))
+            }
+        }
+        page.lines.extend(find.map(|words| matches_for(words, r, self)));
         if page.lines.is_empty() {
             page.lines.push("nothing changed".into())
         }
