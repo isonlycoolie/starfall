@@ -137,3 +137,52 @@ impl Recogniser {
         let words = unsafe { (library.new_words)(&settings) };
         let silence = unsafe { (library.new_silence)(&silence, 60.0) };
         if words == null() || silence == null() {
+            return Err("the voice model could not be read".into());
+        }
+        Ok(Recogniser { library, words, silence })
+    }
+
+    /// Gives it the next piece of sound. True while someone speaks.
+    pub fn hear(&self, sound: &[f32]) -> bool {
+        unsafe {
+            (self.library.hear)(self.silence, sound.as_ptr(), sound.len() as i32);
+            (self.library.detected)(self.silence) != 0
+        }
+    }
+    /// The sound of a sentence that is over.
+    pub fn sentence(&self) -> Option<Vec<f32>> {
+        unsafe {
+            if (self.library.empty)(self.silence) != 0 {
+                return None;
+            }
+            let s = (self.library.front)(self.silence);
+            let sound = std::slice::from_raw_parts((*s).samples, (*s).n as usize).to_vec();
+            (self.library.end_segment)(s);
+            (self.library.pop)(self.silence);
+            Some(sound)
+        }
+    }
+    pub fn words(&self, sound: &[f32]) -> String {
+        let l = &self.library;
+        unsafe {
+            let stream = (l.new_stream)(self.words);
+            (l.feed)(stream, RATE as i32, sound.as_ptr(), sound.len() as i32);
+            (l.decode)(self.words, stream);
+            // The text is the first thing in the result.
+            let result = (l.result)(stream);
+            let said = CStr::from_ptr(*result).to_string_lossy().trim().to_string();
+            (l.end_result)(result);
+            (l.end_stream)(stream);
+            said
+        }
+    }
+}
+
+impl Drop for Recogniser {
+    fn drop(&mut self) {
+        unsafe {
+            (self.library.end_silence)(self.silence);
+            (self.library.end_words)(self.words);
+        }
+    }
+}
