@@ -5,6 +5,8 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 pub const PLANS: [Plan; 3] = [Plan::Claude, Plan::ChatGpt, Plan::Api];
+/// The place of the service with the person's own key.
+pub const API: usize = 2;
 const NAMES: [&str; 3] = ["claude", "chatgpt", "api"];
 
 #[derive(Clone, PartialEq, Debug)]
