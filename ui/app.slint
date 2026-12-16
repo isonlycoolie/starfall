@@ -99,3 +99,52 @@ export component App inherits Window {
                 }
                 if root.page == Page.home && root.messages.length > 0: IconButton {
                     icon: Icons.new;
+                    label: "New conversation";
+                    clicked => { root.start-over(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.page == Page.home: IconButton {
+                    icon: Icons.settings;
+                    label: "Settings";
+                    clicked => { root.page = Page.settings; }
+                }
+                IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
+                IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
+            }
+        }
+
+        if root.page == Page.hello: Hello {
+            y: 46px;
+            height: parent.height - 80px;
+            ai: root.ai;
+            agree => { root.agree(); }
+        }
+        if root.page == Page.settings: Settings {
+            y: 46px;
+            height: parent.height - 48px;
+            plan: root.plan;
+            connections: root.connections;
+            effort: root.effort;
+            star: root.star;
+            pictures: root.pictures;
+            shortcut: root.shortcut;
+            address <=> root.address;
+            key <=> root.key;
+            api-model <=> root.api-model;
+            api-says: root.api-says;
+            api-wrong: root.api-wrong;
+            api-busy: root.api-busy;
+            choose-plan(i) => { root.choose-plan(i); }
+            choose-effort(i) => { root.choose-effort(i); }
+            connect(a, k, m) => { root.connect(a, k, m); }
+            flip-star => { root.flip-star(); }
+            flip-pictures => { root.flip-pictures(); }
+            choose-look(i) => { root.choose-look(i); }
+        }
+
+        home := Rectangle {
+            property <bool> quiet: root.messages.length == 0;
+            visible: root.page == Page.home;
+            y: 46px;
+            height: parent.height - 46px;
+            if home.quiet: Welcome {
