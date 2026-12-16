@@ -89,3 +89,46 @@ impl Home {
         }
     }
 
+    /// While one speaks on, an answer makes room again once there was time to read it.
+    pub fn tuck_away(&self, words: usize) {
+        let time = Duration::from_millis(3500 + 45 * words as u64);
+        self.listening.tuck.start(TimerMode::SingleShot, time, || {
+            on_window(|h| {
+                if h.is_listening() && !h.busy() && !h.companion.get_asks() && !h.companion.get_writing() {
+                    h.show_companion()
+                }
+            })
+        })
+    }
+
+    fn fetch_voice(&self) {
+        if self.listening.fetching.replace(true) {
+            return;
+        }
+        self.note("Getting the voice, once");
+        std::thread::spawn(|| {
+            let tell = |megabytes| {
+                on_window(move |h| h.note(&format!("Getting the voice, once: {megabytes} of {MEGABYTES} MB")))
+            };
+            let done = fetch(&tell);
+            on_window(move |h| {
+                h.listening.fetching.set(false);
+                match done {
+                    Ok(()) => h.listen(),
+                    Err(e) => h.note(&format!("The voice did not arrive: {e}")),
+                }
+            })
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::means_stop;
+
+    #[test]
+    fn only_a_bare_stop_stops() {
+        assert!(means_stop("Stop.") && means_stop("Stop, stop!"));
+        assert!(!means_stop("Stop the music.") && !means_stop("") && !means_stop("Don't stop"));
+    }
+}
