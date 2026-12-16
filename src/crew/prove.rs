@@ -81,4 +81,36 @@ impl Worker {
             Target::At(..) => vec![],
         }
     }
+
+    fn not_seen(&mut self, r: &Reading) -> Vec<String> {
+        self.typed.unseen.retain(|w| !r.controls.iter().any(|c| mentions(c, w)));
+        std::mem::take(&mut self.typed.unseen)
+    }
+    pub(super) fn all_landed(&mut self, r: &Reading) -> bool {
+        let lost = self.not_seen(r);
+        self.typed.unseen = lost;
+        self.typed.unseen.is_empty()
+    }
+    /// What was typed must be somewhere. If no control holds it, it was painted, or it never landed.
+    pub(super) fn lost(&mut self, r: &Reading) -> String {
+        let lost = self.not_seen(r);
+        if lost.is_empty() {
+            return String::new();
+        }
+        let words = lost.iter().map(|w| format!("{w:?}")).collect::<Vec<_>>().join(", ");
+        format!("NOT FOUND in any control: your typed {words}. Unless you already committed it to a canvas, it did not land: nothing was ready to take text.\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_number;
+
+    #[test]
+    fn numbers_match_however_they_are_written() {
+        assert!(same_number("$1,200.00", "1200"));
+        assert!(same_number("45%", "45"));
+        assert!(!same_number("12", "120"));
+        assert!(!same_number("twelve", "12"));
+    }
 }
