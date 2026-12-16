@@ -1,12 +1,13 @@
-import { Theme } from "theme.slint";
+import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
-import { IconButton, Icons } from "parts.slint";
+import { Arrive, IconButton, Icons } from "parts.slint";
 import { Composer } from "composer.slint";
 import { Examples, Hello, Message, Talk, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
 import { Companion } from "companion.slint";
+import { Item } from "dropdown.slint";
 
-export { Companion, Connection, Message, Mood, Theme }
+export { Companion, Connection, Item, Message, Mood, Theme }
 
 export enum Page { home, settings, hello }
 
@@ -19,6 +20,8 @@ export component App inherits Window {
     in property <string> time;
     in property <bool> listening;
     in property <float> voice;
+    in property <string> hearing;
+    in property <string> voice-note;
     in property <string> ai: "Claude";
     in property <string> shortcut;
 
@@ -33,6 +36,11 @@ export component App inherits Window {
     in-out property <string> address;
     in-out property <string> key;
     in-out property <string> api-model;
+    in property <int> service;
+    in property <int> connected: -1;
+    in property <[Item]> api-models;
+    in property <int> api-chosen: -1;
+    in property <bool> api-listed;
     in property <string> api-says;
     in property <bool> api-wrong;
     in property <bool> api-busy;
@@ -48,6 +56,10 @@ export component App inherits Window {
     callback choose-plan(int);
     callback choose-model(int);
     callback choose-effort(int);
+    callback choose-service(int);
+    callback choose-api-model(int);
+    callback search-models(string);
+    callback get-key;
     callback connect(string, string, string);
     callback flip-star;
     callback flip-pictures;
@@ -119,9 +131,10 @@ export component App inherits Window {
             ai: root.ai;
             agree => { root.agree(); }
         }
-        if root.page == Page.settings: Settings {
+        if root.page == Page.settings: Arrive {
             y: 46px;
             height: parent.height - 48px;
+            Settings {
             plan: root.plan;
             connections: root.connections;
             effort: root.effort;
@@ -131,26 +144,38 @@ export component App inherits Window {
             address <=> root.address;
             key <=> root.key;
             api-model <=> root.api-model;
+            service: root.service;
+            connected: root.connected;
+            api-models: root.api-models;
+            api-chosen: root.api-chosen;
+            api-listed: root.api-listed;
             api-says: root.api-says;
             api-wrong: root.api-wrong;
             api-busy: root.api-busy;
             choose-plan(i) => { root.choose-plan(i); }
             choose-effort(i) => { root.choose-effort(i); }
+            choose-service(i) => { root.choose-service(i); }
+            choose-api-model(i) => { root.choose-api-model(i); }
+            search-models(words) => { root.search-models(words); }
+            get-key => { root.get-key(); }
             connect(a, k, m) => { root.connect(a, k, m); }
             flip-star => { root.flip-star(); }
             flip-pictures => { root.flip-pictures(); }
             choose-look(i) => { root.choose-look(i); }
+            }
         }
 
         home := Rectangle {
             property <bool> quiet: root.messages.length == 0;
             visible: root.page == Page.home;
+            opacity: root.page == Page.home ? 1 : 0;
+            animate opacity { duration: Motion.smooth; easing: Motion.ease; }
             y: 46px;
             height: parent.height - 46px;
             if home.quiet: Welcome {
                 y: 0;
                 height: composer.y - 118px;
-                mood: root.listening ? Mood.listening : Mood.still;
+                mood: root.listening ? Mood.listening : Mood.resting;
                 voice: root.voice;
             }
             if home.quiet: Examples {
@@ -175,6 +200,8 @@ export component App inherits Window {
                 height: self.preferred-height;
                 hint: home.quiet ? "Do anything" : "Tell it more";
                 listening: root.listening;
+                hearing: root.hearing;
+                voice-note: root.voice-note;
                 busy: root.busy;
                 model-name: root.model-name;
                 effort-name: root.effort == 0 ? "Quick" : root.effort == 1 ? "Careful" : "Deep";

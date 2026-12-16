@@ -1,5 +1,5 @@
-import { Theme } from "theme.slint";
-import { Icon, Icons, TextButton, Words } from "parts.slint";
+import { Motion, Theme } from "theme.slint";
+import { Arrive, Icon, Icons, TextButton, Words } from "parts.slint";
 import { Logo, Mood } from "logo.slint";
 
 export struct Message {
@@ -21,7 +21,7 @@ export component Welcome inherits Rectangle {
         spacing: 18px;
         HorizontalLayout {
             alignment: center;
-            Logo { width: 46px; height: 46px; mood: root.mood; voice: root.voice; }
+            Logo { width: 56px; height: 56px; mood: root.mood; voice: root.voice; }
         }
         Words {
             text: "What should we do?";
@@ -43,7 +43,7 @@ export component Examples inherits VerticalLayout {
         height: 36px;
         border-radius: 10px;
         background: touch.has-hover ? Theme.hover : transparent;
-        animate background { duration: Theme.quick; }
+        animate background { duration: Motion.quick; }
         accessible-role: button;
         accessible-label: e.text;
         accessible-action-default => { root.choose(e.text); }
@@ -112,9 +112,11 @@ export component Talk inherits Flickable {
         padding-bottom: 18px;
         spacing: 20px;
         alignment: start;
-        for m in root.messages: VerticalLayout {
-            if m.mine: Bubble { message: m; }
-            if !m.mine: Answer { message: m; }
+        for m in root.messages: Arrive {
+            VerticalLayout {
+                if m.mine: Bubble { message: m; }
+                if !m.mine: Answer { message: m; }
+            }
         }
         if root.busy: HorizontalLayout {
             spacing: 11px;
@@ -140,7 +142,7 @@ export component Hello inherits Rectangle {
         padding-left: 90px;
         padding-right: 90px;
         spacing: 14px;
-        HorizontalLayout { alignment: start; Logo { width: 46px; height: 46px; } }
+        HorizontalLayout { alignment: start; Logo { width: 56px; height: 56px; mood: Mood.resting; } }
         Rectangle { height: 4px; }
         Words {
             text: "starfall uses your mouse and keyboard for you";

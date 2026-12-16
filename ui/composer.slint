@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, IconButton, Icons, Words } from "parts.slint";
+import { Arrive, Icon, IconButton, Icons, Words } from "parts.slint";
 
 // A line of the menu.
 component Pick inherits Rectangle {
@@ -36,6 +36,9 @@ export component Composer inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> hint;
     in property <bool> listening;
+    // What is being said right now, and anything about the voice itself.
+    in property <string> hearing;
+    in property <string> voice-note;
     in property <bool> busy;
     in property <string> model-name;
     in property <string> effort-name;
@@ -67,8 +70,11 @@ export component Composer inherits Rectangle {
             clip: true;
             Words {
                 visible: input.text == "" && input.preedit-text == "";
-                text: root.listening ? "Listening" : root.hint;
-                color: Theme.faint;
+                width: 100%;
+                text: root.hearing != "" ? root.hearing : root.voice-note != "" ? root.voice-note
+                    : root.listening ? "Listening" : root.hint;
+                color: root.hearing != "" ? Theme.ink : Theme.faint;
+                wrap: word-wrap;
                 font-size: 15px;
                 x: 0;
                 y: 0;
@@ -124,7 +130,8 @@ export component Composer inherits Rectangle {
                     y: -self.tall - 8px;
                     width: 210px;
                     height: self.tall;
-                    Rectangle {
+                    Arrive {
+                        Rectangle {
                         background: Theme.menu;
                         border-radius: 14px;
                         border-width: 1px;
@@ -146,12 +153,13 @@ export component Composer inherits Rectangle {
                             }
                         }
                     }
+                    }
                 }
             }
             IconButton {
                 icon: Icons.mic;
                 label: root.listening ? "Stop listening" : "Speak";
-                tint: root.listening ? Theme.glow : Theme.soft;
+                tint: root.listening ? Theme.mark : Theme.soft;
                 clicked => { input.focus(); root.listen(); }
             }
             if !root.busy: IconButton {
