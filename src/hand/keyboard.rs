@@ -72,3 +72,47 @@ fn letter(u: u16, out: &mut Vec<INPUT>) {
         out.extend([sent(DOWN), sent(KEYEVENTF_KEYUP)]);
     }
 }
+
+impl Hand {
+    pub(crate) fn tap(&mut self, keys: &[VIRTUAL_KEY]) -> Result<(), String> {
+        still_ours()?;
+        let mut events: Vec<INPUT> = keys.iter().map(|k| event(*k, 0, apart(*k))).collect();
+        events.extend(keys.iter().rev().map(|k| event(*k, 0, apart(*k) | KEYEVENTF_KEYUP)));
+        send(&events)
+    }
+    /// "ctrl+shift+n", "enter", "f5"
+    pub fn keys(&mut self, combo: &str) -> Result<(), String> {
+        let combo = combo.to_lowercase().replace("++", "+plus");
+        let keys: Result<Vec<_>, _> =
+            combo.split('+').map(str::trim).map(|k| named(k).ok_or(format!("there is no key {k:?}"))).collect();
+        self.tap(&keys?)
+    }
+    /// Selects everything in the field, so typing replaces it. Works where Ctrl+A does not.
+    pub fn select_field(&mut self) -> Result<(), String> {
+        self.tap(&[VK_CONTROL, VK_HOME])?;
+        self.tap(&[VK_CONTROL, VK_LSHIFT, VK_END])?;
+        std::thread::sleep(Duration::from_millis(8));
+        Ok(())
+    }
+    /// Types into whatever has the keyboard, but only while that window is in front.
+    /// About 3 ms a key: every program keeps up, and no typist comes close.
+    pub fn type_text(&mut self, text: &str, top: Window) -> Result<(), String> {
+        let start = Instant::now();
+        // A pop-up toolbar never comes to the front itself; its program does.
+        while front() != top && pid(front()) != pid(top) {
+            if start.elapsed() > Duration::from_millis(400) {
+                return Err("the window did not come to the front".into());
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let mut events = Vec::with_capacity(4);
+        for u in text.encode_utf16() {
+            still_ours()?;
+            letter(u, &mut events);
+            send(&events)?;
+            events.clear();
+            std::thread::sleep(Duration::from_millis(if u == b'\n' as u16 { 12 } else { 3 }));
+        }
+        Ok(())
+    }
+}
