@@ -1,0 +1,96 @@
+import { Theme } from "theme.slint";
+import { Logo, Mood } from "logo.slint";
+import { IconButton, Icons, Words } from "parts.slint";
+
+// What stays on the screen while starfall works or listens: the mark, breathing. It opens to say something, to ask,
+// or to be written to, and can be put anywhere.
+export component Companion inherits Window {
+    in property <Mood> mood: Mood.working;
+    in property <float> voice;
+    // What it is doing, in a few words.
+    in property <string> step;
+    in property <string> time;
+    // What it has to say: an answer or a question. The program writes it out bit by bit.
+    in property <string> said;
+    in property <bool> asks;
+    in property <bool> busy;
+    in property <bool> listening;
+    in-out property <bool> writing;
+    in-out property <string> words <=> input.text;
+    // The part that is there. Clicks go through everywhere else.
+    out property <length> card-width: root.wide;
+    out property <length> card-height: root.tall;
+
+    callback send(string);
+    callback listen;
+    callback stop;
+    callback open;
+    callback dismiss;
+    callback drag;
+    callback shape-changed;
+
+    public function take-keyboard() { input.focus(); }
+
+    property <bool> speaks: root.said != "";
+    property <bool> opened: root.speaks || root.writing;
+    property <bool> tells: root.step != "" && !root.opened;
+    property <length> wide: root.opened ? 420px
+        : root.tells ? min(400px, 54px + doing.preferred-width + 12px + clock.preferred-width + (root.busy ? 54px : 18px))
+        : 56px;
+    property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + 56px : 56px;
+    changed wide => { root.shape-changed(); }
+    changed tall => { root.shape-changed(); }
+
+    title: "starfall companion";
+    icon: @image-url("../assets/star.png");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    width: 468px;
+    height: 330px;
+
+    card := Rectangle {
+        width: root.wide;
+        height: root.tall;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 24px;
+        background: Theme.raised;
+        border-radius: root.opened ? 22px : 28px;
+        border-width: 1px;
+        border-color: root.asks ? Theme.asks : Theme.edge;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shade;
+        animate width, height { duration: Theme.smooth; easing: ease-out-quint; }
+
+        TouchArea {
+            mouse-cursor: pointer;
+            property <bool> gone;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
+            }
+            moved => {
+                if !self.gone && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+                    self.gone = true;
+                    root.drag();
+                }
+            }
+            clicked => {
+                if !self.gone {
+                    root.writing = true;
+                    input.focus();
+                }
+            }
+        }
+
+        speech := VerticalLayout {
+            visible: root.speaks;
+            y: 0;
+            width: 420px;
+            padding: 18px;
+            padding-bottom: 2px;
+            Words { text: root.said; wrap: word-wrap; max-height: 200px; overflow: elide; }
+        }
+
+        // The mark never leaves its corner; the rest opens beside it.
