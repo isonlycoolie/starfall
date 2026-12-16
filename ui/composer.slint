@@ -31,3 +31,67 @@ component Heading inherits Words {
     vertical-alignment: center;
 }
 
+// Where one writes or speaks. Enter sends, Shift+Enter starts a new line.
+export component Composer inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <bool> listening;
+    in property <bool> busy;
+    in property <string> model-name;
+    in property <string> effort-name;
+    in property <[string]> models;
+    in property <int> model;
+    in property <int> effort;
+    callback send(string);
+    callback listen;
+    callback stop;
+    callback leave;
+    callback choose-model(int);
+    callback choose-effort(int);
+    public function take-keyboard() { input.focus(); }
+
+    border-radius: 22px;
+    background: Theme.raised;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.focus : Theme.edge;
+    min-height: 100px;
+
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 18px;
+        padding-top: 16px;
+        spacing: 8px;
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: min(input.preferred-height, 160px);
+            clip: true;
+            Words {
+                visible: input.text == "" && input.preedit-text == "";
+                text: root.listening ? "Listening" : root.hint;
+                color: Theme.faint;
+                font-size: 15px;
+                x: 0;
+                y: 0;
+            }
+            input := TextInput {
+                // Long text scrolls so that the line being written stays in view.
+                y: min(0px, parent.height - self.preferred-height);
+                width: 100%;
+                height: max(parent.height, self.preferred-height);
+                single-line: false;
+                wrap: word-wrap;
+                color: Theme.ink;
+                selection-background-color: Theme.selection;
+                selection-foreground-color: Theme.ink;
+                font-family: Theme.font;
+                font-size: 15px;
+                accessible-label: "What should we do?";
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.leave();
+                        return accept;
+                    }
+                    if event.text == Key.Return && !event.modifiers.shift {
+                        root.send(self.text);
+                        return accept;
+                    }
