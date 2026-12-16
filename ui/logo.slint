@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 
-export enum Mood { still, listening, thinking, working }
+export enum Mood { still, resting, listening, thinking, working }
 
 // The mark: an open ring with a star in its gap. What it does shows how starfall is doing:
 // the star circles while it thinks, the ring swells with the voice, and both breathe while it works.
@@ -8,21 +8,22 @@ export component Logo inherits Rectangle {
     in property <Mood> mood: Mood.still;
     // How loud the person is, 0 to 1.
     in property <float> voice;
-    in property <color> tint: Theme.ink;
 
     property <duration> now: root.mood == Mood.still ? 0ms : animation-tick();
-    property <float> breath: root.mood == Mood.still ? 0 : (1 + sin(root.now / 1ms * 0.16deg)) / 2;
+    // Slow when nothing is asked of it, quicker at work.
+    property <float> breath: root.mood == Mood.still ? 0
+        : (1 + sin(root.now / 1ms * (root.mood == Mood.resting ? 0.075deg : 0.16deg))) / 2;
     property <angle> home: -45deg;
     property <angle> turn: root.mood == Mood.thinking ? root.home + Math.mod(root.now / 1ms, 1400) / 1400 * 360deg
+        : root.mood == Mood.resting ? root.home + 9deg * sin(root.now / 1ms * 0.0375deg)
         : root.mood == Mood.working ? root.home + 14deg * sin(root.now / 1ms * 0.11deg) : root.home;
     property <length> size: min(root.width, root.height);
-    property <float> swell: root.mood == Mood.listening ? 0.94 + 0.06 * root.breath + 0.14 * root.heard
-        : root.mood == Mood.working ? 0.95 + 0.05 * root.breath : 1;
+    property <float> swell: (root.mood == Mood.still ? 1 : 0.94 + 0.06 * root.breath) + 0.14 * root.heard;
     property <float> heard: root.voice;
     animate heard { duration: 90ms; easing: ease-out; }
     property <length> radius: root.size * 0.375 * root.swell;
     property <angle> gap: 38deg;
-    property <length> star: root.size * (root.mood == Mood.still ? 0.44 : 0.44 + 0.06 * root.breath);
+    property <length> star: root.size * (root.mood == Mood.still ? 0.44 : 0.40 + 0.10 * root.breath);
 
     width: 24px;
     height: 24px;
@@ -34,7 +35,7 @@ export component Logo inherits Rectangle {
         y: (root.height - self.height) / 2;
         viewbox-width: 100;
         viewbox-height: 100;
-        stroke: root.tint;
+        stroke: Theme.mark;
         stroke-width: max(1.5px, root.size * 0.072);
         stroke-line-cap: round;
         fill: transparent;
@@ -56,8 +57,7 @@ export component Logo inherits Rectangle {
         y: root.height / 2 + root.radius * sin(root.turn) - self.height / 2;
         viewbox-width: 24;
         viewbox-height: 24;
-        fill: root.mood == Mood.still ? root.tint : Theme.glow;
-        animate fill { duration: Theme.smooth; }
+        fill: Theme.mark;
         commands: "M12 0.6 C13.9 7.6 16.4 10.1 23.4 12 C16.4 13.9 13.9 16.4 12 23.4 C10.1 16.4 7.6 13.9 0.6 12 C7.6 10.1 10.1 7.6 12 0.6 Z";
     }
 }

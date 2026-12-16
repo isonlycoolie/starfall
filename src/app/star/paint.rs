@@ -5,8 +5,8 @@ use windows::Win32::Foundation::{POINT, RECT};
 const LIFE: Duration = Duration::from_millis(430);
 /// How far the glow reaches from the line.
 const REACH: f32 = 9.0;
-const HEAD: [f32; 3] = [255.0, 226.0, 160.0];
-const TAIL: [f32; 3] = [126.0, 140.0, 255.0];
+const HEAD: [f32; 3] = [190.0, 214.0, 255.0];
+const TAIL: [f32; 3] = [47.0, 107.0, 255.0];
 
 /// A picture with see-through pixels, in the order Windows wants them: blue, green, red, alpha, already multiplied.
 pub struct Canvas<'a> {
