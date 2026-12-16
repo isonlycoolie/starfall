@@ -1,0 +1,96 @@
+//! The mark that stays on the screen while starfall works: where it stands, what it says, when it can be clicked.
+use super::home::{on_window, Home, Spot, OURS};
+use super::{window, Mood};
+use crate::hand::person;
+use slint::{ComponentHandle, Timer, TimerMode};
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::Ordering::SeqCst;
+use std::time::Duration;
+use windows::Win32::Foundation::RECT;
+
+/// The same numbers as in companion.slint: the window, and the room around the card for its shadow.
+const SIZE: (f32, f32) = (468.0, 330.0);
+const ROOM: f32 = 24.0;
+/// The card takes this long to change its shape.
+const CHANGING: Duration = Duration::from_millis(300);
+const LETTERS: Duration = Duration::from_millis(16);
+
+/// Words on their way to the screen.
+#[derive(Default)]
+pub struct Spoken {
+    words: RefCell<String>,
+    shown: Cell<usize>,
+    letters: Timer,
+    shape: Timer,
+    dragged: Cell<bool>,
+}
+
+impl Home {
+    pub fn connect_companion(&self) {
+        let c = &self.companion;
+        c.on_send(|words| on_window(move |h| h.send(&words)));
+        c.on_listen(|| on_window(|h| h.listen(Spot::Companion)));
+        c.on_stop(|| on_window(|h| h.stop()));
+        c.on_open(|| on_window(|h| h.open_instead()));
+        c.on_dismiss(|| on_window(|h| h.hide_companion()));
+        c.on_shape_changed(|| on_window(|h| h.reshape()));
+        c.on_drag(|| {
+            on_window(|h| {
+                if let Some(w) = h.handle(Spot::Companion) {
+                    window::drag(w);
+                    h.spoken.dragged.set(true)
+                }
+            })
+        });
+    }
+
+    pub fn show_companion(&self) {
+        self.spoken.letters.stop();
+        self.companion.set_said("".into());
+        self.companion.set_asks(false);
+        self.companion.set_writing(false);
+        self.refresh_mood();
+        self.appear()
+    }
+    fn appear(&self) {
+        let c = &self.companion;
+        if c.window().is_visible() {
+            return;
+        }
+        let _ = c.show();
+        window::place(c.window(), SIZE.0, SIZE.1, self.settings.borrow().place);
+        let Some(w) = self.handle(Spot::Companion) else { return };
+        OURS[1].store(w, SeqCst);
+        window::be_a_tool(w);
+        window::let_clicks_through(w, false);
+        self.only_the_card()
+    }
+    pub fn hide_companion(&self) {
+        self.stop_listening();
+        self.spoken.letters.stop();
+        let _ = self.companion.hide();
+    }
+    fn open_instead(&self) {
+        if !self.busy() {
+            self.hide_companion()
+        }
+        self.open()
+    }
+
+    /// Writes it on the screen, letter by letter but never slowly.
+    pub fn say(&self, words: String, asks: bool) {
+        self.companion.set_asks(asks);
+        self.companion.set_said("".into());
+        self.refresh_mood();
+        self.appear();
+        *self.spoken.words.borrow_mut() = words;
+        self.spoken.shown.set(0);
+        self.spoken.letters.start(TimerMode::Repeated, LETTERS, || on_window(|h| h.more_letters()));
+        // Never takes the keyboard from someone who is typing elsewhere.
+        if asks && !person::active_within(1200) {
+            self.companion.set_writing(true);
+            if let Some(w) = self.handle(Spot::Companion) {
+                window::bring_forward(w);
+                self.companion.invoke_take_keyboard()
+            }
+        }
