@@ -13,6 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 static ACTING: AtomicBool = AtomicBool::new(false);
 static TOUCHED: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 static MOVES: AtomicU32 = AtomicU32::new(0);
 static LAST_TOUCH: AtomicU64 = AtomicU64::new(0);
 /// When each program last said something of its own changed.
@@ -33,14 +34,24 @@ pub fn active_within(ms: u64) -> bool {
     now().saturating_sub(LAST_TOUCH.load(SeqCst)) < ms
 }
 
+/// Nothing more of what is going on should be done.
 pub fn stopped() -> bool {
+    STOP.load(SeqCst) || INTERRUPTED.load(SeqCst)
+}
+/// It is over, not only changed.
+pub fn gave_up() -> bool {
     STOP.load(SeqCst)
+}
+/// The person said something new: leave the rest of this step and hear them.
+pub fn interrupt(on: bool) {
+    INTERRUPTED.store(on, SeqCst)
 }
 pub fn stop() {
     STOP.store(true, SeqCst)
 }
 pub fn clear_stop() {
-    STOP.store(false, SeqCst)
+    STOP.store(false, SeqCst);
+    INTERRUPTED.store(false, SeqCst)
 }
 
 static WHEN_ACTING: Mutex<Option<Box<dyn Fn(bool) + Send>>> = Mutex::new(None);
