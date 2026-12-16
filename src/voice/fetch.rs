@@ -73,3 +73,63 @@ fn gather(from: &Path, to: &Path) -> std::io::Result<()> {
 pub fn fetch(tell: &dyn Fn(u64)) -> Result<(), String> {
     let home = home().ok_or("there is no place to keep the voice files")?;
     let (parts, new) = (home.join("voice-parts"), home.join("voice-new"));
+    let disk = |e: std::io::Error| format!("the voice files could not be saved: {e}");
+    let _ = fs::remove_dir_all(&parts);
+    let _ = fs::remove_dir_all(&new);
+    fs::create_dir_all(&parts).and_then(|_| fs::create_dir_all(&new)).map_err(disk)?;
+    let mut got = 0;
+    for (path, size, right) in FILES {
+        let mut r = agent().get(format!("{FROM}/{path}")).call().map_err(|e| format!("the download failed: {e}"))?;
+        if !r.status().is_success() {
+            return Err(format!("the download failed: {}", r.status()));
+        }
+        let mut body = r.body_mut().as_reader();
+        let (mut bytes, mut piece) = (Vec::with_capacity(size as usize), vec![0; 256 * 1024]);
+        loop {
+            let n = body.read(&mut piece).map_err(|e| format!("the download broke off: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&piece[..n]);
+            got += n as u64;
+            tell(got / 1_000_000)
+        }
+        if sum(&bytes) != right {
+            return Err("what was downloaded is damaged. Try again.".into());
+        }
+        let file = parts.join(path.rsplit('/').next().unwrap_or(path));
+        File::create(&file).and_then(|mut f| f.write_all(&bytes)).map_err(disk)?;
+        if path.ends_with(".tar.bz2") {
+            let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join("System32/tar.exe");
+            let done =
+                Command::new(tar).arg("-xjf").arg(&file).arg("-C").arg(&parts).creation_flags(NO_WINDOW).status();
+            if !done.map_err(disk)?.success() {
+                return Err("the voice files could not be unpacked".into());
+            }
+        }
+    }
+    gather(&parts, &new).map_err(disk)?;
+    let _ = fs::remove_dir_all(home.join("voice"));
+    fs::rename(&new, home.join("voice")).map_err(disk)?;
+    let _ = fs::remove_dir_all(&parts);
+    if ready() {
+        Ok(())
+    } else {
+        Err("the voice files are not complete".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sums_are_the_usual_ones() {
+        assert_eq!(super::sum(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+    /// Downloads for real.
+    #[test]
+    #[ignore]
+    fn everything_arrives() {
+        super::fetch(&|_| ()).unwrap();
+        assert!(super::ready());
+    }
+}
