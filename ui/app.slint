@@ -148,3 +148,58 @@ export component App inherits Window {
             y: 46px;
             height: parent.height - 46px;
             if home.quiet: Welcome {
+                y: 0;
+                height: composer.y - 118px;
+                mood: root.listening ? Mood.listening : Mood.still;
+                voice: root.voice;
+            }
+            if home.quiet: Examples {
+                x: 40px;
+                width: parent.width - 80px;
+                y: composer.y - 118px;
+                height: 108px;
+                choose(words) => { root.words = words; composer.take-keyboard(); }
+            }
+            if !home.quiet: Talk {
+                y: 0;
+                height: composer.y - 4px;
+                messages: root.messages;
+                busy: root.busy;
+                step: root.step;
+                time: root.time;
+            }
+            composer := Composer {
+                x: 36px;
+                width: parent.width - 72px;
+                y: parent.height - self.height - 28px;
+                height: self.preferred-height;
+                hint: home.quiet ? "Do anything" : "Tell it more";
+                listening: root.listening;
+                busy: root.busy;
+                model-name: root.model-name;
+                effort-name: root.effort == 0 ? "Quick" : root.effort == 1 ? "Careful" : "Deep";
+                models: root.models;
+                model: root.model;
+                effort: root.effort;
+                send(words) => { root.send(words); }
+                listen => { root.listen(); }
+                stop => { root.stop(); }
+                leave => { root.leave(); }
+                choose-model(i) => { root.choose-model(i); }
+                choose-effort(i) => { root.choose-effort(i); }
+            }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    callback open;
+    callback quit;
+    icon: @image-url("../assets/star.png");
+    tooltip: "starfall";
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Open starfall"; activated => { root.open(); } }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}
