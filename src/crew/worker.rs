@@ -1,7 +1,7 @@
 //! One worker: its own conversation, its own window, its own eyes.
 use super::{action::Action, pace::by_hand, team::*};
 use crate::brain::Brain;
-use crate::desktop::{front, open, program_of, title, Window};
+use crate::desktop::{open, program_of, title, Window};
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
 use std::sync::Arc;
@@ -100,7 +100,6 @@ impl Worker {
 
     fn converse(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
         let mut text = self.brief(job);
-        self.window = front();
         for _ in 0..MOST_TURNS {
             let (start, mut first) = (Instant::now(), None);
             let mut turn = Turn::default();
@@ -132,13 +131,14 @@ impl Worker {
         let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
         let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
         if self.report.turns > 0 {
-            return format!("OPEN WINDOWS {windows}\nTHE PERSON SAYS {job}");
+            return format!("OPEN WINDOWS, front first: {windows}\nTHE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
-        format!("PROGRAMS {programs}\nOPEN WINDOWS {windows}\nJOB {job}")
+        format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\nJOB {job}")
     }
 
     /// What to tell the AI next, or how it ended.
+    fn after(&mut self, turn: Turn) -> Result<String, Outcome> {
         let silent = !turn.acted && turn.end.is_none() && turn.failed.is_none();
         self.idle = if silent { self.idle + 1 } else { 0 };
         if self.idle > 2 {
@@ -147,7 +147,6 @@ impl Worker {
         if silent {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
-    fn after(&mut self, turn: Turn) -> Result<String, Outcome> {
         let (mut join, mut find) = (false, None);
         match turn.end {
             Some(Action::Ask(question)) => return Err(Outcome::Asks(question)),
@@ -173,8 +172,14 @@ impl Worker {
     }
 
     fn state(&mut self, find: Option<&str>, join: bool) -> String {
+        if self.window == 0 && self.coming.is_some() {
+            until(8000, || {
+                self.follow();
+                self.window != 0 || person::stopped()
+            });
+        }
         if self.window == 0 {
-            return "You have no window yet.\n".into();
+            return "You have no window. Open a program or use an open window.\n".into();
         }
         let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
         // An open menu closes if another window comes forward, so keep the hand until it is used.
@@ -242,12 +247,12 @@ impl Turn {
                     self.end = Some(a);
                     return;
                 }
+                self.acted = true;
                 w.perform(line, &a)
             }
             Err(e) => Err(e),
         };
         if let Err(e) = result {
-                self.acted = true;
             w.note(format!("stopped: {e}"));
             self.failed = Some(format!("{line}: {e}"))
         }

@@ -21,6 +21,9 @@ impl Worker {
             Action::Use(name) => return self.use_window(name),
             _ => {}
         }
+        if self.window == 0 && !matches!(a, Action::Key(_)) {
+            return Err("you have no window yet: open a program or use an open window first".into());
+        }
         self.hand()?;
         self.follow();
         self.before = self.eye.latest();
@@ -74,7 +77,7 @@ impl Worker {
         let exact = all.iter().find(|p| p.name.to_lowercase() == low);
         let program = exact.or_else(|| all.iter().find(|p| p.name.to_lowercase().contains(&low)));
         let program = program.ok_or(format!("no program called {name:?} is installed"))?.clone();
-        self.window = front();
+        self.window = 0;
         self.hand()?;
         let (was, old, start, mut new) = (front(), visible(), Instant::now(), 0);
         launch(&program)?;
@@ -89,9 +92,11 @@ impl Worker {
             new != 0 || person::stopped()
         });
         if new == 0 {
-            // It is slow. The window is picked up when it comes.
+            // It only showed what was already there, or it is slow and the window is picked up when it comes.
+            new = open().into_iter().find(|w| title(*w).to_lowercase().contains(&low)).unwrap_or(0)
+        }
+        if new == 0 {
             self.coming = Some(old);
-            self.window = front();
             return Ok(());
         }
         self.go_to(new)

@@ -67,6 +67,10 @@ impl Worker {
             if self.team.someone_needs_the_hand() && self.eye.latest().is_none_or(|r| r.popups == 0) {
                 self.release()
             }
+            if self.window == 0 {
+                nap(40);
+                continue;
+            }
             let Some(r) = self.eye.since(self.window, from) else { break };
             // What was already there counts too, once the window has had time to change.
             let old_counts = start.elapsed() > if self.typed.sent { ms(3000) } else { ms(1000) };
