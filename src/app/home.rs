@@ -148,6 +148,7 @@ fn run() -> Result<(), slint::PlatformError> {
     home.connect_permissions();
     home.connect_updates();
     home.connect_helping();
+    home.connect_listening();
     home.refresh_settings();
     home.connect_connecting();
     tray.on_open(|| on_window(|h| h.open()));
