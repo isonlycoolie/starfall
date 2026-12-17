@@ -6,7 +6,6 @@ use crate::machine::until;
 use objc2_core_graphics::*;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
 
 /// A key by its place on the keyboard, and what it changes while it is held.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -169,8 +168,7 @@ pub fn write(u: u16) -> Result<(), String> {
         let shift = key.is_some_and(|k| k.shift);
         CGEvent::set_flags(event.as_deref(), CGEventFlags(if shift { SHIFT.holds } else { 0 }));
         unsafe { CGEvent::keyboard_set_unicode_string(event.as_deref(), letters.len() as _, letters.as_ptr()) };
-        post(event)?;
-        std::thread::sleep(Duration::from_micros(500))
+        post(event)?
     }
     Ok(())
 }
