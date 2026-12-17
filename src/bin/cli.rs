@@ -1,15 +1,16 @@
 //! starfall from the command line.
 use starfall::brain::{Choice, Plan, Pool, Server};
 use starfall::crew::{Event, Outcome, Session, RULES};
-use starfall::feed::{Known, Watch};
+use starfall::feed::{Known, Reader, Watch};
 use starfall::hand::Hand;
-use starfall::machine::desktop::{open, programs, title, use_real_pixels};
+use starfall::machine::desktop::{family, open, programs, title, use_real_pixels};
 use starfall::sight::Sight;
 use std::time::{Duration, Instant};
 
 const HELP: &str = "starfall-cli go [--chatgpt | --at address] [-m model] [-e effort] [-v] <job>
 starfall-cli state <window title>    what the AI would be told about a window
 starfall-cli see <window title> <file.png>    what it would be shown if it asked
+starfall-cli places <window title>   where everything in a window is, and what lies over it
 starfall-cli programs                what this machine can open";
 
 fn main() {
@@ -19,6 +20,7 @@ fn main() {
     match command.as_str() {
         "go" => go(args),
         "state" => state(&args.join(" ")),
+        "places" => places(&args.join(" ")),
         "see" if args.len() == 2 => see(&args[0], &args[1]),
         "programs" => programs().iter().for_each(|p| println!("{}", p.name)),
         _ => println!("{HELP}"),
@@ -92,5 +94,16 @@ fn state(name: &str) {
     for w in open().into_iter().filter(|w| title(*w).contains(name)) {
         let Some(r) = Watch::start().since(w, Instant::now()) else { continue };
         println!("{} controls in {:?}\n{}", r.controls.len(), r.took, Known::default().state(&r, None))
+    }
+}
+
+fn places(name: &str) {
+    let Ok(reader) = Reader::new() else { return println!("cannot read") };
+    for w in open().into_iter().filter(|w| title(*w).contains(name)) {
+        for c in family(w).into_iter().filter_map(|w| reader.read(w).ok()).flat_map(|r| r.0) {
+            let at = c.place();
+            let over = at.as_ref().ok().and_then(|p| reader.covering(&c, *p));
+            println!("{:?} {:?} {:?} in {} pressed at {at:?} covered by {over:?}", c.kind, c.name, c.rect, c.window)
+        }
     }
 }
