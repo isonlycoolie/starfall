@@ -194,3 +194,88 @@ fn visit(e: Ax, walk: Walk, found: &mut Vec<Control>) {
 
 fn inside(e: &Ax, f: &Facts, role: &str) -> Vec<Ax> {
     let many = f.get(CHILDREN).map(elements).unwrap_or_default();
+    if is_list(role) && many.len() > LONG {
+        let seen = ["AXVisibleRows", "AXVisibleChildren"].iter().map(|n| e.many(n)).find(|v| !v.is_empty());
+        return seen.unwrap_or(many);
+    }
+    many
+}
+
+/// A row is called by the words in it. When there is nothing else in it, they need not be told again.
+fn name_row(at: usize, found: &mut Vec<Control>) {
+    let words = |c: &Control| if c.name.is_empty() { c.value.clone() } else { c.name.clone() };
+    let said: Vec<String> = found[at + 1..].iter().map(words).filter(|w| !w.is_empty()).collect();
+    let Some(row) = found.get_mut(at) else { return };
+    row.name = said.join(" | ");
+    if found[at + 1..].iter().all(|c| matches!(c.kind, Kind::Text | Kind::Area | Kind::Image)) {
+        found.truncate(at + 1)
+    }
+}
+
+fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
+    let (role, subrole) = (f.text(ROLE), f.text(SUBROLE));
+    let kind = kind(&role, &subrole)?;
+    let rect = f.rect(PLACE, SIZE).unwrap_or_default();
+    let out_of_view = rect.is_empty() || rect.common(&walk.view).is_empty();
+    let mut value = match kind {
+        // What is in a password field is never read.
+        _ if subrole == "AXSecureTextField" => String::new(),
+        Kind::Link | Kind::Doc => f.text(ADDRESS),
+        Kind::Check | Kind::Radio | Kind::Tab | Kind::Menu | Kind::Image | Kind::Area => String::new(),
+        _ => f.text(VALUE),
+    };
+    let label = || f.get(LABEL).and_then(|l| l.downcast_ref::<AXUIElement>()).map(|l| Ax(l.retain()).text("AXValue"));
+    let names = [f.text(TITLE), f.text(DESCRIPTION)];
+    let mut name = names.into_iter().find(|n| !n.is_empty()).or_else(label).unwrap_or_default();
+    if kind == Kind::Text && !value.is_empty() {
+        name = std::mem::take(&mut value)
+    }
+    if name.is_empty() {
+        name = f.text(HINT)
+    }
+    let help = f.text(HELP);
+    Some(Control {
+        key: key(e),
+        kind,
+        state: state(f, kind),
+        value: value.chars().take(20_000).collect(),
+        shortcut: String::new(),
+        help: if help == name { String::new() } else { help },
+        name,
+        out_of_view,
+        focused: f.yes(FOCUSED) == Some(true),
+        rect,
+        window: walk.window,
+        el: Element(e.clone()),
+    })
+}
+
+fn state(f: &Facts, kind: Kind) -> &'static str {
+    match f.yes(EXPANDED) {
+        Some(true) => return "open",
+        Some(false) => return "closed",
+        None => {}
+    }
+    let on = f.yes(VALUE) == Some(true);
+    if kind == Kind::Check {
+        return if on { "on" } else { "off" };
+    }
+    let chosen = matches!(kind, Kind::Radio | Kind::Tab) && on;
+    if chosen || f.yes(SELECTED) == Some(true) {
+        return "selected";
+    }
+    if f.yes(ENABLED) == Some(false) {
+        "disabled"
+    } else {
+        ""
+    }
+}
+
+/// The system's own identity for it, kept for as long as it exists.
+fn key(e: &Ax) -> Vec<i32> {
+    let mut h = DefaultHasher::new();
+    let of: &CFType = &e.0;
+    of.hash(&mut h);
+    let n = h.finish();
+    vec![e.pid() as i32, (n >> 32) as i32, n as i32]
+}
