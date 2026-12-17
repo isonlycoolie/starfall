@@ -1,5 +1,5 @@
 import { Motion, Theme } from "theme.slint";
-import { Choice, Field, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
+import { Choice, Field, Fixes, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
 import { Dropdown, Item } from "dropdown.slint";
 import { Services } from "services.slint";
 
@@ -7,6 +7,9 @@ export struct Connection {
     name: string,
     note: string,
     ready: bool,
+    looking: bool,
+    // What the person can do about it, the best first.
+    actions: [string],
 }
 
 component Title inherits Words {
@@ -76,6 +79,7 @@ component Source inherits Rectangle {
                         height: 6px;
                         border-radius: 3px;
                         background: root.source.ready ? Theme.good : Theme.faint;
+                        opacity: root.source.looking ? 0.45 : 1;
                     }
                 }
                 Words {
@@ -130,6 +134,7 @@ export component Settings inherits Rectangle {
     in property <bool> api-wrong;
     in property <bool> api-busy;
     callback choose-plan(int);
+    callback connection-action(int, int);
     callback choose-account(int);
     callback choose-effort(int);
     callback look-for-update;
@@ -170,6 +175,22 @@ export component Settings inherits Rectangle {
                         source: c;
                         chosen: i == root.plan;
                         clicked => { root.choose-plan(i); }
+                    }
+                    // What is missing, under the one that is chosen.
+                    Rectangle {
+                        property <bool> open: i == root.plan && c.actions.length > 0;
+                        clip: true;
+                        height: self.open ? helps.preferred-height : 0px;
+                        opacity: self.open ? 1 : 0;
+                        animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                        helps := HorizontalLayout {
+                            y: 0;
+                            width: 100%;
+                            padding-left: 50px;
+                            padding-right: 16px;
+                            padding-bottom: 16px;
+                            Fixes { labels: c.actions; press(n) => { root.connection-action(i, n); } }
+                        }
                     }
                     if i < 2: Rectangle {
                         property <bool> open: i == root.plan && root.accounts.length > 0;

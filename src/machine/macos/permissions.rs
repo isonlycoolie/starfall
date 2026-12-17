@@ -37,6 +37,11 @@ pub const ALL: &[Permission] = &[
     },
 ];
 
+/// Where the person lets programs hear them.
+pub fn show_microphone() {
+    show_page(&format!("{SETTINGS}Microphone"))
+}
+
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
 
 fn ask_for_control() {

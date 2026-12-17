@@ -1,8 +1,9 @@
 //! Connecting a service the person has a key for: pick it, paste the key, pick a model.
+use super::connect::Health;
 use super::home::{on_window, Home};
 use super::settings::API;
 use super::Item;
-use crate::brain::{first_choice, label, service_at, Choice, Server, SERVICES};
+use crate::brain::{first_choice, service_at, Choice, Server, SERVICES};
 use crate::machine::run::show_page;
 use slint::{ModelRc, VecModel};
 use std::cell::{Cell, RefCell};
@@ -27,7 +28,6 @@ struct Tried {
 }
 
 fn attempt(mut choice: Choice) -> Tried {
-    let sentence = |e: String| format!("{}{}.", e[..1].to_uppercase(), e[1..].trim_end_matches('.'));
     let end = |choice, models, wrong| Tried { choice, models, wrong };
     if choice.server.address.is_empty() {
         return end(choice, vec![], Some("Write the address first.".into()));
@@ -36,7 +36,7 @@ fn attempt(mut choice: Choice) -> Tried {
         Ok(models) => models,
         // Some small servers have no list. Then the person has to know the name.
         Err(_) if !choice.model.is_empty() => vec![],
-        Err(e) => return end(choice, vec![], Some(sentence(e))),
+        Err(e) => return end(choice, vec![], Some(e.sentence())),
     };
     if choice.model.is_empty() {
         match first_choice(&choice.server.address, &models) {
@@ -44,7 +44,7 @@ fn attempt(mut choice: Choice) -> Tried {
             None => return end(choice, models, Some("It answers, but has no model yet.".into())),
         }
     }
-    let wrong = choice.test().err().map(sentence);
+    let wrong = choice.test().err().map(|e| e.sentence());
     end(choice, models, wrong)
 }
 
@@ -70,7 +70,7 @@ impl Home {
     }
 
     /// Fills the page with what is saved.
-    fn show_own_key(&self) {
+    pub fn show_own_key(&self) {
         let (c, app) = (self.settings.borrow().choices[API].clone(), &self.app);
         let service = match c.server.address.as_str() {
             "" => 0,
@@ -113,7 +113,13 @@ impl Home {
         self.show_own_models(&t.choice.model, t.models);
         self.app.set_api_says(t.wrong.clone().unwrap_or("Connected.".into()).into());
         if t.wrong.is_none() {
-            self.change(|s| s.choices[API] = t.choice)
+            self.change(|s| {
+                s.choices[API] = t.choice;
+                s.picked = true
+            });
+            // It may be the same as before, with a program that is open now.
+            self.engine.renew(self.settings.borrow().choice().clone());
+            self.learned(Health::Fine)
         }
     }
 
@@ -135,12 +141,6 @@ impl Home {
         self.app.set_api_models(ModelRc::new(VecModel::from(found.iter().map(item).collect::<Vec<_>>())));
         *self.own_key.found.borrow_mut() = found
     }
-}
-
-/// How the connected service is called, and what it runs.
-pub fn describe(choice: &Choice) -> (String, String) {
-    let name = service_at(&choice.server.address).map_or("Custom", |i| SERVICES[i].name);
-    (name.into(), label(&choice.model))
 }
 
 #[cfg(test)]

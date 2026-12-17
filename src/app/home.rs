@@ -1,13 +1,17 @@
 //! Puts the parts together: what the person does, and what they see.
 use super::companion::Spoken;
+use super::connect::{Connecting, Health};
+use super::drawing;
 use super::engine::{Engine, News};
+use super::helping::Helping;
 use super::listening::Listening;
 use super::own_key::OwnKey;
 use super::permissions::are_missing;
-use super::settings::Settings;
+use super::settings::{Settings, PLANS};
 use super::star::Star;
 use super::updating::Updating;
 use super::{App, Companion, Message, Page, Tray};
+use crate::brain::{program, Kind, Trouble};
 use crate::crew::{Outcome, Report};
 use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
@@ -23,6 +27,13 @@ use std::time::{Duration, Instant};
 pub(super) static OURS: [AtomicIsize; 2] = [AtomicIsize::new(0), AtomicIsize::new(0)];
 /// The card in app.slint and the room for its shadow.
 const SIZE: (f32, f32) = (748.0, 588.0);
+/// On a small screen it is smaller, but below this nothing could be read.
+const LEAST: (f32, f32) = (560.0, 440.0);
+const THINKING: &str = "Thinking";
+/// Longer than this and the person wonders.
+const LONG: Duration = Duration::from_secs(40);
+/// The last job should have let go by now.
+const STUCK: Duration = Duration::from_secs(25);
 
 /// The two places one can write in.
 #[derive(Clone, Copy, PartialEq)]
@@ -42,11 +53,21 @@ pub(super) struct Home {
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
-    said: Rc<VecModel<Message>>,
+    pub connecting: Connecting,
+    pub helping: Helping,
+    pub said: Rc<VecModel<Message>>,
+    /// What they asked last.
+    asking: RefCell<String>,
     /// The question being worked on: its number and when it began.
     began: RefCell<Option<(usize, Instant)>>,
+    /// The work on it has begun.
+    taken: Cell<bool>,
     asked: Cell<usize>,
     seen: Cell<bool>,
+    /// How large the screen draws everything, when the window was last made to fit. Another screen may differ.
+    scale: Cell<f32>,
+    /// The person put it somewhere.
+    moved: Cell<bool>,
 }
 
 thread_local!(static HOME: RefCell<Option<Rc<Home>>> = const { RefCell::new(None) });
@@ -63,11 +84,31 @@ pub(super) fn on_window(act: impl FnOnce(&Rc<Home>) + Send + 'static) {
     });
 }
 
-pub fn run() -> Result<(), slint::PlatformError> {
+/// One starfall at a time, and with a window on every computer.
+pub fn start() {
+    if window::is_open_already(std::env::args().any(|a| a == replace::AGAIN)) {
+        return;
+    }
+    drawing::prepare();
+    match run() {
+        Ok(()) => drawing::works(),
+        Err(e) => {
+            eprintln!("starfall could not open its window: {e}");
+            if let (true, Ok(program)) = (drawing::failed(), std::env::current_exe()) {
+                replace::start_again(&program)
+            }
+        }
+    }
+}
+
+fn run() -> Result<(), slint::PlatformError> {
     use_real_pixels();
     let program = std::env::current_exe();
     let (app, companion, tray, settings) = (App::new()?, Companion::new()?, Tray::new()?, Settings::load());
     crate::sight::allow(settings.pictures);
+    for (plan, path) in PLANS.iter().zip(&settings.programs) {
+        program::use_chosen(*plan, path)
+    }
     let star = Star::start(settings.star);
     let falls = star.clone();
     let tell = Arc::new(|news: News| on_window(|h| h.hear(news)));
@@ -89,10 +130,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
         own_key: Default::default(),
         listening,
         updating: Default::default(),
+        connecting: Default::default(),
+        helping: Default::default(),
         said,
         began: Default::default(),
+        taken: Default::default(),
+        asking: Default::default(),
         asked: Default::default(),
         seen: Default::default(),
+        scale: Default::default(),
+        moved: Default::default(),
     });
     HOME.set(Some(home.clone()));
     home.connect();
@@ -100,7 +147,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     home.connect_settings();
     home.connect_permissions();
     home.connect_updates();
+    home.connect_helping();
     home.refresh_settings();
+    home.connect_connecting();
     tray.on_open(|| on_window(|h| h.open()));
     tray.on_quit(|| drop(slint::quit_event_loop()));
     shortcut::listen(|| on_window(|h| h.toggle()));
@@ -115,7 +164,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
         home.app.set_page(Page::Hello);
         home.refresh_permissions()
     }
-    window::when_opened_again(|| on_window(|h| h.open()));
+    drawing::watch();
+    window::when_opened_again(|| {
+        on_window(|h| {
+            h.open();
+            window::answer_opened()
+        })
+    });
     home.open();
     let ended = slint::run_event_loop_until_quit();
     // Last of all, so that only one of us is there.
@@ -137,11 +192,16 @@ impl Home {
         app.on_stop(|| on_window(|h| h.stop()));
         app.on_leave(|| on_window(|h| h.leave()));
         app.on_minimise(|| on_window(|h| h.app.window().set_minimized(true)));
-        app.on_drag(|| on_window(|h| h.handle(Spot::Window).into_iter().for_each(window::drag)));
+        app.on_drag(|| {
+            on_window(|h| {
+                h.moved.set(true);
+                h.drag(Spot::Window)
+            })
+        });
         app.on_agree(|| {
             on_window(|h| {
                 h.settings.borrow_mut().agreed = true;
-                h.settings.borrow().save();
+                h.save();
                 h.begin_allowed();
                 h.app.set_page(Page::Home);
                 h.app.invoke_take_keyboard()
@@ -152,6 +212,7 @@ impl Home {
                 h.stop();
                 h.engine.start_over();
                 h.said.clear();
+                h.forget_trouble();
                 h.hide_companion();
                 h.app.invoke_take_keyboard()
             })
@@ -164,18 +225,36 @@ impl Home {
             Spot::Companion => window::handle(self.companion.window()),
         }
     }
+    /// Tells the person if their choices do not last.
+    pub fn save(&self) {
+        if let Err(e) = self.settings.borrow().save() {
+            self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
+        }
+    }
+    pub fn restart(&self) {
+        self.updating.again.set(true);
+        let _ = slint::quit_event_loop();
+    }
     pub fn open(&self) {
         self.app.window().set_minimized(false);
         let _ = self.app.show();
-        if !self.seen.replace(true) {
-            window::centre(self.app.window(), SIZE.0, SIZE.1)
-        }
+        self.fit(!self.seen.replace(true));
         let Some(w) = self.handle(Spot::Window) else { return };
         OURS[0].store(w, SeqCst);
         window::bring_forward(w);
         if self.app.get_page() == Page::Home {
             self.app.invoke_take_keyboard()
         }
+    }
+    /// Whole on the screen, however small that is. `anew`: it has no place yet.
+    fn fit(&self, anew: bool) {
+        let w = self.app.window();
+        let room = window::room(w, anew);
+        let (wide, tall) = (room.0.min(SIZE.0).max(LEAST.0), room.1.min(SIZE.1).max(LEAST.1));
+        self.app.set_wide(wide);
+        self.app.set_tall(tall);
+        window::stand(w, wide, tall, anew, !self.moved.get());
+        self.scale.set(w.scale_factor())
     }
     fn toggle(&self) {
         let w = self.app.window();
@@ -217,59 +296,139 @@ impl Home {
         self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
         self.app.set_words("".into());
         self.companion.set_words("".into());
-        self.set_step("Thinking".into());
+        self.begin(words)
+    }
+    pub fn begin(&self, words: &str) {
+        self.set_step(THINKING.into());
         if self.busy() {
             self.engine.add(words.into())
         } else {
             self.asked.set(self.asked.get() + 1);
+            self.forget_trouble();
             self.engine.ask(self.asked.get(), words.into());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
+            *self.asking.borrow_mut() = words.into();
+            self.taken.set(false);
             self.set_time("".into());
             self.set_busy(true)
         }
-        // Out of the way: the person watches the work itself.
+        // Without an AI they will have to do something here. Simple things still work, and then it goes.
+        if !self.is_unconnected() {
+            self.step_aside()
+        }
+    }
+    /// Out of the way: the person watches the work itself.
+    fn step_aside(&self) {
         let _ = self.app.hide();
         self.show_companion()
     }
     pub fn stop(&self) {
         if self.busy() {
             person::stop();
+            self.engine.forget();
+            self.forget_early();
             self.ended(Outcome::Stopped, Report::default())
         }
+    }
+    /// The same question again, for an AI that was found meanwhile. Not if they stopped it.
+    pub fn ask_now(&self) {
+        let Some((_, began)) = *self.began.borrow() else { return };
+        self.asked.set(self.asked.get() + 1);
+        *self.began.borrow_mut() = Some((self.asked.get(), began));
+        self.taken.set(true);
+        self.set_step(THINKING.into());
+        self.engine.ask(self.asked.get(), self.asking.borrow().clone())
     }
     fn hear(&self, news: News) {
         // Word of a question that was stopped may still come while the next one runs.
         let now = self.began.borrow().map(|b| b.0);
         match news {
-            News::Step(of, words) if now == Some(of) => self.set_step(words.into()),
+            News::Begun(of) if now == Some(of) => self.taken.set(true),
+            News::Step(of, words) if now == Some(of) => {
+                if self.app.window().is_visible() && !self.companion.window().is_visible() {
+                    self.step_aside()
+                }
+                self.set_step(words.into())
+            }
+            News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
+                self.set_step("Looking for your AI".into());
+                if !self.is_looking() {
+                    self.forget_early();
+                    self.ask_now()
+                }
+            }
             News::Ended(of, outcome, report) if now == Some(of) => self.ended(outcome, report),
             _ => {}
         }
     }
-    fn ended(&self, outcome: Outcome, report: Report) {
+    pub fn ended(&self, outcome: Outcome, report: Report) {
         // Stop was pressed: the person has already seen the end.
         let Some((_, began)) = self.began.borrow_mut().take() else { return };
-        let (asks, failed) = (matches!(outcome, Outcome::Asks(_)), matches!(outcome, Outcome::Failed(_)));
-        let text = match outcome {
-            Outcome::Done(x) | Outcome::Asks(x) | Outcome::Failed(x) => x,
-            Outcome::Stopped => "Stopped.".into(),
-        };
+        let asks = matches!(outcome, Outcome::Asks(_));
+        if report.turns > 0 && !matches!(outcome, Outcome::Failed(_)) {
+            self.learned(Health::Fine)
+        }
         let spent = if report.seconds > 0.0 { report.seconds } else { began.elapsed().as_secs_f64() };
         self.set_busy(false);
         self.set_step("".into());
+        let text = match outcome {
+            Outcome::Done(x) | Outcome::Asks(x) => x,
+            Outcome::Stopped => "Stopped.".into(),
+            Outcome::Failed(t) => return self.failed(t, if spent < 1.0 { "".into() } else { seconds(spent) }),
+        };
         if text.is_empty() {
             // Words that were not meant for us.
             return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
         }
-        self.said.push(Message { mine: false, failed, text: text.clone().into(), note: seconds(spent) });
+        self.said.push(Message { text: text.clone().into(), note: seconds(spent), ..Default::default() });
         self.tuck_away(text.chars().count());
         self.say(text, asks)
     }
 
-    fn tick(&self) {
-        if let Some((_, began)) = *self.began.borrow() {
-            self.set_time(format!("{} s", began.elapsed().as_secs()).into())
+    fn failed(&self, t: Trouble, spent: SharedString) {
+        if matches!(t.kind, Kind::Missing | Kind::Broken | Kind::SignedOut | Kind::Unset | Kind::LocalOff) {
+            self.learned(Health::Wrong(t.clone()))
         }
+        // They never chose this one, so it is not what they miss.
+        let t = if t.kind == Kind::Missing && !self.settings.borrow().picked {
+            Trouble::new(Kind::Unset, t.detail)
+        } else {
+            t
+        };
+        let (text, helps) = (t.sentence(), !t.fixes().is_empty());
+        self.show_trouble(t, self.asking.borrow().clone(), spent);
+        if !helps {
+            self.tuck_away(text.chars().count());
+            return self.say(text, false);
+        }
+        // The buttons that help are in the window.
+        if !self.is_listening() {
+            let _ = self.companion.hide();
+        }
+        if self.app.get_page() != Page::Hello {
+            self.app.set_page(Page::Home)
+        }
+        self.open()
+    }
+
+    fn tick(&self) {
+        let began = self.began.borrow().map(|b| b.1.elapsed());
+        if let Some(time) = began {
+            self.set_time(format!("{} s", time.as_secs()).into());
+            if time > LONG && self.app.get_step() == THINKING {
+                self.set_step("Still thinking".into())
+            }
+            if time > STUCK && !self.taken.get() {
+                // The one before is still being ended. This one must not begin later, when nobody expects it.
+                self.engine.forget();
+                self.ended(Outcome::Failed(Trouble::new(Kind::Stuck, "")), Report::default())
+            }
+        }
+        let w = self.app.window();
+        if w.is_visible() && w.scale_factor() != self.scale.get() && self.spoken.dragged.get().is_none() {
+            self.fit(false)
+        }
+        self.look_from_time_to_time();
         self.refresh_permissions();
         self.follow_drag()
     }

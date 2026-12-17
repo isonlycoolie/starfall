@@ -79,10 +79,7 @@ impl Home {
             on_window(move |h| {
                 h.app.set_update_busy(false);
                 match done {
-                    Ok(()) => {
-                        h.updating.again.set(true);
-                        let _ = slint::quit_event_loop();
-                    }
+                    Ok(()) => h.restart(),
                     Err(e) => {
                         eprintln!("the update did not work: {e}");
                         h.app.set_update_wrong("That did not work. You can download it instead.".into())

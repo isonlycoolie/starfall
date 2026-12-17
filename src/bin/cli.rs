@@ -58,7 +58,10 @@ fn go(mut args: Vec<String>) {
             }
         }
     };
-    let hand = Hand::new(Duration::from_millis(12));
+    let hand = match Hand::new(Duration::from_millis(12)) {
+        Ok(h) => h,
+        Err(e) => return println!("{e}"),
+    };
     let mut session = match Session::begin(pool, hand, Default::default(), Box::new(show)) {
         Ok(s) => s,
         Err(e) => return println!("{e}"),

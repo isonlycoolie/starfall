@@ -1,8 +1,8 @@
 import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
-import { Arrive, IconButton, Icons } from "parts.slint";
+import { Arrive, IconButton, Icons, Notice } from "parts.slint";
 import { Composer } from "composer.slint";
-import { Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
+import { Connect, Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
 import { Companion } from "companion.slint";
 import { Item } from "dropdown.slint";
@@ -23,7 +23,12 @@ export component App inherits Window {
     in property <float> voice;
     in property <[string]> hearing;
     in property <string> voice-note;
-    in property <string> ai: "Claude";
+    // The AI that is connected. Empty while there is none.
+    in property <string> ai;
+    in property <string> ai-note;
+    in property <bool> unconnected;
+    in property <string> notice;
+    in property <[string]> notice-fixes;
     in property <string> shortcut;
     in property <[Wanted]> wanted;
     in property <bool> allowed: true;
@@ -69,6 +74,12 @@ export component App inherits Window {
     callback allow(int);
     callback start-over;
     callback choose-plan(int);
+    callback connection-action(int, int);
+    callback go-connect(int);
+    callback page-changed;
+    callback help(int);
+    callback notice-help(int);
+    callback notice-close;
     callback choose-model(int);
     callback choose-account(int);
     callback choose-effort(int);
@@ -86,6 +97,19 @@ export component App inherits Window {
     callback update-later;
 
     public function take-keyboard() { composer.take-keyboard(); }
+    // Settings lead back to where one came from.
+    public function show-settings() {
+        if root.page != Page.settings { root.back = root.page; }
+        root.page = Page.settings;
+    }
+    public function copy(words: string) {
+        copied.text = words;
+        copied.select-all();
+        copied.copy();
+    }
+    property <Page> back: Page.home;
+    changed page => { root.page-changed(); }
+    copied := TextInput { visible: false; width: 0px; height: 0px; }
 
     property <length> margin: 24px;
 
@@ -94,8 +118,11 @@ export component App inherits Window {
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;
-    width: 700px + 2 * root.margin;
-    height: 540px + 2 * root.margin;
+    // With the room for its shadow. Less on a small screen.
+    in property <length> wide: 748px;
+    in property <length> tall: 588px;
+    width: root.wide;
+    height: root.tall;
 
     Rectangle {
         x: root.margin;
@@ -113,9 +140,17 @@ export component App inherits Window {
         Rectangle {
             y: 0;
             height: 46px;
+            // A press alone is not a move: only a hand that goes somewhere takes the window along.
             TouchArea {
+                property <bool> gone;
                 pointer-event(e) => {
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.drag(); }
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
+                }
+                moved => {
+                    if !self.gone && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                        self.gone = true;
+                        root.drag();
+                    }
                 }
             }
             HorizontalLayout {
@@ -127,7 +162,7 @@ export component App inherits Window {
                 if root.page == Page.settings: IconButton {
                     icon: Icons.back;
                     label: "Back";
-                    clicked => { root.page = Page.home; }
+                    clicked => { root.page = root.back; }
                 }
                 if root.page == Page.home && root.messages.length > 0: IconButton {
                     icon: Icons.new;
@@ -135,10 +170,10 @@ export component App inherits Window {
                     clicked => { root.start-over(); }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if root.page == Page.home: IconButton {
+                if root.page != Page.settings: IconButton {
                     icon: Icons.settings;
                     label: "Settings";
-                    clicked => { root.page = Page.settings; }
+                    clicked => { root.show-settings(); }
                 }
                 IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
                 IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
@@ -149,6 +184,7 @@ export component App inherits Window {
             y: 46px;
             height: parent.height - 80px;
             ai: root.ai;
+            ai-note: root.ai-note;
             wanted: root.wanted;
             allowed: root.allowed;
             agree => { root.agree(); }
@@ -182,6 +218,7 @@ export component App inherits Window {
             api-wrong: root.api-wrong;
             api-busy: root.api-busy;
             choose-plan(i) => { root.choose-plan(i); }
+            connection-action(i, n) => { root.connection-action(i, n); }
             choose-account(i) => { root.choose-account(i); }
             choose-effort(i) => { root.choose-effort(i); }
             choose-service(i) => { root.choose-service(i); }
@@ -209,8 +246,16 @@ export component App inherits Window {
                 height: composer.y - 118px;
                 mood: root.listening ? Mood.listening : Mood.resting;
                 voice: root.voice;
+                title: root.unconnected ? "Connect an AI to begin" : "What should we do?";
             }
-            if home.quiet: Examples {
+            if home.quiet && root.unconnected: Connect {
+                x: 40px;
+                width: parent.width - 80px;
+                y: composer.y - 118px;
+                height: 108px;
+                pick(i) => { root.go-connect(i == 0 ? 1 : i == 1 ? 0 : 2); }
+            }
+            if home.quiet && !root.unconnected: Examples {
                 x: 40px;
                 width: parent.width - 80px;
                 y: composer.y - 118px;
@@ -224,6 +269,7 @@ export component App inherits Window {
                 busy: root.busy;
                 step: root.step;
                 time: root.time;
+                help(i) => { root.help(i); }
             }
             composer := Composer {
                 x: 36px;
@@ -248,6 +294,17 @@ export component App inherits Window {
                 choose-model(i) => { root.choose-model(i); }
                 choose-effort(i) => { root.choose-effort(i); }
             }
+        }
+
+        if root.notice != "": Notice {
+            x: 36px;
+            y: 50px;
+            width: parent.width - 72px;
+            height: self.preferred-height;
+            text: root.notice;
+            fixes: root.notice-fixes;
+            press(i) => { root.notice-help(i); }
+            close => { root.notice-close(); }
         }
 
         // Never in the middle of a job.

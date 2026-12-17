@@ -15,6 +15,10 @@ pub struct Settings {
     /// Which of `choices` thinks now. Each keeps its own model.
     pub plan: usize,
     pub choices: [Choice; 3],
+    /// They chose it. Until then it is whatever this computer has.
+    pub picked: bool,
+    /// Where Claude Code and Codex are, if the person had to show us.
+    pub programs: [String; 2],
     /// Charcoal instead of white.
     pub dark: bool,
     /// Show where the pointer went.
@@ -32,7 +36,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         let choices = PLANS.map(Choice::of);
-        Settings { plan: 0, choices, dark: false, star: true, pictures: true, ahead: false, agreed: false, place: None }
+        let (plan, dark, ahead, agreed, picked, place, programs) = Default::default();
+        Settings { plan, choices, picked, programs, dark, star: true, pictures: true, ahead, agreed, place }
     }
 }
 
@@ -45,10 +50,13 @@ impl Settings {
         let text = file().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
         serde_json::from_str(&text).map(|v| Settings::from(&v)).unwrap_or_default()
     }
-    pub fn save(&self) {
-        let Some(file) = file() else { return };
-        let _ = file.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(file, format!("{:#}", self.to_json()));
+    /// Written beside it first: a computer that goes off in the middle must not leave half a file.
+    pub fn save(&self) -> std::io::Result<()> {
+        let file = file().ok_or(std::io::ErrorKind::NotFound)?;
+        let new = file.with_extension("new");
+        file.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+        std::fs::write(&new, format!("{:#}", self.to_json()))?;
+        std::fs::rename(new, file)
     }
     pub fn choice(&self) -> &Choice {
         &self.choices[self.plan]
@@ -59,6 +67,7 @@ impl Settings {
     fn to_json(&self) -> Value {
         let mut v = json!({
             "plan": NAMES[self.plan],
+            "picked": self.picked,
             "dark": self.dark,
             "star": self.star,
             "pictures": self.pictures,
@@ -76,6 +85,9 @@ impl Settings {
                 v[name]["key"] = json!(secret::lock(&c.server.key))
             }
         }
+        for (name, program) in NAMES.iter().zip(&self.programs).filter(|(_, p)| !p.is_empty()) {
+            v[name]["program"] = json!(program)
+        }
         v
     }
 }
@@ -84,6 +96,11 @@ impl From<&Value> for Settings {
     fn from(v: &Value) -> Settings {
         let mut s = Settings { agreed: v["agreed"] == true, ahead: v["ahead"] == true, ..Settings::default() };
         s.plan = NAMES.iter().position(|n| v["plan"] == *n).unwrap_or(0);
+        // Before 0.1.2 only another one than the first was surely chosen.
+        s.picked = v["picked"].as_bool().unwrap_or(s.plan > 0);
+        for (name, program) in NAMES.iter().zip(&mut s.programs) {
+            *program = v[name]["program"].as_str().unwrap_or("").into()
+        }
         (s.star, s.pictures, s.dark) = (v["star"] != false, v["pictures"] != false, v["dark"] == true);
         s.place = serde_json::from_value(v["place"].clone()).unwrap_or_default();
         for (name, c) in NAMES.iter().zip(&mut s.choices) {
@@ -107,6 +124,8 @@ mod tests {
     fn settings_survive_a_restart_and_the_key_is_locked() {
         let mut s = Settings {
             plan: 2,
+            picked: true,
+            programs: ["C:/x/claude.exe".into(), String::new()],
             dark: true,
             star: false,
             ahead: true,

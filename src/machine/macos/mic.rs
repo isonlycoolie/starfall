@@ -1,5 +1,6 @@
 //! The person's microphone, as 16 kHz samples. The system does the conversion.
 use super::permissions::{microphone, Answer};
+use crate::brain::{Kind, Trouble};
 use crate::voice::{PIECE, RATE};
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -72,12 +73,9 @@ extern "C" fn on_sound(with: *mut c_void, queue: Queue, b: *mut Buffer, _: *cons
 }
 
 impl Mic {
-    pub fn open() -> Result<Mic, String> {
+    pub fn open() -> Result<Mic, Trouble> {
         if microphone::ask_and_wait() == Answer::No {
-            return Err(
-                "starfall may not use the microphone. Allow it in System Settings, Privacy & Security, Microphone."
-                    .into(),
-            );
+            return Err(Trouble::new(Kind::Microphone, "not allowed"));
         }
         let format = Format {
             rate: RATE as f64,
@@ -95,7 +93,7 @@ impl Mic {
         let with = &*heard as *const Mutex<VecDeque<i16>> as *mut c_void;
         // Without a loop of ours it calls from a thread of its own.
         if unsafe { AudioQueueNewInput(&format, on_sound, with, null(), null(), 0, &mut queue) } != 0 {
-            return Err("no microphone could be opened. Check that one is connected.".into());
+            return Err(Trouble::new(Kind::NoMicrophone, "no device"));
         }
         let mic = Mic { queue, heard };
         for _ in 0..PIECES {
@@ -107,7 +105,7 @@ impl Mic {
             }
         }
         if unsafe { AudioQueueStart(queue, null()) } != 0 {
-            return Err("the microphone did not start. Check that one is connected.".into());
+            return Err(Trouble::new(Kind::Microphone, "it did not start"));
         }
         Ok(mic)
     }

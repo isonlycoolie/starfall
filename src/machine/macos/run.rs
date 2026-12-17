@@ -31,6 +31,14 @@ pub fn quietly(command: &mut Command) -> &mut Command {
     }
 }
 
+/// Lets the person point at a program. Waits until they did, or chose not to.
+pub fn choose_program(title: &str) -> Option<PathBuf> {
+    let ask = format!("POSIX path of (choose file with prompt \"{title}\")");
+    let said = Command::new("/usr/bin/osascript").args(["-e", &ask]).output().ok()?;
+    let path = String::from_utf8_lossy(&said.stdout).trim().trim_end_matches('/').to_string();
+    Some(path).filter(|p| !p.is_empty()).map(PathBuf::from)
+}
+
 /// Shows a page in the person's own browser, or a page of the settings.
 pub fn show_page(address: &str) {
     let _ = Command::new("/usr/bin/open").arg(address).spawn();

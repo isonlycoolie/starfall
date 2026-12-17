@@ -4,6 +4,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// Said to the one that follows us.
+pub const AGAIN: &str = "--again";
 pub const SYSTEM: &str = "mac";
 /// What the person should know before.
 pub const NOTE: &str = "Your Mac will ask you to allow starfall again.";

@@ -92,12 +92,12 @@ open target/package/starfall.app
 
 Choose one in Settings:
 
-- **Claude.** Install Claude Code and sign in to it once.
-- **ChatGPT.** Install Codex and sign in to it once.
+- **Claude.** Install Claude Code. starfall finds it and helps you sign in.
+- **ChatGPT.** Install Codex, or the Codex app. starfall finds it and helps you sign in.
 - **Your own key.** OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, or any address that speaks the OpenAI format.
 - **On your computer.** Ollama or LM Studio. No key is needed.
 
-If you have several Claude or Codex accounts, in folders like `.claude-work` or `.codex-work`, starfall uses one that is signed in. Settings lets you choose which.
+If you have several Claude or Codex accounts, in folders like `.claude-work` or `.codex-work`, starfall uses one that is signed in. Settings lets you choose which. If starfall does not find a program, “Choose the program” in Settings lets you show it where it is.
 
 starfall never sees your Claude or ChatGPT login. Your provider’s own limits and prices apply.
 

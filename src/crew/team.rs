@@ -1,10 +1,11 @@
 //! What the workers of one conversation share.
 use super::consent::Consent;
 use super::worker::Worker;
-use crate::brain::Pool;
+use crate::brain::{Kind, Pool, Trouble};
 use crate::hand::{person, Hand};
 use crate::machine::desktop::{Program, Window};
 use std::collections::{HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -24,7 +25,7 @@ pub enum Outcome {
     Done(String),
     /// Only the person can go on from here. Their reply continues the same conversation.
     Asks(String),
-    Failed(String),
+    Failed(Trouble),
     Stopped,
 }
 
@@ -153,10 +154,14 @@ impl Team {
         };
         std::thread::spawn(move || {
             let start = Instant::now();
-            let (outcome, report) = match (team.pool.take(), Worker::new(id, team.clone())) {
+            let work = || match (team.pool.take(), Worker::new(id, team.clone())) {
                 (Ok(mut brain), Ok(mut w)) => (w.run(&mut *brain, &job), w.report),
-                (Err(e), _) | (_, Err(e)) => (Outcome::Failed(e), Report::default()),
+                (Err(e), _) => (Outcome::Failed(e), Report::default()),
+                (_, Err(e)) => (Outcome::Failed(e.into()), Report::default()),
             };
+            // Someone waits for its answer, whatever happens to it.
+            let broke = |_| (Outcome::Failed(Trouble::new(Kind::Crashed, "helper")), Report::default());
+            let (outcome, report) = catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(broke);
             let said = match outcome {
                 Outcome::Done(x) => x,
                 Outcome::Asks(x) => format!("needs the person: {x}"),

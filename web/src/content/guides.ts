@@ -25,21 +25,23 @@ export const guides: Record<string, Page> = {
       { title: "On Windows 11", steps: ["Download starfall for Windows and open the file.", "If Windows says it protected your PC, choose “More info”, then “Run anyway”.", "Choose “Install”. It takes about a minute and needs no administrator.", "starfall opens. Later you find it in the Start menu."] },
       { title: "On a Mac", steps: ["Download starfall for Mac, open the file and drag starfall into Applications.", "Open starfall. macOS says that it could not check it. Close that message.", "Open System Settings, then Privacy & Security. Scroll down to the message about starfall and choose “Open Anyway”.", "When macOS asks, allow Accessibility. starfall needs it to read and use your apps."] },
       { title: "Why your computer warns you", text: ["starfall does not have a paid signing certificate yet, so Windows and macOS cannot tell you who made it. The code is public, the downloads are built from it on GitHub, and you can build it yourself instead. Download it only from this site or from our page on GitHub."] },
-      { title: "Connect your AI", text: ["starfall uses an AI you already have. With a Claude or ChatGPT plan, install Claude Code or Codex and sign in to it once. You can also use your own key, or a model on your computer."] },
+      { title: "Connect your AI", text: ["starfall uses an AI you already have. With a Claude or ChatGPT plan, install Claude Code or Codex. starfall finds it by itself and tells you if something is missing. You can also use your own key, or a model on your computer."] },
       { title: "Your first request", text: ["Press Ctrl Shift Space, or Control Shift Space on a Mac. Say or type something small, such as “open Calculator and work out 18 percent of 4,200”. Touch the mouse and it waits. Press Esc and it stops."] },
     ],
   },
   "/guides/claude": {
     lead: "Use the Claude plan you already pay for. No key is needed.",
     sections: [
-      { title: "Connect it", steps: ["Install Claude Code on this computer.", "Start it once and sign in with your Claude account.", "Open Settings in starfall and choose Claude."], link: { label: "Get Claude Code", href: "https://claude.com/product/claude-code" } },
+      { title: "Connect it", steps: ["Install Claude Code on this computer.", "Open Settings in starfall and choose Claude.", "If you are not signed in yet, choose “Sign in to Claude Code”. It opens in your browser."], link: { label: "Get Claude Code", href: "https://claude.com/product/claude-code" } },
+      { title: "If it is not found", text: ["starfall finds Claude Code by itself, also when you install it while starfall is open. If it does not, open Settings, choose Claude, and then “Choose the program” to show where it is. If you are signed out, the button to sign in is in the same place."] },
       { title: "What to know", text: ["starfall talks to the Claude Code on your computer and never sees your login. What it does counts toward the limits of your plan. Claude Code’s own tools are turned off: the AI has starfall’s actions and nothing else."] },
     ],
   },
   "/guides/chatgpt": {
     lead: "Use the ChatGPT plan you already pay for. No key is needed.",
     sections: [
-      { title: "Connect it", steps: ["Install Codex on this computer.", "Start it once and sign in with your ChatGPT account.", "Open Settings in starfall and choose ChatGPT."], link: { label: "Get Codex", href: "https://openai.com/codex" } },
+      { title: "Connect it", steps: ["Install Codex on this computer. The Codex app works too.", "Open Settings in starfall and choose ChatGPT.", "If you are not signed in yet, choose “Sign in to Codex”. It opens in your browser."], link: { label: "Get Codex", href: "https://openai.com/codex" } },
+      { title: "If it is not found", text: ["starfall finds Codex by itself, also when you install it while starfall is open. If it does not, open Settings, choose ChatGPT, and then “Choose the program” to show where it is. If you are signed out, the button to sign in is in the same place."] },
       { title: "What to know", text: ["starfall talks to the Codex on your computer and never sees your login. What it does counts toward the limits of your plan. Codex’s own tools are turned off: the AI has starfall’s actions and nothing else."] },
     ],
   },
@@ -62,7 +64,7 @@ export const guides: Record<string, Page> = {
       { title: "Open starfall", text: ["Ctrl Shift Space on Windows, Control Shift Space on a Mac. It works in every app."] },
       { title: "Stop", text: ["Esc stops the work at any moment. So does saying “stop”."] },
       { title: "Make it wait", text: ["Move or click the mouse. starfall lets go of the pointer and continues after you do."] },
-      { title: "Requests that need no AI", text: ["Simple ones run at once: “scroll down”, “open Word”, “click Save, then press Enter”, “copy that and paste it”."] },
+      { title: "Requests that need no AI", text: ["Simple ones run at once, even before you connect an AI: “scroll down”, “open Word”, “click Save, then press Enter”, “copy that and paste it”."] },
     ],
   },
 };
