@@ -4,6 +4,8 @@ mod listen;
 mod recogniser;
 mod turns;
 
+use crate::brain::{Kind, Trouble};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 
@@ -23,7 +25,7 @@ pub enum Heard {
     Saying(String),
     Said(String),
     /// It cannot go on.
-    Failed(String),
+    Failed(Trouble),
 }
 
 /// Listens until it is dropped.
@@ -34,7 +36,8 @@ impl Voice {
         let on = Arc::new(AtomicBool::new(true));
         let theirs = on.clone();
         std::thread::spawn(move || {
-            if let Err(e) = listen::listen(&theirs, &tell) {
+            let ended = catch_unwind(AssertUnwindSafe(|| listen::listen(&theirs, &tell)));
+            if let Err(e) = ended.unwrap_or_else(|_| Err(Trouble::new(Kind::Voice, "it broke"))) {
                 tell(Heard::Failed(e))
             }
         });

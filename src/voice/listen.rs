@@ -2,6 +2,7 @@
 use super::recogniser::Recogniser;
 use super::turns::Turns;
 use super::{Heard, PIECE, RATE};
+use crate::brain::{Kind, Trouble};
 use crate::machine::mic::Mic;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
@@ -50,7 +51,10 @@ fn loudness(piece: &[f32]) -> f32 {
     ((20.0 * power.sqrt().max(1e-5).log10() + 52.0) / 34.0).clamp(0.0, 1.0)
 }
 
-pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), String> {
+/// So many pieces, five seconds, without any sound since it was opened: it is not really open.
+const SILENT: usize = 5 * RATE / PIECE;
+
+pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), Trouble> {
     let mut mic = Mic::open()?;
     tell(Heard::Ready);
     let mut waiting: Vec<[f32; PIECE]> = vec![];
@@ -60,7 +64,10 @@ pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), String> {
         waiting.extend(std::iter::from_fn(|| mic.read()));
         std::thread::sleep(Duration::from_millis(8));
     }
-    let mut ears = ears.join().map_err(|_| "the voice model could not be read")??;
+    let broken = |e: String| Trouble::new(Kind::Voice, e);
+    let mut ears = ears.join().map_err(|_| broken("it broke".into()))?.map_err(broken)?;
+    // Even a quiet room is never exactly nothing.
+    let mut nothing = Some(0);
     while on.load(SeqCst) {
         waiting.extend(std::iter::from_fn(|| mic.read()));
         let Some(last) = waiting.last() else {
@@ -69,6 +76,10 @@ pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), String> {
         };
         tell(Heard::Level(loudness(last)));
         let count = waiting.len();
+        nothing = nothing.filter(|_| waiting.iter().all(|p| p.iter().all(|s| *s == 0.0))).map(|n| n + count);
+        if nothing.is_some_and(|n| n > SILENT) {
+            return Err(Trouble::new(Kind::Silent, ""));
+        }
         for (i, piece) in waiting.drain(..).enumerate() {
             ears.hear(&piece, i + 1 < count, tell)
         }

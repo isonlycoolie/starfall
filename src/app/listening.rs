@@ -95,7 +95,7 @@ impl Home {
             }
             Heard::Failed(e) => {
                 self.stop_listening();
-                self.note(&format!("It cannot listen: {e}"))
+                self.notice(e)
             }
         }
     }
