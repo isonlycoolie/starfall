@@ -12,6 +12,7 @@ const GLIDE: Duration = Duration::from_millis(12);
 
 enum Order {
     Ask(usize, String),
+    Ahead(String),
     StartOver,
     Use(Choice),
 }
@@ -41,6 +42,10 @@ impl Engine {
     }
     pub fn ask(&self, number: usize, words: String) {
         let _ = self.orders.send(Order::Ask(number, words));
+    }
+    /// What is being said right now. What is safe may begin before the sentence is over.
+    pub fn ahead(&self, words: String) {
+        let _ = self.orders.send(Order::Ahead(words));
     }
     /// Something more while it is still working.
     pub fn add(&self, words: String) {
@@ -114,6 +119,11 @@ fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Te
                 fresh |= !usable;
                 session = usable.then_some(current);
                 tell(News::Ended(number, outcome, report));
+            }
+            Order::Ahead(words) => {
+                if let Some(Ok(s)) = &mut session {
+                    s.ahead(&words)
+                }
             }
             Order::StartOver => {
                 (past, fresh) = (vec![], true);

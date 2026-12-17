@@ -21,6 +21,8 @@ pub struct Settings {
     pub star: bool,
     /// It may take a picture of the window it works in, when words are not enough.
     pub pictures: bool,
+    /// It may begin with what is safe while they still speak.
+    pub ahead: bool,
     /// They know what is sent to their AI.
     pub agreed: bool,
     /// Where they put the companion.
@@ -30,7 +32,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         let choices = PLANS.map(Choice::of);
-        Settings { plan: 0, choices, dark: false, star: true, pictures: true, agreed: false, place: None }
+        Settings { plan: 0, choices, dark: false, star: true, pictures: true, ahead: false, agreed: false, place: None }
     }
 }
 
@@ -60,6 +62,7 @@ impl Settings {
             "dark": self.dark,
             "star": self.star,
             "pictures": self.pictures,
+            "ahead": self.ahead,
             "agreed": self.agreed,
             "place": self.place,
         });
@@ -76,7 +79,7 @@ impl Settings {
 
 impl From<&Value> for Settings {
     fn from(v: &Value) -> Settings {
-        let mut s = Settings { agreed: v["agreed"] == true, ..Settings::default() };
+        let mut s = Settings { agreed: v["agreed"] == true, ahead: v["ahead"] == true, ..Settings::default() };
         s.plan = NAMES.iter().position(|n| v["plan"] == *n).unwrap_or(0);
         (s.star, s.pictures, s.dark) = (v["star"] != false, v["pictures"] != false, v["dark"] == true);
         s.place = serde_json::from_value(v["place"].clone()).unwrap_or_default();
@@ -98,8 +101,15 @@ mod tests {
 
     #[test]
     fn settings_survive_a_restart_and_the_key_is_locked() {
-        let mut s =
-            Settings { plan: 2, dark: true, star: false, agreed: true, place: Some((5, -6)), ..Settings::default() };
+        let mut s = Settings {
+            plan: 2,
+            dark: true,
+            star: false,
+            ahead: true,
+            agreed: true,
+            place: Some((5, -6)),
+            ..Settings::default()
+        };
         s.choice_mut().model = "some-model".into();
         s.choice_mut().server = Server { address: "http://x/v1".into(), key: "sk-1".into() };
         let written = s.to_json();

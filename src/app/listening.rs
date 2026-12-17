@@ -33,6 +33,7 @@ impl Home {
     }
     pub fn stop_listening(&self) {
         *self.listening.voice.borrow_mut() = None;
+        self.engine.ahead(String::new());
         person::speaks(false);
         self.show_listening(false);
         self.note("");
@@ -69,7 +70,12 @@ impl Home {
                 self.companion.set_voice(l)
             }
             Heard::Speaking(on) => person::speaks(on),
-            Heard::Saying(words) => self.hearing(&words),
+            Heard::Saying(words) => {
+                self.hearing(&words);
+                if self.settings.borrow().ahead && !self.busy() {
+                    self.engine.ahead(words)
+                }
+            }
             Heard::Said(words) => {
                 self.hearing("");
                 if means_stop(&words) {

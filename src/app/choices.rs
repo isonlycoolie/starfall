@@ -43,6 +43,7 @@ impl Home {
             })
         });
         app.on_flip_pictures(|| on_window(|h| h.change(|s| s.pictures = !s.pictures)));
+        app.on_flip_ahead(|| on_window(|h| h.change(|s| s.ahead = !s.ahead)));
         app.on_choose_look(|i| on_window(move |h| h.change(|s| s.dark = i == 1)));
         app.on_flip_star(|| on_window(|h| h.change(|s| s.star = !s.star)));
         self.connect_own_key()
@@ -73,6 +74,7 @@ impl Home {
         self.companion.global::<Theme>().set_dark(s.dark);
         app.set_star(s.star);
         app.set_pictures(s.pictures);
+        app.set_ahead(s.ahead);
         self.show_models(choice.usual_models());
         if choice.plan == Plan::Claude || !choice.ready() {
             return;
