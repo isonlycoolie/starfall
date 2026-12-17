@@ -1,9 +1,8 @@
 //! sherpa-onnx, loaded when it is needed: it finds where someone speaks, and turns that into words.
-use super::fetch::folder;
 use super::mic::RATE;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr::null;
 use windows::core::{PCSTR, PCWSTR};
 use windows::Win32::Foundation::HMODULE;
@@ -92,9 +91,18 @@ fn text(path: &Path) -> Result<CString, String> {
     CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())
 }
 
+/// The voice comes with the program: in the folder beside it, or one further up while it is being developed.
+fn folder() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    program.ancestors().skip(1).take(2).map(|f| f.join("voice")).find(|f| f.join("engine.txt").is_file())
+}
+
+// It may be read in by one thread and used by another, never by two at once.
+unsafe impl Send for Recogniser {}
+
 impl Recogniser {
     pub fn start() -> Result<Recogniser, String> {
-        let home = folder().ok_or("the voice folder is missing")?;
+        let home = folder().ok_or("the voice is missing. Install starfall again.")?;
         let file: Vec<u16> =
             home.join("sherpa-onnx-c-api.dll").as_os_str().encode_wide().chain(std::iter::once(0)).collect();
         // Its neighbours must come from the same folder: Windows has an older one of the same name.
@@ -105,6 +113,10 @@ impl Recogniser {
         let (encoder, decoder) = (text(&home.join("encoder.int8.onnx"))?, text(&home.join("decoder.int8.onnx"))?);
         let (joiner, tokens) = (text(&home.join("joiner.int8.onnx"))?, text(&home.join("tokens.txt"))?);
         let (model, cpu, kind) = (text(&home.join("silero_vad.onnx"))?, c"cpu", c"nemo_transducer");
+        // Otherwise threads without work spin, at many times the processor time.
+        let engine = format!("cpu:{}", home.join("engine.txt").to_string_lossy());
+        let engine = CString::new(engine).map_err(|e| e.to_string())?;
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let settings = Words {
             rate: RATE as i32,
             features: 80,
@@ -113,10 +125,9 @@ impl Recogniser {
             joiner: joiner.as_ptr(),
             others: [0; 9],
             tokens: tokens.as_ptr(),
-            // More threads wait for work by spinning: nineteen times the processor time, and no sooner an answer.
-            threads: 1,
+            threads: cores.min(4) as i32,
             debug: 0,
-            provider: cpu.as_ptr(),
+            provider: engine.as_ptr(),
             kind: kind.as_ptr(),
             rest: [0; 160],
         };

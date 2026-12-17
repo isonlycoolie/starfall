@@ -1,15 +1,14 @@
 //! One long conversation by voice: the microphone stays open, and every sentence goes where it belongs.
 use super::home::{on_window, Home};
 use crate::hand::person;
-use crate::voice::{fetch, ready, Heard, Voice, MEGABYTES};
+use crate::voice::{Heard, Voice};
 use slint::{Timer, TimerMode};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::time::Duration;
 
 #[derive(Default)]
 pub struct Listening {
     voice: RefCell<Option<Voice>>,
-    fetching: Cell<bool>,
     tuck: Timer,
 }
 
@@ -25,9 +24,6 @@ impl Home {
     pub fn listen(&self) {
         if self.is_listening() {
             return self.stop_listening();
-        }
-        if !ready() {
-            return self.fetch_voice();
         }
         self.note("Getting ready to listen");
         *self.listening.voice.borrow_mut() = Some(Voice::start(|heard| on_window(move |h| h.heard(heard))))
@@ -99,26 +95,6 @@ impl Home {
                 }
             })
         })
-    }
-
-    fn fetch_voice(&self) {
-        if self.listening.fetching.replace(true) {
-            return;
-        }
-        self.note("Getting the voice, once");
-        std::thread::spawn(|| {
-            let tell = |megabytes| {
-                on_window(move |h| h.note(&format!("Getting the voice, once: {megabytes} of {MEGABYTES} MB")))
-            };
-            let done = fetch(&tell);
-            on_window(move |h| {
-                h.listening.fetching.set(false);
-                match done {
-                    Ok(()) => h.listen(),
-                    Err(e) => h.note(&format!("The voice did not arrive: {e}")),
-                }
-            })
-        });
     }
 }
 

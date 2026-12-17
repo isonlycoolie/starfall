@@ -51,10 +51,16 @@ fn loudness(piece: &[f32]) -> f32 {
 }
 
 pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), String> {
-    let mut ears = Ears::new()?;
     let mut mic = Mic::open()?;
     tell(Heard::Ready);
     let mut waiting: Vec<[f32; PIECE]> = vec![];
+    // The model takes two seconds to read in. What is said meanwhile is kept.
+    let ears = std::thread::spawn(Ears::new);
+    while !ears.is_finished() {
+        waiting.extend(std::iter::from_fn(|| mic.read()));
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    let mut ears = ears.join().map_err(|_| "the voice model could not be read")??;
     while on.load(SeqCst) {
         waiting.extend(std::iter::from_fn(|| mic.read()));
         let Some(last) = waiting.last() else {

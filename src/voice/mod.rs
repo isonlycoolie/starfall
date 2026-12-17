@@ -1,12 +1,10 @@
 //! Listens for as long as the person wants, and tells what they say sentence by sentence.
 //! All of it happens on this computer: no sound ever leaves it.
-mod fetch;
 mod listen;
 mod mic;
 mod recogniser;
 mod turns;
 
-pub use fetch::{fetch, ready, MEGABYTES};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 
