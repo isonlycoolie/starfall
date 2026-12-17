@@ -157,3 +157,71 @@
 .search > strong[data-on="true"] {
   background: #0057b8;
 }
+.places,
+.days {
+  position: absolute;
+  top: 64px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 16px rgb(26 26 26 / 0.24);
+}
+.places {
+  left: 4px;
+  width: 440px;
+  overflow: hidden;
+}
+.places li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 64px;
+  padding-inline: 16px;
+  color: #595959;
+  font-size: 12px;
+  line-height: 18px;
+}
+.places li + li {
+  border-top: 1px solid #e7e7e7;
+}
+.places li[data-on="true"] {
+  background: #f2f6fe;
+}
+.places b {
+  display: block;
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 600;
+}
+.places svg {
+  color: #1a1a1a;
+}
+.days {
+  left: 386px;
+  width: 642px;
+  height: 474px;
+}
+.days > p {
+  display: flex;
+  margin-inline: 16px;
+  border-bottom: 1px solid #e7e7e7;
+  line-height: 52px;
+  text-align: center;
+}
+.days > p > * {
+  flex: 1;
+  font-weight: 400;
+}
+.days > p > b {
+  color: #006ce4;
+  box-shadow: inset 0 -2px #006ce4;
+}
+.days > div {
+  display: flex;
+  gap: 17px;
+  padding: 13px 32px;
+}
+.days > i {
+  position: absolute;
+  top: 65px;
+  right: 27px;
+}
