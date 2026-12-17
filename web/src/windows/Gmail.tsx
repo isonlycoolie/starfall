@@ -174,3 +174,45 @@ function Reading({ letter, answer, pressed }: { letter: number; answer: string |
   );
 }
 
+const Sending = ({ on }: { on: boolean }) => (
+  <div className={styles.sending}>
+    <span data-on={on}>Send<i><Symbol name="arrow_drop_down" size={18} /></i></span>
+    <Symbol name="format_color_text" /><Symbol name="ink_pen" /><Symbol name="attach_file" /><Symbol name="link" /><Symbol name="mood" /><Symbol name="add_to_drive" /><Symbol name="image" /><Symbol name="lock_clock" /><Symbol name="more_vert" />
+    <em><Symbol name="delete" /></em>
+  </div>
+);
+
+function Composer({ to, chosen, subject, body, at, sending }: Compose & { sending: boolean }) {
+  return (
+    <div className={styles.composer}>
+      <div className={styles.bar}>{subject || "New Message"}<Symbol name="minimize" size={18} /><Symbol name="open_in_full" size={16} /><Symbol name="close" size={18} /></div>
+      <div className={styles.line}>
+        {(to || at === "to") && <small>To</small>}
+        {chosen ? <span className={styles.chip}><i>J</i>Jonas Weber</span> : to}
+        {at === "to" && <><u /><span className={styles.copies}>Cc Bcc</span></>}
+      </div>
+      <div className={styles.line}>{subject || (at === "to" && <em>Subject</em>)}{at === "subject" && <u />}</div>
+      <p>{body}{at === "body" && <u />}</p>
+      <Sending on={sending} />
+    </div>
+  );
+}
+
+const Spark = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24">
+    <defs><linearGradient id="gmail-spark" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#217bfe" /><stop offset="1" stopColor="#a7c5ff" /></linearGradient></defs>
+    <path d="M12 1c.700 6.200 4.800 10.300 11 11-6.200.700-10.300 4.800-11 11-.700-6.200-4.800-10.300-11-11 6.200-.700 10.300-4.800 11-11Z" fill="url(#gmail-spark)" />
+  </svg>
+);
+
+/** Calendar, Keep, Tasks and Contacts, down the right side. */
+const Panel = () => (
+  <div className={styles.panel}>
+    <svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="2.500" fill="#4285f4" /><path d="M4.500 4.500h11v11h-11z" fill="#fff" /><path d="M15.500 15.500H19V17a2 2 0 0 1-2 2h-1.500z" fill="#ea4335" /><path d="M4.500 15.500h11V19h-11z" fill="#34a853" /><path d="M15.500 4.500H19v11h-3.500z" fill="#fbbc04" /><text x="10" y="13" textAnchor="middle" fontSize="8" fontWeight="600" fill="#1a73e8">17</text></svg>
+    <svg viewBox="0 0 20 20"><path d="M3.500 1h9L17.500 6v11.500A1.500 1.500 0 0 1 16 19H4a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 4 1Z" fill="#fbbc04" /><path d="M12.500 1v5h5z" fill="#e37400" /><path d="M8.300 15h3.400v-1H8.300zM10 6.800a3.200 3.200 0 0 0-1.700 5.900v.600h3.400v-.600A3.200 3.200 0 0 0 10 6.800Z" fill="#fff" /></svg>
+    <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#4285f4" /><path d="m5.800 10.300 3 3 8-8" fill="none" stroke="#fff" strokeWidth="2.200" /><circle cx="17" cy="4" r="2" fill="#fbbc04" /></svg>
+    <svg viewBox="0 0 20 20"><circle cx="10" cy="5.500" r="4.300" fill="#1a73e8" /><path d="M2 18.500V16c0-3 3.500-4.500 8-4.500s8 1.500 8 4.500v2.500z" fill="#1967d2" /></svg>
+    <hr />
+    <Symbol name="add" />
+  </div>
+);
