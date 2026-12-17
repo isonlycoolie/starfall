@@ -96,3 +96,101 @@ pub fn place(w: &slint::Window, width: f32, height: f32, wanted: Option<(i32, i3
     let area = free_area(middle.unwrap_or_else(pointer::at));
     let on_screen = |p: &Point| Rect { bottom: area.bottom + 30, ..area }.holds(*p);
     let (x, y) = match wanted {
+        Some(at) if middle.as_ref().is_some_and(on_screen) => at,
+        _ => ((area.left + area.right - wide) / 2, area.bottom - high + 6),
+    };
+    w.set_position(LogicalPosition::new(x as f32, y as f32));
+}
+
+pub fn corner(w: Window) -> (i32, i32) {
+    let f = frame(w);
+    (f.left, f.top)
+}
+
+pub fn bring_forward(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(here);
+    #[allow(deprecated)] // the one that replaces it waits for the program in front to agree
+    app.activateIgnoringOtherApps(true);
+    if let Some(w) = ours(w, here) {
+        w.makeKeyAndOrderFront(None)
+    }
+}
+
+/// How the mark on the screen is being used.
+#[derive(Default)]
+struct Mark {
+    window: Cell<Window>,
+    /// The only part of it that takes clicks, from its top left corner.
+    part: Cell<Rect>,
+    /// While it is dragged: from its corner to the pointer.
+    grip: Cell<Option<(f64, f64)>>,
+    watching: RefCell<Vec<Retained<objc2::runtime::AnyObject>>>,
+}
+thread_local!(static MARK: Mark = Mark::default());
+/// While the hand works, its clicks must reach what is under us.
+static THROUGH: AtomicBool = AtomicBool::new(false);
+
+/// Moves with the pointer until the button is up.
+pub fn drag(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let Some(window) = ours(w, here) else { return };
+    let (at, corner) = (NSEvent::mouseLocation(), window.frame().origin);
+    MARK.with(|m| {
+        m.grip.set(Some((at.x - corner.x, at.y - corner.y)));
+        if m.window.get() != w {
+            // The large window moves by itself.
+            m.grip.set(None);
+            if let Some(e) = NSApplication::sharedApplication(here).currentEvent() {
+                window.performWindowDragWithEvent(&e)
+            }
+        }
+    });
+    watch_pointer()
+}
+/// True once the button is up again.
+pub fn drag_is_over(_w: Window) -> bool {
+    let over = NSEvent::pressedMouseButtons() & 1 == 0;
+    if over {
+        MARK.with(|m| m.grip.set(None))
+    }
+    over
+}
+
+pub fn let_clicks_through(w: Window, through: bool) {
+    if w == 0 {
+        return;
+    }
+    THROUGH.store(through, SeqCst);
+    main_thread::now(move |here| {
+        if let Some(w) = ours(w, here) {
+            w.setIgnoresMouseEvents(through)
+        }
+        if !through {
+            follow_pointer()
+        }
+    })
+}
+
+/// Only this part of the window takes clicks; around it they go to what is below. `r` is in pixels.
+pub fn only(w: Window, r: Rect) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let scale = ours(w, here).map_or(1.0, |w| w.backingScaleFactor());
+    let point = |v: i32| (v as f64 / scale).round() as i32;
+    let part = Rect { left: point(r.left), top: point(r.top), right: point(r.right), bottom: point(r.bottom) };
+    MARK.with(|m| {
+        m.window.set(w);
+        m.part.set(part)
+    });
+    watch_pointer();
+    follow_pointer()
+}
+
+/// A window here takes the clicks of all of its area or of none, so that changes as the pointer comes and goes.
+fn follow_pointer() {
+    let Some(here) = MainThreadMarker::new() else { return };
+    MARK.with(|m| {
+        let Some(w) = ours(m.window.get(), here) else { return };
+        let (at, f) = (NSEvent::mouseLocation(), w.frame());
+        if let Some((x, y)) = m.grip.get() {
+            return w.setFrameOrigin(CGPoint::new(at.x - x, at.y - y));
