@@ -1,0 +1,58 @@
+.head {
+  position: relative;
+  flex: none;
+  background: linear-gradient(100deg, #eceef0, #e2efec 55%, #eceaf0);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding-left: 20px;
+  background: var(--app);
+  color: #fff;
+}
+.bar > svg {
+  opacity: 0.95;
+}
+.switch {
+  width: 42px;
+  padding: 1px 6px 1px 20px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 10.500px;
+  background: radial-gradient(circle 5.500px at 10px 50%, #fff 96%, transparent);
+  margin-left: -6px;
+}
+.title {
+  margin-left: 8px;
+}
+.search {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 310px;
+  height: 31px;
+  padding-inline: 12px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.82);
+  color: color-mix(in srgb, var(--app), #000 25%);
+}
+.person {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #f2c9b4;
+  color: #6b2f14;
+  font-size: 10px;
+  font-weight: 600;
+}
+.person + span {
+  margin-left: 8px;
+}
