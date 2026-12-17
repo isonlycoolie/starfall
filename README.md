@@ -50,7 +50,7 @@ It needs no integration with the apps it uses. If an app describes its controls 
 4. **Only the changes go back.** Your AI learns what is new, changed or gone, not the whole window again.
 5. **The result is checked.** A job cannot be reported as done while something it expected has not happened.
 
-Simple requests such as “scroll down” or “click Save, then press Enter” run at once, without asking any AI. Opening an app or scrolling can begin while you are still speaking.
+Simple requests such as “scroll down” or “click Save, then press Enter” run at once, without asking any AI. Turn on Head start in Settings, and opening and scrolling begin while you are still speaking.
 
 While it works, you can speak again to correct it, add to the job or stop it. The details are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
