@@ -1,0 +1,17 @@
+name: keep
+description: Puts a finished download with the draft of this version. Nobody else sees a draft until a person publishes it.
+inputs:
+  file: { required: true, description: What to keep }
+  token: { required: true, description: Of this run }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        FILE: ${{ inputs.file }}
+      run: |
+        version="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+        gh release view "$version" >/dev/null 2>&1 ||
+          gh release create "$version" --draft --target "$GITHUB_SHA" --title "starfall $version" --notes "Test version." || true
+        gh release upload "$version" "$FILE" --clobber
