@@ -231,3 +231,57 @@ impl From<&str> for Trouble {
         words.to_string().into()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Kind; 23] = [
+        Kind::Unset,
+        Kind::Missing,
+        Kind::Broken,
+        Kind::SignedOut,
+        Kind::NoModel,
+        Kind::Limit,
+        Kind::NoCredit,
+        Kind::Busy,
+        Kind::Offline,
+        Kind::LocalOff,
+        Kind::BadKey,
+        Kind::Long,
+        Kind::Slow,
+        Kind::Gone,
+        Kind::Crashed,
+        Kind::NoMicrophone,
+        Kind::Microphone,
+        Kind::Silent,
+        Kind::Stuck,
+        Kind::Voice,
+        Kind::Unsaved,
+        Kind::Job,
+        Kind::Other,
+    ];
+
+    #[test]
+    fn every_trouble_has_a_way_out_and_never_shows_its_cause() {
+        for kind in ALL.into_iter().filter(|k| *k != Kind::Job) {
+            let t = Trouble::of(Plan::ChatGpt, kind, "os error 5 at C:\\x");
+            assert!(!t.fixes().is_empty(), "{kind:?} is a dead end");
+            assert!(!t.sentence().contains("os error"), "{kind:?} shows its cause");
+            assert!(t.sentence().ends_with('.') && t.fixes().iter().all(|f| !t.label(*f).is_empty()));
+        }
+    }
+    #[test]
+    fn details_carry_no_secrets() {
+        let home = std::env::home_dir().unwrap();
+        let said = without_secrets(&format!("{}\\x key sk-abc123 of me@x.org", home.display()));
+        assert_eq!(said, "~\\x key … of … ");
+    }
+    #[test]
+    fn a_limit_says_when_it_ends() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        assert_eq!(from_now(now + 7800).unwrap(), "2 h 10 min");
+        assert_eq!(from_now(now + 20).unwrap(), "1 min");
+        assert_eq!(from_now(now - 5), None);
+    }
+}
