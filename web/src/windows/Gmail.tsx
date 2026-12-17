@@ -52,3 +52,85 @@ const folders: [SymbolName, string, string?][] = [
 ];
 const labels = [["Family", "#a4c2f4"], ["Home", "#9a7fb5"], ["Travel", "#f6c5a0"], ["Receipts", "#e07a8b"]];
 
+/** Gmail in Chrome, as Google shows it in late 2026. */
+export function Gmail({ address, page, letter, answer, compose, toast, pressed }: GmailState) {
+  const loaded = page !== "new";
+  const open = letters[letter];
+  return (
+    <Chrome
+      at={GMAIL}
+      title={!loaded ? "New tab" : page === "letter" ? `${open.subject} - ada@example.com` : "Inbox (4) - ada@example.com - Gmail"}
+      icon={loaded ? <img src="/apps/gmail.svg" alt="" width="16" height="13" /> : undefined}
+      address={loaded ? `mail.google.com/mail/u/0/#inbox${page === "letter" ? "/FMfcgzQdzmWkSxVbL" : ""}` : address}
+      typing={!loaded}
+    >
+      {!loaded && <NewTab />}
+      {loaded && (
+        <div className={styles.gmail} style={{ width: 1280, height: HEIGHT, scale: K }}>
+          <div className={styles.rail}>
+            <Symbol name="menu" size={22} />
+            <span data-on><i><Symbol name="mail_fill" /></i>Mail</span>
+            <span><i><Symbol name="chat_bubble" /></i>Chat</span>
+            <span><i><Symbol name="videocam" /></i>Meet</span>
+          </div>
+
+          <div className={styles.logo}><img src="/apps/gmail.svg" alt="" width="31" height="25" />Gmail</div>
+          <div className={styles.search}><Symbol name="search" size={22} /><span>Search mail</span><Symbol name="tune" size={22} /></div>
+          <div className={styles.corner}>
+            <Symbol name="help" size={22} /><Symbol name="settings" size={22} /><Spark /><Symbol name="apps" size={22} /><Person size={32} />
+          </div>
+
+          <div className={styles.side}>
+            <div className={styles.compose} data-on={pressed === "compose"}><Symbol name="edit" size={22} />Compose</div>
+            {folders.map(([icon, name, count], i) => (
+              <div key={name} className={styles.folder} data-on={i === 0}><Symbol name={icon} />{name}<em>{count}</em></div>
+            ))}
+            <h5>Labels<Symbol name="add" /></h5>
+            {labels.map(([name, colour]) => (
+              <div key={name} className={styles.folder}><i style={{ color: colour }}><Symbol name="label_fill" /></i>{name}</div>
+            ))}
+          </div>
+
+          <div className={styles.card}>
+            {page === "inbox" ? <Inbox /> : <Reading letter={letter} answer={answer} pressed={pressed} />}
+          </div>
+          <Panel />
+          {compose && <Composer {...compose} sending={pressed === "send"} />}
+          {toast && (
+            <div className={styles.toast}>
+              {toast}
+              {toast === "Message sent" && <><b>Undo</b><b>View message</b></>}
+              <Symbol name="close" size={18} />
+            </div>
+          )}
+        </div>
+      )}
+    </Chrome>
+  );
+}
+
+function Inbox() {
+  return (
+    <>
+      <div className={styles.tools}>
+        <span className={styles.check}><Symbol name="check_box_outline_blank" /><Symbol name="arrow_drop_down" size={18} /></span>
+        <Symbol name="refresh" /><Symbol name="more_vert" />
+        <span className={styles.count}>1–50 of 1,204</span><Symbol name="chevron_left" /><Symbol name="chevron_right" />
+      </div>
+      <div className={styles.kinds}>
+        <span data-on><Symbol name="inbox_fill" />Primary</span>
+        <span><Symbol name="sell" />Promotions<small>2 new</small></span>
+        <span><Symbol name="group" />Social</span>
+      </div>
+      {letters.map((l) => (
+        <div key={l.subject} className={styles.row} data-new={l.unread}>
+          <Symbol name="check_box_outline_blank" />
+          <i data-on={l.starred}><Symbol name={l.starred ? "star_fill" : "star"} /></i>
+          <span className={styles.from}>{l.from}</span>
+          <span className={styles.about}><b>{l.subject}</b> - {l.text}</span>
+          <span className={styles.time}>{l.time}</span>
+        </div>
+      ))}
+    </>
+  );
+}
