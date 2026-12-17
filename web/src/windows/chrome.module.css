@@ -57,3 +57,63 @@
   align-self: center;
   margin: 0 0 3px 12px;
 }
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  flex: none;
+  height: 47px;
+  padding-inline: 14px;
+  background: #fff;
+  border-bottom: 1px solid #e3e5e8;
+  color: #474747;
+}
+.bar > * {
+  flex: none;
+}
+.forward {
+  color: #b4b4b4;
+}
+.bar > .address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding-inline: 4px 14px;
+  border-radius: 17px;
+  background: #e9eef6;
+  color: #1f1f1f;
+  font-size: 14px;
+}
+.address[data-typing="true"] {
+  padding-left: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 2px #0b57d0;
+}
+.address i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+}
+.address > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.address em {
+  color: #5f6368;
+  font-style: normal;
+}
+.address b {
+  display: inline-block;
+  width: 1px;
+  height: 17px;
+  margin-left: 1px;
+  vertical-align: -3px;
+  background: #1f1f1f;
+}
