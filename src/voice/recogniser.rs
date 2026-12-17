@@ -96,6 +96,11 @@ fn folder() -> Option<PathBuf> {
     near.flat_map(|f| PLACES.iter().map(move |p| f.join(p))).find(|f| f.join("engine.txt").is_file())
 }
 
+pub fn is_there() -> bool {
+    let files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "silero_vad.onnx", VOICE];
+    folder().is_some_and(|f| files.iter().all(|name| f.join(name).is_file()))
+}
+
 // It may be read in by one thread and used by another, never by two at once.
 unsafe impl Send for Recogniser {}
 
