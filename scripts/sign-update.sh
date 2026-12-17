@@ -1,6 +1,8 @@
 #!/bin/bash
 # Says which version is the newest and signs it, so that every starfall can tell it is ours.
 # sign-update.sh <folder with the packages> <private key>. It leaves update.json and update.sig in the folder.
+# The key stays with the person who publishes, and is not on GitHub: take both starfall-*-update.tar.gz from the draft
+# of the version, run this, and add the two files to the draft before it is published.
 set -euo pipefail
 folder="${1:?folder}" key="${2:?key}"
 cd "$(dirname "$0")/.."

@@ -80,26 +80,3 @@ jobs:
           role: ${{ secrets.BUILDS_ROLE }}
           region: ${{ vars.BUILDS_REGION }}
           bucket: ${{ secrets.BUILDS_BUCKET }}
-
-  # Tells every starfall about the version, once a person publishes the draft. Only a version tag gets the key.
-  sign:
-    if: github.ref_type == 'tag'
-    needs: [mac, windows]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: release
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - name: The tag is the version
-        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
-        run: |
-          mkdir packages
-          gh release download "$GITHUB_REF_NAME" --dir packages --pattern 'starfall-*-update.tar.gz'
-          (umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/key.pem")
-          bash scripts/sign-update.sh packages "$RUNNER_TEMP/key.pem"
-          rm "$RUNNER_TEMP/key.pem"
-          gh release upload "$GITHUB_REF_NAME" packages/update.json packages/update.sig --clobber
