@@ -1,5 +1,7 @@
 //! The keyboard, through the system's own event stream.
+use super::ax::Ax;
 use super::pointer::{post, source};
+use crate::machine::until;
 use objc2_core_graphics::*;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -105,6 +107,7 @@ fn stroke(k: Key, down: bool, with: u64) -> Result<(), String> {
 
 /// Presses these together, then lets them go.
 pub fn press(keys: &[Key]) -> Result<(), String> {
+    WRITTEN.lock().unwrap().clear();
     let mut with = 0;
     for k in keys {
         with |= k.holds | if k.shift { SHIFT.holds } else { 0 };
@@ -117,11 +120,36 @@ pub fn press(keys: &[Key]) -> Result<(), String> {
     Ok(())
 }
 
+/// What was written since the last key that is not a letter.
+static WRITTEN: Mutex<String> = Mutex::new(String::new());
+
+/// Enter takes what a field holds. One that looks things up while someone types can be behind, so it gets time to
+/// take in every letter first.
+fn taken_in() -> Result<(), String> {
+    let written = std::mem::take(&mut *WRITTEN.lock().unwrap()).to_lowercase();
+    let field = Ax::everything().one("AXFocusedUIElement");
+    let Some(field) = field.filter(|f| matches!(f.role().as_str(), "AXTextField" | "AXComboBox")) else {
+        return Ok(());
+    };
+    let mut holds = String::new();
+    let all = until(1500, || {
+        holds = field.text("AXValue").to_lowercase();
+        holds.contains(&written)
+    });
+    if !all && !holds.is_empty() && written.starts_with(&holds) {
+        return Err(format!("the field only took {holds:?} of what was typed"));
+    }
+    Ok(())
+}
+
 /// One character: the key a person would press for it on this keyboard, or the character itself.
 pub fn write(u: u16) -> Result<(), String> {
     static HALF: Mutex<Option<u16>> = Mutex::new(None);
     match u {
-        10 => return press(&[RETURN]),
+        10 => {
+            taken_in()?;
+            return press(&[RETURN]);
+        }
         9 => return press(&[TAB]),
         // Rare characters come in two halves that only mean something together.
         0xd800..=0xdbff => {
@@ -130,6 +158,7 @@ pub fn write(u: u16) -> Result<(), String> {
         }
         _ => {}
     }
+    WRITTEN.lock().unwrap().extend(char::from_u32(u as u32));
     let (half, key) = (HALF.lock().unwrap().take(), LETTERS.get(&u).copied());
     let letters: Vec<u16> = half.into_iter().chain([u]).collect();
     for down in [true, false] {
