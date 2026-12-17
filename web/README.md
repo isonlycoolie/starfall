@@ -10,7 +10,7 @@ pnpm build      # writes out/
 
 | Folder | What is in it |
 |---|---|
-| `src/content` | Every word and link, and the facts compared with Skydive (check them again before publishing). `downloads` has no addresses until the files are public |
+| `src/content` | Every word and link, and the facts compared with Skydive (check them again before publishing). `downloads` leads to the newest release |
 | `src/sections` | The page, top to bottom |
 | `src/stage` | The Windows screen, the pointer with its falling star, and the companion |
 | `src/windows` | Chrome, Gmail, Booking.com, GitHub, Excel, Word, Settings, File Explorer and starfall's own window, drawn in code |

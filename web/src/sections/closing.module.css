@@ -55,6 +55,12 @@
 .systems small {
   font-size: 14px;
 }
+.first {
+  margin-top: 34px;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 @media (max-width: 560px) {
   .systems {
     display: grid;

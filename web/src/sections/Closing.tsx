@@ -31,6 +31,7 @@ export function Closing() {
               return <li key={name}>{href ? <a href={href}>{inside}</a> : <div>{inside}</div>}</li>;
             })}
           </ul>
+          {ready && <a className={styles.first} href="/guides/getting-started">How to open it the first time</a>}
         </div>
       </div>
     </section>

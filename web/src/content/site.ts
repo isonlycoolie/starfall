@@ -3,7 +3,7 @@ export const site = {
   line: "Your AI, at the controls.",
   description:
     "The open source alternative to OpenAI’s Skydive. starfall operates the apps on your PC or Mac by voice or text, with the Claude or ChatGPT plan you already have.",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3130",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://theskyfall.site",
   repo: "https://github.com/isonlycoolie/starfall",
   /** Shown once the repository has one, such as "MIT". */
   licence: "Apache 2.0" as string | null,
@@ -11,10 +11,11 @@ export const site = {
 
 export type Download = { icon: "windows" | "apple"; name: string; needs: string; href: string | null };
 
-/** Where each file is. While an address is missing, its button leads to #get, which says so. */
+/** Always the newest version. While an address is missing, its button leads to #get, which says so. */
+const newest = `${site.repo}/releases/latest/download`;
 export const downloads: Download[] = [
-  { icon: "windows", name: "Windows", needs: "Version 11", href: null },
-  { icon: "apple", name: "Mac", needs: "macOS 13 or later, Apple silicon", href: null },
+  { icon: "windows", name: "Windows", needs: "Version 11", href: `${newest}/starfall-windows.zip` },
+  { icon: "apple", name: "Mac", needs: "macOS 13 or later, Apple silicon", href: `${newest}/starfall-mac.dmg` },
 ];
 
 export type Link = { label: string; href: string };
@@ -42,6 +43,7 @@ export const footer: { title: string; links: Link[] }[] = [
       { label: "Compared with Skydive", href: "/#open-source" },
       { label: "Source code", href: site.repo },
       { label: "Build from source", href: `${site.repo}#get-started` },
+      { label: "Contributing", href: `${site.repo}/blob/dev/CONTRIBUTING.md` },
       { label: "Releases", href: `${site.repo}/releases` },
       { label: "Report an issue", href: `${site.repo}/issues` },
     ],
@@ -89,8 +91,3 @@ export const footer: { title: string; links: Link[] }[] = [
     ],
   },
 ];
-
-/** Pages the footer names that are still to be written. They answer plainly instead of with an error. */
-export const planned = footer
-  .flatMap((column) => column.links)
-  .filter((link) => link.href.startsWith("/") && !link.href.includes("#"));

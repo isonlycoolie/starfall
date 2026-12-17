@@ -22,7 +22,7 @@ export function OpenSource() {
                 <Icon name="github" size={20} />
                 View on GitHub
               </Button>
-              <Button href={`${site.repo}/issues`}>Contribute</Button>
+              <Button href={`${site.repo}/blob/dev/CONTRIBUTING.md`}>Contribute</Button>
             </div>
             {site.licence && <small>{site.licence} license</small>}
           </div>
