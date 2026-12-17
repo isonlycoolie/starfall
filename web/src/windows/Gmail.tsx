@@ -134,3 +134,43 @@ function Inbox() {
     </>
   );
 }
+
+function Reading({ letter, answer, pressed }: { letter: number; answer: string | null; pressed: string }) {
+  const l = letters[letter];
+  return (
+    <>
+      <div className={styles.tools}>
+        <span className={styles.back}><Symbol name="arrow_back" /></span>
+        <span className={styles.group}><Symbol name="archive" /><Symbol name="report" /><Symbol name="delete" /></span>
+        <span className={styles.group}><Symbol name="mark_email_unread" /><Symbol name="schedule" /><Symbol name="add_task" /></span>
+        <Symbol name="drive_file_move" /><Symbol name="label" /><Symbol name="more_vert" />
+        <span className={styles.count}>{letter + 1} of 1,204</span><Symbol name="chevron_left" /><Symbol name="chevron_right" />
+      </div>
+      <h4>{l.subject}<small>Inbox ×</small><span><Symbol name="print" /><Symbol name="open_in_new" /></span></h4>
+      <div className={styles.sender}>
+        <i style={{ background: l.colour }}>{l.from[0]}</i>
+        <span><b>{l.from}</b> <small>&lt;{l.address}&gt;</small><br /><small>to me <Symbol name="arrow_drop_down" size={16} /></small></span>
+        <small>{l.time}</small>
+        <Symbol name="star" /><Symbol name="mood" /><Symbol name="reply" /><Symbol name="more_vert" />
+      </div>
+      <p className={styles.body}>{l.body}</p>
+      {answer === null ? (
+        <div className={styles.answers}>
+          <span data-on={pressed === "reply"}><Symbol name="reply" />Reply</span>
+          <span><Symbol name="forward" />Forward</span>
+          <i><Symbol name="mood" /></i>
+        </div>
+      ) : (
+        <div className={styles.answer}>
+          <Person size={40} />
+          <div>
+            <p className={styles.towards}><Symbol name="reply" /><Symbol name="arrow_drop_down" size={18} /><span>{l.from} ({l.address})</span><Symbol name="picture_in_picture" /></p>
+            <p className={styles.writing}>{answer}<u /></p>
+            <Sending on={pressed === "send"} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
