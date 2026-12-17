@@ -158,9 +158,12 @@ fn root(w: Window) -> Option<Ax> {
 }
 
 fn named(from: &Ax, name: &str, depth: usize) -> Option<Ax> {
+    // A list of fonts has hundreds of choices: one question for each, not four.
+    static SAID: LazyLock<Names> = LazyLock::new(|| Names::new(&["AXRole", "AXTitle", "AXValue", "AXDescription"]));
     let is_it = |e: &Ax| {
-        let choice = matches!(e.role().as_str(), "AXMenuItem" | "AXStaticText" | "AXTextField" | "AXRow" | "AXCell");
-        choice && ["AXTitle", "AXValue", "AXDescription"].iter().any(|n| e.text(n) == name)
+        let Some(f) = e.facts(&SAID) else { return false };
+        let choice = matches!(f.text(0).as_str(), "AXMenuItem" | "AXStaticText" | "AXTextField" | "AXRow" | "AXCell");
+        choice && (1..4).any(|i| f.text(i) == name)
     };
     let inside = from.children();
     let here = inside.iter().find(|e| is_it(e)).cloned();
