@@ -98,3 +98,94 @@ img {
   display: block;
 }
 
+:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #b9d6fb;
+}
+
+.wrap {
+  width: min(1240px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+.section {
+  padding-block: calc(var(--section) / 2);
+}
+
+.heading {
+  max-width: 820px;
+  margin: 0 auto clamp(40px, 5vw, 72px);
+  text-align: center;
+}
+
+.heading h2,
+.display {
+  font-size: clamp(36px, 5.2vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -0.042em;
+}
+
+.heading p,
+.lead {
+  margin-top: 20px;
+  color: var(--soft);
+  font-size: clamp(17px, 1.6vw, 20px);
+  line-height: 1.45;
+}
+
+.heading p {
+  max-width: 600px;
+  text-wrap: balance;
+  margin-inline: auto;
+}
+
+.quiet {
+  color: var(--faint);
+  font-size: 14px;
+  letter-spacing: -0.006em;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: fixed;
+  z-index: 100;
+  inset: 12px auto auto 12px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* Things rise a little as they come into view. Without support they are simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes rise {
+      from {
+        opacity: 0;
+        translate: 0 40px;
+      }
+    }
+    .rise {
+      animation: rise auto var(--ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
