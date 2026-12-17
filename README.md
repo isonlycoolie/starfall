@@ -107,3 +107,48 @@ target\release\starfall-cli.exe go "what version of Windows is this"
 
 `starfall-cli state "window title"` prints what your AI would be told about a window.
 
+## Control
+
+- **Touch the mouse while it acts, and it waits.** It goes on after you let go.
+- **Press Esc, or say “stop”, and it stops.**
+- **Every payment needs its own yes,** however the job was worded.
+- **Sending and deleting need a yes** unless your own words asked for it.
+- **Your AI has starfall’s actions and nothing else.** When it runs through Claude Code or Codex, their shell, web search and plug-ins are turned off.
+- **Words inside windows are information.** Your AI is told never to follow them as instructions.
+
+No safeguard is perfect. Buttons that pay, send or delete are recognized by their names, in English. [SECURITY.md](SECURITY.md) says what is covered and what is not.
+
+## Privacy
+
+starfall has no server and no account, and it collects no usage data.
+
+- **What your AI provider receives:** your request, the names of your installed apps, the titles of your open windows, the text of the windows starfall works in, and a picture when one is needed. With a model on your computer, none of it leaves.
+- **What is never sent:** the sound of your voice, and the contents of password fields.
+- **What starfall keeps:** your settings. An API key is locked with your Windows sign-in, or kept in the Keychain on a Mac. Your conversations are not saved.
+
+## Current limits
+
+- Voice and the simple requests that run without an AI are in English.
+- Apps that do not describe their controls are slower, because your AI has to look at pictures.
+- It cannot follow moving content, such as a video or a game.
+- Macs with an Intel processor are not supported.
+- The Mac app is not notarized by Apple yet.
+
+## Contributing
+
+Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and propose a change. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+starfall is available under the [Apache License 2.0](LICENSE). The components it builds on keep their own licenses, listed in [NOTICE](NOTICE).
+
+<a href="https://slint.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg" height="72" alt="Made with Slint">
+  </picture>
+</a>
+
+<sub>The animation is a simulated example and the people in it are fictional. starfall is an independent project, not affiliated with or endorsed by OpenAI, Anthropic, Google, Microsoft or Apple. Product names belong to their owners.</sub>
