@@ -33,7 +33,7 @@ const about: Record<string, Page> = {
   "/privacy": {
     lead: "We do not collect your data. This page says what happens with it instead. Last changed on 17 December 2026.",
     sections: [
-      { title: "The app", text: ["starfall has no server and no account, and it collects no usage data. Your settings stay on your computer. Your conversations are not saved."] },
+      { title: "The app", text: ["starfall has no server and no account, and it collects no usage data. Your settings stay on your computer. Your conversations are not saved.", "It asks GitHub whether there is a newer version when it starts and every six hours, and fetches it. The request says nothing about you or your work."] },
       { title: "What your AI receives", text: ["To do the work, the AI you chose receives your request, the names of your installed apps, the titles of your open windows, the text of the windows starfall works in and, when one is needed, a picture of such a window. The provider of that AI handles it under its own privacy policy. With a model on your own computer, none of it leaves.", "The sound of your voice and the contents of password fields are never sent."] },
       { title: "This website", text: ["It sets no cookies and counts no visitors. It is hosted by Vercel, which handles technical data such as your IP address to deliver the pages and keep them safe."] },
       { title: "GitHub", text: ["Downloads, reports and code are on GitHub. Its privacy statement applies when you use it, and what you write there is public."] },

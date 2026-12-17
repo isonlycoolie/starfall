@@ -36,13 +36,15 @@ jobs:
       - run: cargo build --profile dist --locked --bins
       - run: bash scripts/package.sh
       - if: inputs.try
-        run: bash scripts/try/mac.sh tried
+        run: |
+          bash scripts/try/mac.sh tried
+          bash scripts/try/mac-update.sh tried
       - if: always() && inputs.try
         uses: actions/upload-artifact@v4
         with: { name: tried, path: tried, retention-days: 3 }
       - uses: ./.github/actions/keep
         with:
-          file: target/package/starfall-mac.dmg
+          files: target/package/starfall-mac.dmg target/package/starfall-mac-update.tar.gz
           token: ${{ github.token }}
           role: ${{ secrets.BUILDS_ROLE }}
           region: ${{ vars.BUILDS_REGION }}
@@ -73,7 +75,7 @@ jobs:
         run: ./scripts/package.ps1 -Native
       - uses: ./.github/actions/keep
         with:
-          file: target/package/starfall-windows.zip
+          files: target/package/starfall-setup.exe target/package/starfall-windows.zip target/package/starfall-windows-update.tar.gz
           token: ${{ github.token }}
           role: ${{ secrets.BUILDS_ROLE }}
           region: ${{ vars.BUILDS_REGION }}

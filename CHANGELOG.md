@@ -1,0 +1,14 @@
+# Changes
+
+starfall shows the points of a version when it offers it, so each is one short line.
+
+## 0.1.1
+
+- Uses a Claude or Codex account that is signed in, and lets you choose which
+- Updates itself when a new version is out
+- Has an installer for Windows
+- Menus show every choice
+
+## 0.1.0
+
+- The first version

@@ -7,4 +7,5 @@ pub mod hand;
 pub mod machine;
 mod net;
 pub mod sight;
+pub mod update;
 pub mod voice;

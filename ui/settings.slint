@@ -105,6 +105,12 @@ component Source inherits Rectangle {
 export component Settings inherits Rectangle {
     in property <int> plan;
     in property <[Connection]> connections;
+    // More than one account for the chosen AI: which one to use, or whichever is signed in.
+    in property <[Item]> accounts;
+    in property <int> account;
+    in property <string> account-text;
+    in property <string> version;
+    in property <string> version-says;
     in property <int> effort;
     in property <bool> star;
     in property <bool> pictures;
@@ -124,7 +130,9 @@ export component Settings inherits Rectangle {
     in property <bool> api-wrong;
     in property <bool> api-busy;
     callback choose-plan(int);
+    callback choose-account(int);
     callback choose-effort(int);
+    callback look-for-update;
     callback choose-service(int);
     callback choose-api-model(int);
     callback search-models(string);
@@ -162,6 +170,27 @@ export component Settings inherits Rectangle {
                         source: c;
                         chosen: i == root.plan;
                         clicked => { root.choose-plan(i); }
+                    }
+                    if i < 2: Rectangle {
+                        property <bool> open: i == root.plan && root.accounts.length > 0;
+                        clip: true;
+                        height: self.open ? which.preferred-height : 0px;
+                        opacity: self.open ? 1 : 0;
+                        animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                        which := VerticalLayout {
+                            y: 0;
+                            width: 100%;
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-bottom: 16px;
+                            Dropdown {
+                                label: "Account";
+                                text: root.account-text;
+                                options: root.accounts;
+                                chosen: root.account;
+                                choose(i) => { root.choose-account(i); }
+                            }
+                        }
                     }
                 }
                 // Only for one's own key: unfolds when that is chosen, and folds away again.
@@ -274,6 +303,12 @@ export component Settings inherits Rectangle {
                 Row {
                     name: "Open starfall";
                     Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
+                }
+                Line { }
+                Row {
+                    name: "Version " + root.version;
+                    note: root.version-says;
+                    TextButton { text: "Look again"; clicked => { root.look-for-update(); } }
                 }
             }
         }

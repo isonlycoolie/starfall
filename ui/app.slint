@@ -6,8 +6,9 @@ import { Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
 import { Companion } from "companion.slint";
 import { Item } from "dropdown.slint";
+import { News, NewVersion } from "update.slint";
 
-export { Companion, Connection, Item, Message, Mood, Theme, Wanted }
+export { Companion, Connection, Item, Message, Mood, News, Theme, Wanted }
 
 export enum Page { home, settings, hello }
 
@@ -32,6 +33,9 @@ export component App inherits Window {
     in property <string> model-name;
     in property <[string]> models;
     in property <int> model;
+    in property <[Item]> accounts;
+    in property <int> account;
+    in property <string> account-text;
     in property <int> effort;
     in property <bool> star: true;
     in property <bool> pictures: true;
@@ -48,6 +52,13 @@ export component App inherits Window {
     in property <bool> api-wrong;
     in property <bool> api-busy;
 
+    in property <string> version;
+    in property <string> version-says;
+    in property <News> news;
+    in property <bool> update-offered;
+    in property <bool> update-busy;
+    in property <string> update-wrong;
+
     callback send(string);
     callback listen;
     callback stop;
@@ -59,6 +70,7 @@ export component App inherits Window {
     callback start-over;
     callback choose-plan(int);
     callback choose-model(int);
+    callback choose-account(int);
     callback choose-effort(int);
     callback choose-service(int);
     callback choose-api-model(int);
@@ -69,6 +81,9 @@ export component App inherits Window {
     callback flip-pictures;
     callback flip-ahead;
     callback choose-look(int);
+    callback look-for-update;
+    callback update-now;
+    callback update-later;
 
     public function take-keyboard() { composer.take-keyboard(); }
 
@@ -145,11 +160,16 @@ export component App inherits Window {
             Settings {
             plan: root.plan;
             connections: root.connections;
+            accounts: root.accounts;
+            account: root.account;
+            account-text: root.account-text;
             effort: root.effort;
             star: root.star;
             pictures: root.pictures;
             ahead: root.ahead;
             shortcut: root.shortcut;
+            version: root.version;
+            version-says: root.version-says;
             address <=> root.address;
             key <=> root.key;
             api-model <=> root.api-model;
@@ -162,6 +182,7 @@ export component App inherits Window {
             api-wrong: root.api-wrong;
             api-busy: root.api-busy;
             choose-plan(i) => { root.choose-plan(i); }
+            choose-account(i) => { root.choose-account(i); }
             choose-effort(i) => { root.choose-effort(i); }
             choose-service(i) => { root.choose-service(i); }
             choose-api-model(i) => { root.choose-api-model(i); }
@@ -172,6 +193,7 @@ export component App inherits Window {
             flip-pictures => { root.flip-pictures(); }
             flip-ahead => { root.flip-ahead(); }
             choose-look(i) => { root.choose-look(i); }
+            look-for-update => { root.look-for-update(); }
             }
         }
 
@@ -226,6 +248,16 @@ export component App inherits Window {
                 choose-model(i) => { root.choose-model(i); }
                 choose-effort(i) => { root.choose-effort(i); }
             }
+        }
+
+        // Never in the middle of a job.
+        if root.update-offered && !root.busy && root.page != Page.hello: NewVersion {
+            border-radius: 14px;
+            news: root.news;
+            busy: root.update-busy;
+            wrong: root.update-wrong;
+            take => { root.update-now(); }
+            later => { root.update-later(); }
         }
     }
 }

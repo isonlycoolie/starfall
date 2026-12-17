@@ -1,20 +1,12 @@
 //! The person's own Claude Code, signed in by them and unmodified. starfall never sees the login.
-use super::{pipe::Pipe, Brain};
-use crate::machine::locate;
+use super::{account, pipe::Pipe, Brain, Plan};
 use serde_json::json;
-use std::process::Command;
 
 pub struct Claude(Pipe);
 
 impl Claude {
-    pub fn start(model: &str, effort: &str, rules: &str) -> Result<Claude, String> {
-        let mut c = Command::new(locate::claude().ok_or("Claude Code is not installed")?);
-        // Started from inside another Claude session, it would take itself for a part of that one.
-        for (name, _) in std::env::vars() {
-            if name == "CLAUDECODE" || (name.starts_with("CLAUDE_") && name != "CLAUDE_CONFIG_DIR") {
-                c.env_remove(name);
-            }
-        }
+    pub fn start(account: &str, model: &str, effort: &str, rules: &str) -> Result<Claude, String> {
+        let mut c = account::program(Plan::Claude, account)?;
         c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
         c.args(["--include-partial-messages", "--no-session-persistence"]);
         c.args(["--safe-mode", "--strict-mcp-config", "--tools", ""]); // it has our actions and nothing else

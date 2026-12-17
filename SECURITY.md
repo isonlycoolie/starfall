@@ -32,6 +32,7 @@ starfall has not reached version 1.0. Fixes are made in the newest version only.
 - **The AI is confined.** It receives starfall's actions and nothing else. The tools, plug-ins and web search of Claude Code and Codex are turned off.
 - **Passwords are not read.** The contents of password fields are left out of what is read.
 - **Keys are protected.** An API key is encrypted for the person's Windows account, or kept in the Mac's Keychain.
+- **Updates are signed.** starfall only takes a new version that was signed with the key of its releases, and checks it again before it puts it in place.
 - **Downloads are verified.** The files of the speech model and its engine are checked against known checksums.
 
 ## Known limits
