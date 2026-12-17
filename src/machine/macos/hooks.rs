@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::ffi::c_void;
 use std::ptr::{null_mut, NonNull};
 use std::sync::atomic::{AtomicPtr, Ordering::SeqCst};
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
@@ -90,12 +90,15 @@ fn listen() -> Option<()> {
 
 /// Starts watching, as soon as the person has allowed it. Until then nothing can be driven either.
 pub fn watch() -> bool {
-    LazyLock::force(&START);
-    std::thread::spawn(|| {
-        while !allowed() || listen().is_none() {
-            std::thread::sleep(Duration::from_millis(300))
-        }
-        CFRunLoop::run()
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        LazyLock::force(&START);
+        std::thread::spawn(|| {
+            while !allowed() || listen().is_none() {
+                std::thread::sleep(Duration::from_millis(300))
+            }
+            CFRunLoop::run()
+        });
     });
     until(600, || !allowed() || are_set());
     true
