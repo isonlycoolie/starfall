@@ -130,29 +130,75 @@ fn reply(m: &Value) -> Result<Value, Trouble> {
     }
 }
 
-impl Brain for ChatGpt {
-    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String> {
-        let mut input = vec![json!({"type": "text", "text": text, "text_elements": []})];
-        input.extend(picture.map(|png| json!({"type": "image", "url": format!("data:image/png;base64,{png}")})));
-        let id = self.send("turn/start", json!({"threadId": self.thread, "input": input, "effort": self.effort}))?;
-        let mut part = Value::Null;
+impl ChatGpt {
+    /// Hears the turn to its end. `id` is our question.
+    fn listen(&mut self, id: u64, on: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
+        let (mut part, mut patience) = (Value::Null, Patience::default());
         loop {
-            let m = self.pipe.next()?;
-            // It may answer in several messages. Each begins a new line.
-            if m["method"] == "item/agentMessage/delta" && m["params"]["itemId"] != part {
-                part = m["params"]["itemId"].clone();
-                on("\n")
-            }
+            let m = self.pipe.next(THINK).map_err(|e| self.lost(e))?;
+            let p = &m["params"];
             match m["method"].as_str() {
-                None if m["id"] == id => drop(reply(&m)?),
-                Some("item/agentMessage/delta") => on(m["params"]["delta"].as_str().unwrap_or("")),
+                None if m["id"] == id => self.turn = reply(&m)?["turn"]["id"].take(),
+                Some("item/agentMessage/delta") => {
+                    patience.renew();
+                    // It may answer in several messages. Each begins a new line.
+                    if p["itemId"] != part {
+                        part = p["itemId"].clone();
+                        on("\n")
+                    }
+                    on(p["delta"].as_str().unwrap_or(""))
+                }
+                Some("error") if p["willRetry"] == true && patience.ends(kind(&p["error"])) => {
+                    return Err(trouble(kind(&p["error"]), p["error"].to_string()));
+                }
                 Some("turn/completed") => {
-                    let turn = &m["params"]["turn"];
-                    let why = turn["error"]["message"].as_str().unwrap_or("it stopped");
-                    return if turn["status"] == "completed" { Ok(()) } else { Err(why.into()) };
+                    self.pipe.owes = false;
+                    let turn = &p["turn"];
+                    if turn["status"] == "completed" {
+                        return Ok(());
+                    }
+                    let kind = kind(&turn["error"]);
+                    let until = if kind == Kind::Limit { self.limit_ends() } else { None };
+                    return Err(Trouble { until, ..trouble(kind, turn["error"].to_string()) });
                 }
                 _ => {}
             }
         }
+    }
+}
+
+impl Brain for ChatGpt {
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
+        if self.pipe.owes {
+            let _ = self.send("turn/interrupt", json!({"threadId": self.thread, "turnId": self.turn}))?;
+            let left = self.listen(0, &mut |_| ());
+            if self.pipe.owes {
+                return left;
+            }
+        }
+        let mut input = vec![json!({"type": "text", "text": text, "text_elements": []})];
+        input.extend(picture.map(|png| json!({"type": "image", "url": format!("data:image/png;base64,{png}")})));
+        let id = self.send("turn/start", json!({"threadId": self.thread, "input": input, "effort": self.effort}))?;
+        self.pipe.owes = true;
+        self.listen(id, on)
+    }
+    fn heed(&mut self) {
+        self.pipe.heeds = true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn its_errors_mean_something_to_the_person() {
+        let of = |info: Value| kind(&json!({"message": "x", "codexErrorInfo": info}));
+        assert_eq!(of(json!("usageLimitExceeded")), Kind::Limit);
+        assert_eq!(of(json!({"responseStreamDisconnected": {"httpStatusCode": null}})), Kind::Offline);
+        assert_eq!(of(json!({"httpConnectionFailed": {"httpStatusCode": 401}})), Kind::SignedOut);
+        assert_eq!(of(json!("somethingNew")), Kind::Other);
+        let gone = json!({"message": "{\"code\":\"model_not_found\"}", "codexErrorInfo": "other"});
+        assert_eq!(kind(&gone), Kind::NoModel);
     }
 }
