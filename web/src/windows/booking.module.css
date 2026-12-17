@@ -452,3 +452,63 @@
   border-radius: 50%;
   background: #fff;
 }
+.about {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.about h5 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #006ce4;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+}
+.about h5[data-on="true"] {
+  color: #003b95;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.about h5 span {
+  display: flex;
+  color: #ffb700;
+}
+.about p {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+.about u {
+  color: #006ce4;
+  text-underline-offset: 2px;
+}
+.about mark {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #008234;
+  color: #fff;
+}
+.room {
+  margin-top: 14px;
+  padding-left: 10px;
+  border-left: 2px solid #e7e7e7;
+}
+.room b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.room em {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: #008234;
+  font-style: normal;
+  font-weight: 600;
+}
