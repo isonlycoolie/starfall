@@ -3,7 +3,7 @@ use super::worker::*;
 use crate::feed::{alternatives, Control, Kind, Reading};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{pid, title};
-use crate::machine::feed::LATE;
+use crate::machine::feed::{LATE, PATIENCE};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,6 +27,11 @@ impl Worker {
                 nap(4)
             }
             let r = self.eye.since(self.window, from)?;
+            if self.acted.elapsed() < PATIENCE && self.before.as_ref().is_some_and(|b| b.says_the_same(&r)) {
+                nap(40);
+                from = Instant::now();
+                continue;
+            }
             let steady = r.still_true() || last.is_some_and(|n| n.abs_diff(r.controls.len()) <= 2);
             // A new window shows its frame first and its content a moment later.
             let empty = last.is_none() && !self.known.has_met(r.window) && r.controls.len() < 12;

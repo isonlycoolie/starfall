@@ -23,6 +23,15 @@ impl Reading {
     pub fn still_true(&self) -> bool {
         self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
     }
+    /// Nothing in it differs from this other one.
+    pub fn says_the_same(&self, other: &Reading) -> bool {
+        let same = |(a, b): (&Control, &Control)| {
+            (&a.key, &a.name, &a.value, a.state, a.focused) == (&b.key, &b.name, &b.value, b.state, b.focused)
+        };
+        self.window == other.window
+            && self.controls.len() == other.controls.len()
+            && self.controls.iter().zip(&other.controls).all(same)
+    }
 }
 
 struct Eye {

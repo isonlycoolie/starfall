@@ -12,3 +12,6 @@ pub(crate) const TRUST: std::time::Duration = std::time::Duration::from_millis(2
 
 /// How long after an action a window may still show what it was before.
 pub(crate) const LATE: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// How long after an action that seems to have done nothing it may still turn out to have. Programs animate first and tell afterwards.
+pub(crate) const PATIENCE: std::time::Duration = std::time::Duration::from_millis(450);
