@@ -3,6 +3,7 @@ use super::worker::*;
 use crate::feed::{alternatives, Control, Kind, Reading};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{pid, title};
+use crate::machine::feed::LATE;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,7 +19,7 @@ impl Worker {
         let mut last = self.before.as_ref().filter(|r| r.window == self.window).map(|r| r.controls.len());
         // A window never seen before may still be filling up.
         let calm = if last.is_some() { 40 } else { 100 };
-        let mut from = self.acted + ms(30);
+        let mut from = self.acted + LATE;
         std::thread::sleep(from.saturating_duration_since(Instant::now()));
         loop {
             self.follow();

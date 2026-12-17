@@ -22,6 +22,8 @@ struct Told {
     frame: Rect,
     program: String,
     shown: bool,
+    /// It is on its way out: closed menus take a moment to fade.
+    fading: bool,
 }
 
 type Facts = CFDictionary<CFString, CFType>;
@@ -44,6 +46,10 @@ fn told(d: &Facts) -> Option<Told> {
                 .get(kCGWindowOwnerName)
                 .and_then(|n| Some(n.downcast_ref::<CFString>()?.to_string()))
                 .unwrap_or_default(),
+            fading: d
+                .get(kCGWindowAlpha)
+                .and_then(|a| a.downcast_ref::<CFNumber>()?.as_f64())
+                .is_some_and(|a| a < 0.99),
             shown: d.get(kCGWindowIsOnscreen).and_then(|v| crate::machine::system::ax::yes(&v)).unwrap_or(false),
         })
     }
@@ -160,7 +166,7 @@ pub fn pops_from(w: Window, top: Window) -> bool {
 /// A window and everything that popped out of it, the window itself last.
 pub fn family(top: Window) -> Vec<Window> {
     let of = pid(top);
-    let popped = |t: &&Told| t.layer == POPPED_UP && t.pid == of && t.window != top;
+    let popped = |t: &&Told| t.layer == POPPED_UP && t.pid == of && t.window != top && !t.fading;
     let mut v: Vec<Window> = on_screen().iter().filter(popped).map(|t| t.window).collect();
     v.push(top);
     v
