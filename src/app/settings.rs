@@ -1,5 +1,6 @@
 //! What the person chose, kept between starts. Nothing about their work is.
 use crate::brain::{Choice, Plan};
+use crate::machine::run::keeps;
 use crate::machine::secret;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -34,7 +35,7 @@ impl Default for Settings {
 }
 
 fn file() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("starfall").join("settings.json"))
+    Some(keeps()?.join("starfall").join("settings.json"))
 }
 
 impl Settings {

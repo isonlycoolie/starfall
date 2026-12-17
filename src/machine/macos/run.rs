@@ -18,6 +18,11 @@ pub fn folders() -> Vec<PathBuf> {
     all
 }
 
+/// Where programs keep what they remember about a person.
+pub fn keeps() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+}
+
 /// Started like this it finds what it needs itself, as it would from the person's terminal.
 pub fn quietly(command: &mut Command) -> &mut Command {
     match std::env::join_paths(folders()) {
