@@ -1,0 +1,80 @@
+.top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  height: 44px;
+  padding-left: 16px;
+}
+.top > :last-child {
+  align-self: flex-start;
+}
+.body {
+  --card: #fbfbfb;
+  --edge: #e5e5e5;
+  --dim: #5f5f5f;
+  --on: #e9e9e9;
+  --accent: #0067c0;
+  display: flex;
+  flex: 1;
+  font-size: 14px;
+}
+.body[data-dark="true"] {
+  --card: #2b2b2b;
+  --edge: #1d1d1d;
+  --dim: #c5c5c5;
+  --on: #2d2d2d;
+  --accent: #4cc2ff;
+}
+.side {
+  width: 276px;
+  padding: 4px 12px;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding-left: 6px;
+  font-size: 12px;
+}
+.person b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.find {
+  height: 32px;
+  margin: 6px 0 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-bottom-color: #8a8a8a;
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--dim);
+  font-size: 13px;
+}
+.section {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 34px;
+  margin-bottom: 2px;
+  padding-left: 12px;
+  border-radius: 5px;
+}
+.section i {
+  stroke-width: 1.500;
+}
+.section[data-on="true"] {
+  background: var(--on);
+}
+.section[data-on="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent);
+}
