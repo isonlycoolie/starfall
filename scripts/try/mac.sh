@@ -17,11 +17,21 @@ keys() { osascript -e "tell application \"System Events\" to $1"; }
 close_all() { pkill -x TextEdit; pkill -x Calculator; pkill -x Safari; sleep 1; }
 
 echo "== voice"
-ln -sfn "$PWD/$target/package/voice" "$target/dist/voice"
+ln -sfn "$PWD/$target/package/voice" "$target/voice"
+test=$(cargo test --profile dist --locked --lib --no-run 2>&1 | sed -n 's/.*(\(.*\)).*/\1/p' | tail -1)
+cp "$test" "$target/dist/tests"
 mkdir -p "$out/said"
 say -o "$out/said/1.wav" --data-format=LEI16@16000 "Scroll down to the end of the page."
 say -v Daniel -o "$out/said/2.wav" --data-format=LEI16@16000 "Open the calculator and multiply twelve by three."
-STARFALL_WAVS="$PWD/$out/said" cargo test --profile dist --locked --lib -- --ignored --nocapture recordings | grep -v "^$"
+STARFALL_WAVS="$PWD/$out/said" "$target/dist/tests" --ignored --nocapture recordings 2>&1 | grep -v "^$"
+
+echo "== menu"
+pretend scripts/try/mac-menu.txt "$out/told-menu.txt"
+"$cli" go --at http://127.0.0.1:1234/v1 -m pretend "open a menu"
+picture menu
+"$cli" places Untitled | grep -E "Menu|Check"
+"$cli" see Untitled "$out/bold.png"
+close_all
 
 echo "== job"
 pretend scripts/try/mac.txt "$out/told.txt"
@@ -45,6 +55,8 @@ echo '{"plan":"api","agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","m
 pretend scripts/try/mac.txt "$out/told-app.txt"
 "$app/Contents/MacOS/starfall" > "$out/app.txt" 2>&1 & sleep 5
 picture app-home
+top -l 2 -s 3 -pid "$(pgrep -x starfall)" -stats pid,cpu,mem | tail -1
+sample starfall 2 -file "$out/sample.txt" >/dev/null 2>&1
 keys 'keystroke "try everything"'; sleep 1
 picture app-written
 keys 'key code 36'; sleep 3
@@ -52,7 +64,7 @@ picture app-working; sleep 4
 picture app-working-2; sleep 25
 picture app-done
 "$cli" state starfall | head -60
-ps -o rss=,%cpu= -p "$(pgrep -x starfall | head -1)"
+picture app-after
 keys 'keystroke " " using {control down, shift down}'; sleep 1; picture app-shortcut
 open "$app"; sleep 2; picture app-opened-again
 cat "$out/app.txt" "$home/settings.json"
