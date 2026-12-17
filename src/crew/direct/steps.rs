@@ -114,9 +114,12 @@ fn keys(said: &str) -> Option<Action> {
     let all: Vec<&str> = rest.split_whitespace().filter(|w| *w != "the" && !is_key(w)).map(short).collect();
     let held = |w: &&str| matches!(*w, "ctrl" | "cmd" | "alt" | "option" | "shift" | "win");
     let (key, with) = all.split_last()?;
+    // Letters are keys on every keyboard, so what was said means the same before its layout is known.
+    let letter = |k: &str| k.len() == 1 && k.as_bytes()[0].is_ascii_alphanumeric();
+    let known = |k: &&str| letter(k) || keys::named(k).is_some();
     // "Press home" may as well be a tab called Home.
     let clear = sure || !with.is_empty() || matches!(*key, "enter" | "esc" | "tab" | "backspace");
-    let right = clear && !held(key) && with.iter().all(held) && all.iter().all(|k| keys::named(k).is_some());
+    let right = clear && !held(key) && with.iter().all(held) && all.iter().all(known);
     right.then(|| Action::Key(all.join("+")))
 }
 
