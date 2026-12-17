@@ -113,9 +113,17 @@ export component App inherits Window {
         Rectangle {
             y: 0;
             height: 46px;
+            // A press alone is not a move: only a hand that goes somewhere takes the window along.
             TouchArea {
+                property <bool> gone;
                 pointer-event(e) => {
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.drag(); }
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
+                }
+                moved => {
+                    if !self.gone && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                        self.gone = true;
+                        root.drag();
+                    }
                 }
             }
             HorizontalLayout {

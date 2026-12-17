@@ -137,7 +137,7 @@ impl Home {
         app.on_stop(|| on_window(|h| h.stop()));
         app.on_leave(|| on_window(|h| h.leave()));
         app.on_minimise(|| on_window(|h| h.app.window().set_minimized(true)));
-        app.on_drag(|| on_window(|h| h.handle(Spot::Window).into_iter().for_each(window::drag)));
+        app.on_drag(|| on_window(|h| h.drag(Spot::Window)));
         app.on_agree(|| {
             on_window(|h| {
                 h.settings.borrow_mut().agreed = true;
