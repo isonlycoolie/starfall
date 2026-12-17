@@ -3,10 +3,11 @@ use super::{action::Action, pace::by_hand, team::*, words::in_words};
 use crate::brain::Brain;
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
-use crate::machine::desktop::{front, frozen, open, program_of, title, Window, FROZEN};
+use crate::machine::desktop::{exists, front, frozen, open, program_of, title, Window, FROZEN};
 pub(super) use crate::machine::until;
 use crate::machine::NAME;
 use crate::sight::Sight;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,8 @@ pub struct Worker {
     pub(super) unsent: bool,
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
+    /// Windows of the person's it was sent to. What they do there later is read only when the AI asks.
+    lent: HashSet<Window>,
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
@@ -92,6 +95,7 @@ impl Worker {
             before: None,
             typed: Typed::default(),
             coming: None,
+            lent: HashSet::new(),
             helpers: 0,
             idle: 0,
             sight: None,
@@ -142,11 +146,15 @@ impl Worker {
         Outcome::Failed("it took too many turns".into())
     }
 
-    fn brief(&self, job: &str) -> String {
+    fn brief(&mut self, job: &str) -> String {
         let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
         let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
         if self.report.turns > 0 {
-            return format!("OPEN WINDOWS, front first: {windows}\nTHE PERSON SAYS {job}");
+            // What changed in its window since it last looked costs a few words here, and a whole turn if it has to ask.
+            let w = self.window;
+            let ours = w != 0 && self.known.has_met(w) && !self.lent.contains(&w) && exists(w) && !frozen(w);
+            let state = if ours { self.state(None, false) } else { String::new() };
+            return format!("OPEN WINDOWS, front first: {windows}\n{state}THE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
         format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\nJOB {job}")
@@ -227,6 +235,7 @@ impl Worker {
         if self.team.belongs_to_another(r.window, self.id) {
             notes += "THIS WINDOW BELONGS TO ANOTHER WORKER. Do nothing in it except make a new window of your own from it (the program's new-window command), then go on there.\n"
         } else if !self.known.has_met(r.window) && self.team.theirs.lock().unwrap().contains(&r.window) {
+            self.lent.insert(r.window);
             notes += "This window was open before the job and may hold the person's own work: do not change that unless the job is about it. open \"App\" gives a fresh window.\n"
         }
         let lost = self.lost(&r);
