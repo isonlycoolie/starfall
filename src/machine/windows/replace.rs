@@ -8,6 +8,8 @@ use std::process::{Command, Stdio};
 pub const SYSTEM: &str = "windows";
 /// What the person should know before.
 pub const NOTE: &str = "";
+/// Said to the one that follows us.
+pub const AGAIN: &str = "--again";
 const OLD: &str = "starfall-old";
 const LISTED: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\starfall_is1";
 
@@ -82,7 +84,7 @@ pub fn tidy() {
     }
 }
 
-/// `program` as it was before it was renamed.
+/// `program` as it was before it was renamed. It waits until we are gone.
 pub fn start_again(program: &Path) {
-    let _ = Command::new(program).spawn();
+    let _ = Command::new(program).arg(AGAIN).spawn();
 }

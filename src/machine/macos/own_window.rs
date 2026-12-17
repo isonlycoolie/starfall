@@ -40,6 +40,11 @@ define_class!(
     }
 );
 
+/// The system itself never opens an app twice.
+pub fn is_open_already(_follows: bool) -> bool {
+    false
+}
+
 /// Opening an app that already runs, or pressing it in the Dock, only tells it so.
 pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {
     let _ = OPEN.set(Box::new(open));

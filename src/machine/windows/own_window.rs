@@ -1,9 +1,12 @@
 //! What our windows need from Windows itself: where they stand, how they are dragged, where clicks go through.
 use crate::machine::desktop::{frame, hwnd, Window};
+use crate::machine::until;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::PhysicalPosition;
-use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
+use windows::core::HSTRING;
+use windows::Win32::Foundation::{CloseHandle, LPARAM, POINT, RECT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetFocus, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -14,8 +17,37 @@ pub fn handle(w: &slint::Window) -> Option<Window> {
     }
 }
 
-/// Starting the program again opens another window here, so there is nothing to notice.
-pub fn when_opened_again(_open: impl Fn() + Send + Sync + 'static) {}
+/// Each starfall on this computer has a bell of its own: one that is started while it runs only rings it.
+fn bell() -> HSTRING {
+    let program = std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase();
+    HSTRING::from(format!(r"Local\starfall {}", program.replace('\\', "/")))
+}
+
+/// Is it open already? Then that one comes forward, and this one is not needed. `follows`: the one before is ending.
+pub fn is_open_already(follows: bool) -> bool {
+    unsafe {
+        let there = || OpenEventW(EVENT_MODIFY_STATE, false, &bell());
+        if follows {
+            until(10_000, || there().map(|bell| CloseHandle(bell)).is_err());
+            return false;
+        }
+        let Ok(bell) = there() else { return false };
+        // Only the one that was just opened may bring a window to the front, and it passes that on.
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let rung = SetEvent(bell).is_ok();
+        let _ = CloseHandle(bell);
+        rung
+    }
+}
+/// Starting the program again rings the bell of the one that runs.
+pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {
+    std::thread::spawn(move || unsafe {
+        let Ok(bell) = CreateEventW(None, false, false, &bell()) else { return };
+        while WaitForSingleObject(bell, INFINITE) == WAIT_OBJECT_0 {
+            open()
+        }
+    });
+}
 
 /// The part of the screen at this point that the taskbar leaves free.
 fn free_area(at: POINT) -> RECT {
