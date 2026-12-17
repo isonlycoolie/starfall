@@ -1,0 +1,52 @@
+.box {
+  position: relative;
+}
+/* A coloured card with the screen in its middle, as large as the window lets it be seen whole. */
+.figure[data-mat] {
+  display: grid;
+  justify-items: center;
+  padding: clamp(14px, 3vw, 40px);
+  border-radius: var(--radius-stage);
+}
+.figure[data-mat] .box {
+  width: clamp(min(100%, 960px), (100svh - 190px) * 1.6, 100%);
+}
+.figure[data-mat="sky"] {
+  background: radial-gradient(70% 70% at 90% 0, #e6f2ff 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #2566ff 0, transparent 75%), #74c0ff;
+}
+.figure[data-mat="coral"] {
+  background: radial-gradient(70% 70% at 90% 0, #ffe0cd 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #ff5f45 0, transparent 75%), #ff9a7b;
+}
+.figure[data-mat="sun"] {
+  background: radial-gradient(70% 70% at 90% 0, #fff6da 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #ffab1a 0, transparent 75%), #ffd866;
+}
+.figure[data-mat="orchid"] {
+  background: radial-gradient(70% 70% at 90% 0, #fde9ff 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #a63bea 0, transparent 75%), #dc8df4;
+}
+.figure[data-mat="lime"] {
+  background: radial-gradient(70% 70% at 90% 0, #f9ffdc 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #62b82b 0, transparent 75%), #c6e765;
+}
+.figure[data-mat="mint"] {
+  background: radial-gradient(70% 70% at 90% 0, #e3fff2 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #0fa87c 0, transparent 75%), #7fe3bd;
+}
+.figure[data-mat="rose"] {
+  background: radial-gradient(70% 70% at 90% 0, #ffe9f1 0, transparent 70%), radial-gradient(90% 90% at 0 100%, #f0457f 0, transparent 75%), #ff9dbd;
+}
+.figure[data-mat] .frame {
+  border-radius: clamp(14px, 1.4vw, 18px);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 18px 60px rgb(0 0 0 / 0.2);
+}
+.frame {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-stage);
+  background: #dfe9ff;
+  isolation: isolate;
+  user-select: none;
+}
+@media (max-width: 680px) {
+  .frame {
+    aspect-ratio: 4 / 5;
+  }
+}
