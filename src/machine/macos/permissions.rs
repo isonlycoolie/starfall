@@ -96,3 +96,6 @@ pub mod microphone {
                 std::thread::sleep(Duration::from_millis(100))
             }
         }
+        answer()
+    }
+}
