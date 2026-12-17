@@ -42,7 +42,8 @@ export const questions = [
   { q: "What leaves my computer?", a: "The AI you chose receives your request, the names of your apps and open windows, text from the windows it works in, and any picture it needs. Nothing passes through us. With a local model, nothing goes to an AI company at all. Speech is transcribed on your computer. A saved key is protected by your Windows sign-in, or kept in your Mac’s keychain." },
   { q: "Which apps does it work with?", a: "Any program that names its buttons and fields, which most do. There are no integrations to install. Where names are missing it can fall back on a picture, which is slower." },
   { q: "Can I keep using my mouse?", a: "starfall uses your real pointer, so every step is visible. The moment you move the mouse, it pauses and waits for you." },
-  { q: "Can it send or buy without approval?", a: "It is instructed to ask before it sends, pays, deletes, overwrites or signs in. As with any AI, supervise work that matters. Esc stops it at any moment." },
+  { q: "Can it send or buy without approval?", a: "Every payment needs your yes. Sending and deleting need one too, unless your own words asked for it. It knows these buttons by their English names, so supervise work that matters. Esc stops it at any moment." },
   { q: "Which languages are supported?", a: "Voice supports English today. You can write in any language your model understands." },
+  { q: "Why does my computer warn me about it?", a: "starfall is not signed with a paid certificate yet, so Windows and macOS ask you to confirm the first start. On Windows, choose “More info”, then “Run anyway”. On a Mac, open System Settings, then Privacy & Security, and choose “Open Anyway”." },
   { q: "What does it need on a Mac?", a: "Apple silicon and macOS 13 or later. On first use, macOS asks you to allow Accessibility, so that starfall can click and type for you. The examples on this page show Windows." },
 ];
