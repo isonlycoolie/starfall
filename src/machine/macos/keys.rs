@@ -33,6 +33,8 @@ const TAB: Key = key(48);
 /// What selects everything in a field, one after another: to its start, then with shift to its end.
 pub const WHOLE_FIELD: [&[Key]; 2] = [&[COMMAND, key(126)], &[COMMAND, SHIFT, key(125)]];
 pub const SELECT_ALL: &str = "cmd+a";
+/// What one holds for the shortcuts every program has.
+pub const MAIN: &str = "cmd";
 
 /// Is this for the system itself, whatever is in front?
 pub fn for_the_system(combo: &str) -> bool {

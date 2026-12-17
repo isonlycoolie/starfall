@@ -6,6 +6,8 @@ pub type Key = VIRTUAL_KEY;
 /// What selects everything in a field, one after another. Works where Ctrl+A does not.
 pub const WHOLE_FIELD: [&[Key]; 2] = [&[VK_CONTROL, VK_HOME], &[VK_CONTROL, VK_LSHIFT, VK_END]];
 pub const SELECT_ALL: &str = "ctrl+a";
+/// What one holds for the shortcuts every program has.
+pub const MAIN: &str = "ctrl";
 
 /// Is this for the system itself, whatever is in front?
 pub fn for_the_system(combo: &str) -> bool {
