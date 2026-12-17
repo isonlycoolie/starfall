@@ -1,9 +1,8 @@
 //! Talking to a program through its pipes, one JSON message per line.
+use crate::machine::run::quietly;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
-use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 /// Ends the program when dropped.
 pub struct Pipe {
@@ -17,7 +16,7 @@ impl Pipe {
     pub fn start(command: &mut Command) -> Result<Pipe, String> {
         let empty = std::env::temp_dir().join("starfall-empty");
         let _ = std::fs::create_dir_all(&empty);
-        command.current_dir(empty).creation_flags(CREATE_NO_WINDOW.0);
+        quietly(command.current_dir(empty));
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = command.spawn().map_err(|e| format!("the AI did not start: {e}"))?;
         let (to, from) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));

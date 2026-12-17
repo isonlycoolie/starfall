@@ -1,5 +1,6 @@
 //! The person's own Claude Code, signed in by them and unmodified. starfall never sees the login.
-use super::{locate, pipe::Pipe, Brain};
+use super::{pipe::Pipe, Brain};
+use crate::machine::locate;
 use serde_json::json;
 use std::process::Command;
 

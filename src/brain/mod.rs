@@ -2,13 +2,14 @@
 mod api;
 mod chatgpt;
 mod claude;
-mod locate;
 mod pipe;
 mod pool;
 mod service;
 
 pub use pool::Pool;
 pub use service::{first_choice, service_at, SERVICES};
+
+use crate::machine::locate;
 
 pub trait Brain: Send {
     /// Sends one message, with a PNG in base64 if there is something to see, and streams the reply to `on`.

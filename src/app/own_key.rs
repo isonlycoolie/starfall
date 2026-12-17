@@ -3,11 +3,9 @@ use super::home::{on_window, Home};
 use super::settings::API;
 use super::Item;
 use crate::brain::{first_choice, label, service_at, Choice, Server, SERVICES};
+use crate::machine::run::show_page;
 use slint::{ModelRc, VecModel};
 use std::cell::{Cell, RefCell};
-use windows::core::{w, HSTRING};
-use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// More than one can look through: they search instead.
 const MOST: usize = 60;
@@ -65,7 +63,7 @@ impl Home {
         app.on_get_key(|| {
             on_window(|h| {
                 let page = SERVICES.get(h.own_key.service.get()).map_or("", |s| s.keys);
-                unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(page), None, None, SW_SHOWNORMAL) };
+                show_page(page)
             })
         });
         self.show_own_key()

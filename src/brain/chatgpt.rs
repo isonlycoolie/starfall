@@ -1,5 +1,6 @@
 //! The person's ChatGPT plan, through the Codex they signed in to. starfall never sees the login.
-use super::{locate, pipe::Pipe, Brain};
+use super::{pipe::Pipe, Brain};
+use crate::machine::locate;
 use serde_json::{json, Value};
 use std::process::Command;
 
