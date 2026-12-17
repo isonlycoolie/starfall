@@ -96,3 +96,49 @@ fn mark(code: u16) -> u64 {
         _ => 0,
     }
 }
+
+fn stroke(k: Key, down: bool, with: u64) -> Result<(), String> {
+    let event = CGEvent::new_keyboard_event(source().as_deref(), k.code, down);
+    CGEvent::set_flags(event.as_deref(), CGEventFlags(with | mark(k.code)));
+    post(event)
+}
+
+/// Presses these together, then lets them go.
+pub fn press(keys: &[Key]) -> Result<(), String> {
+    let mut with = 0;
+    for k in keys {
+        with |= k.holds | if k.shift { SHIFT.holds } else { 0 };
+        stroke(*k, true, with)?
+    }
+    for k in keys.iter().rev() {
+        with &= !k.holds;
+        stroke(*k, false, with)?
+    }
+    Ok(())
+}
+
+/// One character: the key a person would press for it on this keyboard, or the character itself.
+pub fn write(u: u16) -> Result<(), String> {
+    static HALF: Mutex<Option<u16>> = Mutex::new(None);
+    match u {
+        10 => return press(&[RETURN]),
+        9 => return press(&[TAB]),
+        // Rare characters come in two halves that only mean something together.
+        0xd800..=0xdbff => {
+            *HALF.lock().unwrap() = Some(u);
+            return Ok(());
+        }
+        _ => {}
+    }
+    let (half, key) = (HALF.lock().unwrap().take(), LETTERS.get(&u).copied());
+    let letters: Vec<u16> = half.into_iter().chain([u]).collect();
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source().as_deref(), key.map_or(0, |k| k.code), down);
+        let shift = key.is_some_and(|k| k.shift);
+        CGEvent::set_flags(event.as_deref(), CGEventFlags(if shift { SHIFT.holds } else { 0 }));
+        unsafe { CGEvent::keyboard_set_unicode_string(event.as_deref(), letters.len() as _, letters.as_ptr()) };
+        post(event)?;
+        std::thread::sleep(Duration::from_micros(500))
+    }
+    Ok(())
+}
