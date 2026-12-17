@@ -96,3 +96,11 @@ pub fn hold(on: bool) -> Result<(), String> {
 pub fn wheel(lines: i32) -> Result<(), String> {
     let event = CGEvent::new_scroll_wheel_event2(source().as_deref(), CGScrollEventUnit::Line, 1, lines * 3, 0, 0);
     post(event)
+}
+
+/// Would a press at this point go to that window, or to another of its program?
+pub fn reaches(to: Point, top: Window) -> bool {
+    // Our own mark lets clicks through while the hand works. What does not answer is found out by pressing.
+    let there = Ax::everything().at(to).map(|e| e.pid());
+    there.is_none_or(|p| p == pid(top) || p == std::process::id())
+}
