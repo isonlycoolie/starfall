@@ -160,3 +160,63 @@
   border-radius: 16px;
   background: #fff;
 }
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 48px;
+  padding-inline: 18px 22px;
+}
+.check {
+  display: flex;
+  align-items: center;
+}
+.count {
+  margin-left: auto;
+  color: #444746;
+  font-size: 12px;
+}
+.back {
+  margin-right: 20px;
+}
+.group {
+  display: flex;
+  gap: 20px;
+  padding-right: 20px;
+  border-right: 1px solid #e0e3e7;
+}
+.kinds {
+  display: flex;
+  height: 56px;
+  border-bottom: 1px solid #eceff1;
+}
+.kinds span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 252px;
+  padding-left: 18px;
+  color: #444746;
+  font-weight: 500;
+}
+.kinds small {
+  padding: 0 8px;
+  border-radius: 9px;
+  background: #188038;
+  color: #fff;
+  font-size: 11px;
+  line-height: 17px;
+}
+.kinds [data-on],
+.kinds [data-on] svg {
+  color: #0b57d0;
+}
+.kinds [data-on]::after {
+  content: "";
+  position: absolute;
+  inset: auto 14px 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: #0b57d0;
+}
