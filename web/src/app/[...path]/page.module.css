@@ -1,0 +1,55 @@
+.page {
+  width: min(720px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+  padding-block: clamp(72px, 9vw, 128px);
+}
+.lead {
+  margin-top: 20px;
+  color: var(--soft);
+  font-size: clamp(19px, 2vw, 22px);
+  line-height: 1.45;
+}
+.page section {
+  margin-top: 52px;
+}
+.page h2 {
+  font-size: 24px;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.page section p {
+  margin-top: 12px;
+}
+.page ol {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  counter-reset: step;
+}
+.page li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 14px;
+  counter-increment: step;
+}
+.page li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--well);
+  font-size: 14px;
+  font-weight: 500;
+}
+.link {
+  display: inline-block;
+  margin-top: 16px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: #c4c4c4;
+  text-underline-offset: 5px;
+}
+.link:hover {
+  text-decoration-color: currentColor;
+}
