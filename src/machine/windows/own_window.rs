@@ -1,5 +1,5 @@
 //! What our windows need from Windows itself: where they stand, how they are dragged, where clicks go through.
-use crate::desktop::{frame, hwnd, Window};
+use crate::machine::desktop::{frame, hwnd, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::PhysicalPosition;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};

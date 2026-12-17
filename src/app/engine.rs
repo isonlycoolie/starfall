@@ -2,10 +2,10 @@
 use crate::brain::{Choice, Pool};
 use crate::crew::{Event, Mail, Outcome, Report, Session, RULES};
 use crate::hand::Hand;
+use crate::machine::Point;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
-use windows::Win32::Foundation::POINT;
 
 /// How long the pointer takes to cross the screen.
 const GLIDE: Duration = Duration::from_millis(12);
@@ -23,7 +23,7 @@ pub enum News {
 }
 
 type Tell = Arc<dyn Fn(News) + Send + Sync>;
-type OnMove = Arc<dyn Fn(POINT, POINT) + Send + Sync>;
+type OnMove = Arc<dyn Fn(Point, Point) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Engine {
@@ -66,7 +66,7 @@ fn recall(past: &[(String, String)], words: &str) -> String {
 }
 
 fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Tell, on_move: OnMove) {
-    let mut pool = Pool::new(choice, RULES, 1);
+    let mut pool = Pool::new(choice, &RULES, 1);
     let asked = Arc::new(AtomicUsize::new(0));
     let begin = |pool: &Arc<Pool>| {
         let mut hand = Hand::new(GLIDE);
@@ -123,7 +123,7 @@ fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Te
                 if *pool.choice() != choice {
                     drop(session.take());
                     fresh = true;
-                    pool = Pool::new(choice, RULES, 1);
+                    pool = Pool::new(choice, &RULES, 1);
                     session = Some(begin(&pool))
                 }
             }

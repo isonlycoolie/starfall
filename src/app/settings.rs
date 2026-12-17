@@ -1,6 +1,6 @@
 //! What the person chose, kept between starts. Nothing about their work is.
-use super::secret;
 use crate::brain::{Choice, Plan};
+use crate::machine::secret;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 

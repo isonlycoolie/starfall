@@ -5,11 +5,8 @@ mod engine;
 mod home;
 mod listening;
 mod own_key;
-mod secret;
 mod settings;
-mod shortcut;
-mod star;
-mod window;
+pub(crate) mod star;
 
 slint::include_modules!();
 

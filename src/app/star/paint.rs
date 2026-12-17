@@ -1,6 +1,6 @@
 //! Drawing a streak, pixel by pixel.
+use crate::machine::{Point, Rect};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{POINT, RECT};
 
 const LIFE: Duration = Duration::from_millis(430);
 /// How far the glow reaches from the line.
@@ -8,15 +8,15 @@ const REACH: f32 = 9.0;
 const HEAD: [f32; 3] = [190.0, 214.0, 255.0];
 const TAIL: [f32; 3] = [47.0, 107.0, 255.0];
 
-/// A picture with see-through pixels, in the order Windows wants them: blue, green, red, alpha, already multiplied.
+/// A picture with see-through pixels, in the order the system wants them: blue, green, red, alpha, already multiplied.
 pub struct Canvas<'a> {
     pub pixels: &'a mut [u8],
     pub width: i32,
     pub height: i32,
     /// Where its corner is on the desktop.
-    pub corner: POINT,
+    pub corner: Point,
     /// What has been drawn on.
-    pub touched: RECT,
+    pub touched: Rect,
 }
 
 impl Canvas<'_> {
@@ -31,9 +31,12 @@ impl Canvas<'_> {
             self.pixels[i + k] = (c * light + under * (1.0 - light)) as u8
         }
         let t = &mut self.touched;
-        *t = RECT { left: t.left.min(x), top: t.top.min(y), right: t.right.max(x + 1), bottom: t.bottom.max(y + 1) }
+        *t = Rect { left: t.left.min(x), top: t.top.min(y), right: t.right.max(x + 1), bottom: t.bottom.max(y + 1) }
     }
 }
+
+/// An area that grows with whatever is added to it.
+pub const NOTHING: Rect = Rect { left: i32::MAX, top: i32::MAX, right: 0, bottom: 0 };
 
 pub struct Streak {
     from: (f32, f32),
@@ -42,7 +45,7 @@ pub struct Streak {
 }
 
 impl Streak {
-    pub fn new(from: POINT, to: POINT) -> Streak {
+    pub fn new(from: Point, to: Point) -> Streak {
         Streak { from: (from.x as f32, from.y as f32), to: (to.x as f32, to.y as f32), born: Instant::now() }
     }
     pub fn alive(&self) -> bool {

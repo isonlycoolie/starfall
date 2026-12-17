@@ -1,6 +1,6 @@
 //! Asks a window to paint itself for us, so nothing lying over it is ever in the picture.
-use super::Picture;
-use crate::desktop::{family, hwnd, Window};
+use crate::machine::desktop::{family, hwnd, Window};
+use crate::sight::Picture;
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::*;

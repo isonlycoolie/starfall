@@ -1,5 +1,5 @@
 //! A clear sheet over the whole desktop that clicks pass through.
-use super::paint::Canvas;
+use crate::app::star::{Canvas, NOTHING};
 use windows::core::w;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -16,8 +16,6 @@ pub struct Sheet {
     drawn: RECT,
     shown: bool,
 }
-
-const NOTHING: RECT = RECT { left: i32::MAX, top: i32::MAX, right: 0, bottom: 0 };
 
 unsafe extern "system" fn on_message(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     DefWindowProcW(h, m, w, l)
@@ -120,7 +118,7 @@ impl Sheet {
         }
     }
     /// Windows sends every window a message now and then, and waits for it.
-    pub fn answer_windows(&self) {
+    pub fn answer_system(&self) {
         let mut m = MSG::default();
         while unsafe { PeekMessageW(&mut m, Some(self.window), 0, 0, PM_REMOVE) }.as_bool() {
             unsafe { DispatchMessageW(&m) };

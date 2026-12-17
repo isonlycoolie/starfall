@@ -1,9 +1,9 @@
 //! starfall from the command line.
 use starfall::brain::{Choice, Plan, Pool};
 use starfall::crew::{Event, Outcome, Session, RULES};
-use starfall::desktop::{open, programs, title, use_real_pixels};
 use starfall::feed::{Known, Watch};
 use starfall::hand::Hand;
+use starfall::machine::desktop::{open, programs, title, use_real_pixels};
 use starfall::sight::Sight;
 use std::time::{Duration, Instant};
 
@@ -37,7 +37,7 @@ fn go(mut args: Vec<String>) {
     choice.model = option("-m").unwrap_or(choice.model);
     choice.effort = option("-e").unwrap_or(choice.effort);
 
-    let pool = Pool::new(choice, RULES, 1);
+    let pool = Pool::new(choice, &RULES, 1);
     let start = Instant::now();
     let show = move |e: Event| {
         let at = start.elapsed().as_secs_f64();
