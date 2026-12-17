@@ -10,6 +10,7 @@ on:
     tags: ["v*"]
 permissions:
   contents: write
+  id-token: write # to show the storage who we are
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.windows }}-${{ inputs.mac }}
   cancel-in-progress: true
@@ -40,7 +41,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: tried, path: tried, retention-days: 3 }
       - uses: ./.github/actions/keep
-        with: { file: target/package/starfall-mac.dmg, token: "${{ github.token }}" }
+        with:
+          file: target/package/starfall-mac.dmg
+          token: ${{ github.token }}
+          role: ${{ vars.BUILDS_ROLE }}
+          region: ${{ vars.BUILDS_REGION }}
+          bucket: ${{ vars.BUILDS_BUCKET }}
 
   windows:
     if: inputs.windows || github.ref_type == 'tag'
@@ -66,4 +72,9 @@ jobs:
       - shell: powershell
         run: ./scripts/package.ps1 -Native
       - uses: ./.github/actions/keep
-        with: { file: target/package/starfall-windows.zip, token: "${{ github.token }}" }
+        with:
+          file: target/package/starfall-windows.zip
+          token: ${{ github.token }}
+          role: ${{ vars.BUILDS_ROLE }}
+          region: ${{ vars.BUILDS_REGION }}
+          bucket: ${{ vars.BUILDS_BUCKET }}
