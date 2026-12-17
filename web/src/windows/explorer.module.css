@@ -1,0 +1,72 @@
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  flex: none;
+  height: 40px;
+  padding-left: 8px;
+  background: #e4e9f0;
+}
+.tabs > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 224px;
+  height: 33px;
+  padding-inline: 12px;
+  border-radius: 8px 8px 0 0;
+  background: #f7f8fa;
+}
+.tabs b {
+  padding: 0 14px 6px;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: none;
+  height: 46px;
+  padding-inline: 16px;
+  background: #f7f8fa;
+}
+.path,
+.find {
+  height: 31px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e3e5e8;
+}
+.path {
+  flex: 1;
+}
+.path em {
+  margin-inline: 8px;
+  font-style: normal;
+}
+.find {
+  width: 230px;
+  color: #666;
+}
+.commands {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: none;
+  height: 42px;
+  padding-inline: 18px;
+  border-block: 1px solid #e6e8eb;
+  background: #f7f8fa;
+}
+.commands span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.commands i {
+  width: 1px;
+  height: 20px;
+  background: #d9dce0;
+}
