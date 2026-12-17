@@ -1,9 +1,9 @@
 //! Which of the person's accounts to use. Claude Code and Codex keep each one in a folder of its own,
 //! and say themselves which are signed in. Nothing in those folders is read.
-use super::Plan;
-use crate::machine::{locate, run::quietly};
+use super::trouble::{Kind, Trouble};
+use super::{program, Plan};
 use serde_json::Value;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Mutex;
 
 /// The ones that were signed in when we last looked, so that not every start has to ask.
@@ -15,6 +15,10 @@ fn habits(plan: Plan) -> (&'static str, &'static [&'static str], &'static str) {
         Plan::Claude => (".claude", &[".claude.json"], "CLAUDE_CONFIG_DIR"),
         _ => (".codex", &["auth.json", "config.toml"], "CODEX_HOME"),
     }
+}
+
+pub fn usual(plan: Plan) -> &'static str {
+    habits(plan).0
 }
 
 /// The usual one first, then every other, like `.claude-work`.
@@ -35,12 +39,8 @@ pub fn name(account: &str) -> &str {
 }
 
 /// Claude Code or Codex, set to one account.
-pub fn program(plan: Plan, account: &str) -> Result<Command, String> {
-    let found = match plan {
-        Plan::Claude => locate::claude().ok_or("Claude Code is not installed")?,
-        _ => locate::codex().ok_or("Codex is not installed")?,
-    };
-    let mut c = Command::new(found);
+pub fn program(plan: Plan, account: &str) -> Result<Command, Trouble> {
+    let mut c = Command::new(program::find(plan)?);
     // Started from inside another Claude session, it would take itself for a part of that one.
     for (name, _) in std::env::vars() {
         if name == "CLAUDECODE" || (name.starts_with("CLAUDE_") && name != "CLAUDE_CONFIG_DIR") {
@@ -48,7 +48,7 @@ pub fn program(plan: Plan, account: &str) -> Result<Command, String> {
         }
     }
     let (usual, _, folder) = habits(plan);
-    let home = std::env::home_dir().ok_or("there is no home folder")?;
+    let home = std::env::home_dir().ok_or(Trouble::of(plan, Kind::Broken, "there is no home folder"))?;
     if account != usual {
         c.env(folder, home.join(account));
     } else if std::env::var_os(folder).is_some_and(|f| accounts(plan).iter().any(|a| home.join(a) == *f)) {
@@ -62,30 +62,29 @@ pub fn program(plan: Plan, account: &str) -> Result<Command, String> {
 pub fn signed_in(plan: Plan, account: &str) -> Option<bool> {
     let mut c = program(plan, account).ok()?;
     let asked: [&str; 2] = if plan == Plan::Claude { ["auth", "status"] } else { ["login", "status"] };
-    let said = quietly(c.args(asked)).stdin(Stdio::null()).output().ok()?;
-    match plan {
-        Plan::Claude => serde_json::from_slice::<Value>(&said.stdout).ok()?["loggedIn"].as_bool(),
-        _ => said.status.code().filter(|c| *c < 2).map(|c| c == 0),
-    }
+    let (code, said) = program::ask(c.args(asked)).ok()?;
+    // Both end with 0 if they are signed in and with 1 if not. Claude Code also says it in words.
+    let in_words = said.find('{').and_then(|at| serde_json::from_str::<Value>(&said[at..]).ok());
+    in_words.and_then(|v| v["loggedIn"].as_bool()).or(Some(code).filter(|c| (0..2).contains(c)).map(|c| c == 0))
 }
 
 /// The account to start with: the wanted one, or without a wish the first that is signed in.
-pub fn pick(plan: Plan, wanted: &str) -> Result<String, String> {
+pub fn pick(plan: Plan, wanted: &str) -> Result<String, Trouble> {
     let mut all = accounts(plan);
     if all.iter().any(|a| a == wanted) {
         return Ok(wanted.into());
     }
-    if let Some(found) = FOUND.lock().unwrap()[plan as usize].clone() {
+    if let Some(found) = FOUND.lock().unwrap_or_else(|e| e.into_inner())[plan as usize].clone() {
         return Ok(found);
     }
     if all.len() > 1 {
         let asked: Vec<_> = all.iter().cloned().map(|a| std::thread::spawn(move || signed_in(plan, &a))).collect();
         let states: Vec<_> = asked.into_iter().map(|t| t.join().unwrap_or(None)).collect();
-        let best = best(&states).ok_or("None of your accounts is signed in. Sign in to one, then try again.")?;
+        let best = best(&states).ok_or(Trouble::of(plan, Kind::SignedOut, "none of the accounts is signed in"))?;
         all.swap(0, best)
     }
     let found = all.swap_remove(0);
-    FOUND.lock().unwrap()[plan as usize] = Some(found.clone());
+    FOUND.lock().unwrap_or_else(|e| e.into_inner())[plan as usize] = Some(found.clone());
     Ok(found)
 }
 
@@ -95,16 +94,9 @@ fn best(states: &[Option<bool>]) -> Option<usize> {
     first(Some(true)).or(first(None))
 }
 
-/// What to tell a person whose login ended.
-pub fn signed_out(plan: Plan, account: &str) -> String {
-    let (ai, program) = if plan == Plan::Claude { ("Claude", "claude") } else { ("ChatGPT", "codex") };
-    let which = if accounts(plan).len() > 1 { format!(" account “{}”", name(account)) } else { " account".into() };
-    format!("Your {ai}{which} is signed out. Run “{program}” in a terminal and sign in, then try again.")
-}
-
 /// Look again next time.
 pub fn forget(plan: Plan) {
-    FOUND.lock().unwrap()[plan as usize] = None
+    FOUND.lock().unwrap_or_else(|e| e.into_inner())[plan as usize] = None
 }
 
 #[cfg(test)]
