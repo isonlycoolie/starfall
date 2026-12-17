@@ -68,6 +68,9 @@ impl Settings {
         });
         for (name, c) in NAMES.iter().zip(&self.choices) {
             v[name] = json!({"model": c.model, "effort": c.effort});
+            if !c.account.is_empty() {
+                v[name]["account"] = json!(c.account)
+            }
             if !c.server.address.is_empty() {
                 v[name]["address"] = json!(c.server.address);
                 v[name]["key"] = json!(secret::lock(&c.server.key))
@@ -87,6 +90,7 @@ impl From<&Value> for Settings {
             let text = |key: &str| v[name][key].as_str().filter(|s| !s.is_empty()).map(String::from);
             c.model = text("model").unwrap_or(std::mem::take(&mut c.model));
             c.effort = text("effort").unwrap_or(std::mem::take(&mut c.effort));
+            c.account = text("account").unwrap_or_default();
             c.server.address = text("address").unwrap_or_default();
             c.server.key = text("key").and_then(|k| secret::unlock(&k)).unwrap_or_default()
         }
@@ -111,6 +115,7 @@ mod tests {
             ..Settings::default()
         };
         s.choice_mut().model = "some-model".into();
+        s.choices[0].account = ".claude-work".into();
         s.choice_mut().server = Server { address: "http://x/v1".into(), key: "sk-1".into() };
         let written = s.to_json();
         assert!(!written.to_string().contains("sk-1"));
