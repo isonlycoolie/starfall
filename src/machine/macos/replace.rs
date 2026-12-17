@@ -47,3 +47,42 @@ pub fn replace(package: &[u8], _version: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A copy of the app with the new parts in it.
+fn change(package: &[u8], app: &Path, new: &Path) -> Result<(), String> {
+    let from = app.to_string_lossy();
+    // The first takes no room and no time, where the disk can do that.
+    if run("/bin/cp", &["-c", "-R", &from], new).is_err() {
+        let _ = remove_dir_all(new);
+        run("/bin/cp", &["-R", &from], new)?
+    }
+    let inside = new.join("Contents");
+    let mut tar = Command::new("/usr/bin/tar")
+        .args(["-xzf", "-", "-C"])
+        .arg(&inside)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let given = tar.stdin.take().map(|mut i| i.write_all(package));
+    if !tar.wait().map_err(|e| e.to_string())?.success() || !matches!(given, Some(Ok(()))) {
+        return Err("it could not be unpacked".into());
+    }
+    run("/usr/bin/codesign", &["--verify", "--strict"], new)
+}
+
+fn swap(app: &Path, new: &Path, old: &Path) -> Result<(), String> {
+    rename(app, old).map_err(|e| e.to_string())?;
+    rename(new, app).map_err(|e| {
+        let _ = rename(old, app);
+        e.to_string()
+    })
+}
+
+/// Nothing of the old one stays.
+pub fn tidy() {}
+
+/// As another start of the same app: this one has not quite ended.
+pub fn start_again(program: &Path) {
+    if let Some(app) = program.ancestors().nth(3) {
+        let _ = Command::new("/usr/bin/open").arg("-n").arg(app).spawn();
+    }
+}
