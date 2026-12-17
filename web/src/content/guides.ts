@@ -55,7 +55,7 @@ export const guides: Record<string, Page> = {
       { title: "Start speaking", text: ["Choose the microphone, or press Ctrl Shift Space (Control Shift Space on a Mac). Your words appear as you say them. When you pause at the end of a sentence, starfall begins."] },
       { title: "Speak while it works", text: ["You do not have to wait. Correct it, add something, or say “stop”. starfall pauses, listens and goes on with what you meant."] },
       { title: "Head start", text: ["Turn it on in Settings, and opening and scrolling begin while you are still speaking. It is off at first."] },
-      { title: "Good to know", text: ["Voice understands English today. The sound never leaves your computer; only the written words go to your AI. If nothing is heard, check that starfall may use the microphone in the privacy settings of Windows or macOS."] },
+      { title: "Good to know", text: ["Voice understands English today. The sound never leaves your computer; only the written words go to your AI. The first time you speak, the voice takes a few seconds to load. If it cannot listen, starfall says why, and Settings shows whether your microphone is ready."] },
     ],
   },
   "/guides/shortcuts": {
