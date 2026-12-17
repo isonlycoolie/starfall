@@ -107,3 +107,66 @@
 .group:last-child {
   border: 0;
 }
+.tools {
+  position: absolute;
+  inset: 0 0 16px;
+}
+.name {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: #444;
+}
+.tool {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 24px;
+  height: 24px;
+  padding-inline: 3px;
+  border-radius: 4px;
+  color: #262626;
+  font-size: 12.500px;
+  transition: background-color 80ms;
+}
+.tool:has(.big) {
+  height: 68px;
+}
+.tool[data-on="true"] {
+  background: #e0e0e0;
+  box-shadow: inset 0 0 0 1px #9d9d9d;
+}
+.big {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 11.500px;
+  text-align: center;
+}
+.down {
+  flex: none;
+  opacity: 0.8;
+}
+.combo {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 23px;
+  padding-inline: 6px 5px;
+  border: 1px solid #8d8d8d;
+  border-radius: 3px;
+  background: #fff;
+}
+.coloured {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 18px;
+  border-bottom: 4px solid;
+  line-height: 13px;
+  font-size: 12px;
+}
