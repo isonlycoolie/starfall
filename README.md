@@ -97,6 +97,8 @@ Choose one in Settings:
 - **Your own key.** OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, or any address that speaks the OpenAI format.
 - **On your computer.** Ollama or LM Studio. No key is needed.
 
+If you have several Claude or Codex accounts, in folders like `.claude-work` or `.codex-work`, starfall uses one that is signed in. Settings lets you choose which.
+
 starfall never sees your Claude or ChatGPT login. Your provider’s own limits and prices apply.
 
 ### From the command line

@@ -65,3 +65,56 @@ pub fn signed_in(plan: Plan, account: &str) -> Option<bool> {
     }
 }
 
+/// The account to start with: the wanted one, or without a wish the first that is signed in.
+pub fn pick(plan: Plan, wanted: &str) -> Result<String, String> {
+    let mut all = accounts(plan);
+    if all.iter().any(|a| a == wanted) {
+        return Ok(wanted.into());
+    }
+    if let Some(found) = FOUND.lock().unwrap()[plan as usize].clone() {
+        return Ok(found);
+    }
+    if all.len() > 1 {
+        let asked: Vec<_> = all.iter().cloned().map(|a| std::thread::spawn(move || signed_in(plan, &a))).collect();
+        let states: Vec<_> = asked.into_iter().map(|t| t.join().unwrap_or(None)).collect();
+        let best = best(&states).ok_or("None of your accounts is signed in. Sign in to one, then try again.")?;
+        all.swap(0, best)
+    }
+    let found = all.swap_remove(0);
+    FOUND.lock().unwrap()[plan as usize] = Some(found.clone());
+    Ok(found)
+}
+
+/// One that is surely signed in, or else one that did not say.
+fn best(states: &[Option<bool>]) -> Option<usize> {
+    let first = |state| states.iter().position(|s| *s == state);
+    first(Some(true)).or(first(None))
+}
+
+/// What to tell a person whose login ended.
+pub fn signed_out(plan: Plan, account: &str) -> String {
+    let (ai, program) = if plan == Plan::Claude { ("Claude", "claude") } else { ("ChatGPT", "codex") };
+    let which = if accounts(plan).len() > 1 { format!(" account “{}”", name(account)) } else { " account".into() };
+    format!("Your {ai}{which} is signed out. Run “{program}” in a terminal and sign in, then try again.")
+}
+
+/// Look again next time.
+pub fn forget(plan: Plan) {
+    FOUND.lock().unwrap()[plan as usize] = None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_signed_in_account_is_used() {
+        assert_eq!(best(&[Some(false), Some(true), Some(true)]), Some(1));
+        assert_eq!(best(&[Some(false), None]), Some(1));
+        assert_eq!(best(&[Some(false), Some(false)]), None);
+    }
+    #[test]
+    fn accounts_have_the_names_people_gave_them() {
+        assert_eq!((name(".claude-work"), name(".codex-my-team"), name(".codex")), ("work", "my-team", "Default"));
+    }
+}

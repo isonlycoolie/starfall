@@ -1,4 +1,5 @@
 //! The AI side. Anything that can hold a conversation and stream its words can drive starfall.
+mod account;
 mod api;
 mod chatgpt;
 mod claude;
@@ -6,6 +7,7 @@ mod pipe;
 mod pool;
 mod service;
 
+pub use account::{accounts, name as account_name, pick as pick_account};
 pub use pool::Pool;
 pub use service::{first_choice, service_at, SERVICES};
 
@@ -53,6 +55,8 @@ impl std::fmt::Debug for Server {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Choice {
     pub plan: Plan,
+    /// Whose plan, when the person has several. Empty: whichever is signed in.
+    pub account: String,
     pub server: Server,
     pub model: String,
     /// How hard it thinks: low, medium or high.
@@ -73,13 +77,30 @@ impl Choice {
             Plan::ChatGpt => "gpt-6-luna",
             Plan::Api => "",
         };
-        Choice { plan, server: Server::default(), model: model.into(), effort: "low".into() }
+        Choice { plan, account: String::new(), server: Server::default(), model: model.into(), effort: "low".into() }
     }
     /// Starts the AI and waits until it has answered once, so the first real question does not pay for the start.
     pub fn start(&self, rules: &str) -> Result<Box<dyn Brain>, String> {
+        if self.plan == Plan::Api {
+            return self.warm("", rules);
+        }
+        let first = account::pick(self.plan, &self.account)?;
+        match self.warm(&first, rules) {
+            Err(_) if account::signed_in(self.plan, &first) == Some(false) => {}
+            done => return done,
+        }
+        // Another one may still be signed in, if the person leaves the choice to us.
+        account::forget(self.plan);
+        let next = account::pick(self.plan, &self.account)?;
+        if next != first {
+            return self.warm(&next, rules);
+        }
+        Err(account::signed_out(self.plan, &first))
+    }
+    fn warm(&self, account: &str, rules: &str) -> Result<Box<dyn Brain>, String> {
         let mut brain: Box<dyn Brain> = match self.plan {
-            Plan::Claude => Box::new(claude::Claude::start(&self.model, &self.effort, rules)?),
-            Plan::ChatGpt => Box::new(chatgpt::ChatGpt::start(&self.model, &self.effort, rules)?),
+            Plan::Claude => Box::new(claude::Claude::start(account, &self.model, &self.effort, rules)?),
+            Plan::ChatGpt => Box::new(chatgpt::ChatGpt::start(account, &self.model, &self.effort, rules)?),
             // Nothing has to start, so nothing is asked, or paid for, before the person asks.
             Plan::Api => return Ok(Box::new(api::Api::start(&self.server, &self.model, &self.effort, rules)?)),
         };
@@ -110,7 +131,7 @@ impl Choice {
     pub fn models(&self) -> Result<Vec<String>, String> {
         match self.plan {
             Plan::Claude => Ok(self.usual_models()),
-            Plan::ChatGpt => chatgpt::models(),
+            Plan::ChatGpt => chatgpt::models(&account::pick(self.plan, &self.account)?),
             Plan::Api => api::models(&self.server),
         }
     }
