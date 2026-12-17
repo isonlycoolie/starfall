@@ -52,3 +52,52 @@
   font-size: 14px;
   line-height: 1.45;
 }
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 56px;
+  height: 56px;
+  padding-inline: 14px;
+}
+.row:has(.words, .heard, .hint) {
+  padding-right: 20px;
+}
+.row > svg {
+  flex: none;
+  color: var(--dim);
+}
+.row > svg + svg,
+.clock + svg {
+  margin-left: 6px;
+}
+/* Of a long sentence, the newest words are the ones to see. */
+.heard {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.heard::after {
+  content: "";
+  flex: 1;
+}
+.words,
+.hint {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.hint {
+  color: var(--pale);
+  font-size: 14px;
+}
+.clock {
+  color: var(--pale);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
