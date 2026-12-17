@@ -265,3 +265,80 @@ impl Home {
             })
         });
     }
+}
+
+const NEITHER: &str = "That program is neither Claude Code nor Codex.";
+
+/// What the person can do about it on the settings page.
+fn actions(t: &Trouble) -> Vec<Fix> {
+    let mut all: Vec<Fix> = t.fixes().iter().copied().filter(|f| !matches!(f, Fix::Settings | Fix::Details)).collect();
+    all.retain(|f| *f != Fix::Again);
+    all.push(Fix::Again);
+    all
+}
+
+fn connection(s: &Settings, i: usize, health: &Health, signing: bool) -> Connection {
+    let (plan, choice) = (PLANS[i], &s.choices[i]);
+    let program = program::name(plan);
+    let name = match plan {
+        Plan::Claude => "Claude".into(),
+        Plan::ChatGpt => "ChatGPT".into(),
+        Plan::Api if choice.server.address.is_empty() => "Your own key".into(),
+        Plan::Api => choice.server.name(),
+    };
+    let note = match (health, plan) {
+        _ if signing => "Finish signing in in your browser".into(),
+        (Health::Looking, _) => "Looking".into(),
+        (Health::Fine, Plan::Api) => crate::brain::label(&choice.model),
+        (Health::Fine, _) => format!("Through {program} on this computer"),
+        (Health::Wrong(t), Plan::Api) => match t.kind {
+            Kind::Unset => "OpenAI, Google, OpenRouter, a local model and more".into(),
+            Kind::LocalOff => "It is not open on this computer".into(),
+            _ => "It does not answer".into(),
+        },
+        (Health::Wrong(t), _) => match t.kind {
+            Kind::Missing => format!("{program} was not found on this computer"),
+            Kind::SignedOut => format!("{program} is here, but signed out"),
+            _ => format!("{program} is here, but it does not start"),
+        },
+    };
+    let buttons: Vec<SharedString> = match health {
+        _ if signing => vec!["Stop waiting".into()],
+        Health::Wrong(t) if t.kind != Kind::Unset => {
+            let label = |f| if f == Fix::Again { "Look again".into() } else { t.label(f) };
+            actions(t).into_iter().map(|f| label(f).into()).collect()
+        }
+        _ => vec![],
+    };
+    Connection {
+        name: name.into(),
+        note: note.into(),
+        ready: *health == Health::Fine && !signing,
+        looking: *health == Health::Looking || signing,
+        actions: ModelRc::new(VecModel::from(buttons)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    #[test]
+    fn what_is_there_but_signed_out_is_nearer_than_what_is_not() {
+        let wrong = |plan, kind| Health::Wrong(Trouble::of(plan, kind, ""));
+        let health = [wrong(Plan::Claude, Kind::Missing), wrong(Plan::ChatGpt, Kind::SignedOut), Health::Looking];
+        // A local model that runs on this computer comes before both.
+        assert!(best(&health).is_some_and(|c| c.plan != Plan::Claude));
+    }
+    #[test]
+    fn every_state_of_an_ai_says_what_it_is_and_what_to_do() {
+        let s = Settings::default();
+        for kind in [Kind::Missing, Kind::Broken, Kind::SignedOut] {
+            let c = connection(&s, 1, &Health::Wrong(Trouble::of(Plan::ChatGpt, kind, "x")), false);
+            assert!(c.actions.row_count() > 1 && !c.ready && c.note.contains("Codex"), "{kind:?}");
+        }
+        let c = connection(&s, 1, &Health::Fine, true);
+        assert!(!c.ready && c.actions.row_count() == 1);
+    }
+}
