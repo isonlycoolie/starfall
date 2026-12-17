@@ -4,7 +4,7 @@ look
 ---
 key "cmd+n"
 wait "Untitled"
-type "Minutes of the meeting\nAsha, Juma & Neema: 12.500,- (50%) \"ok\" é ✓\n"
+type "Minutes of the meeting\nAsha, Juma & Neema: 12.500,- (50%) \"ok\" é\n"
 press "Format"
 wait "Font"
 look
@@ -15,6 +15,7 @@ key "cmd+b"
 look
 ---
 expect "bold" on
+expect "style" "Bold"
 pick "typeface" "Georgia"
 see
 ---
