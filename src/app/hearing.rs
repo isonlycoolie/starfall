@@ -124,3 +124,49 @@ impl Parts {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Shows these one after another, each in full. Tells what is put right at once, and how many words come after.
+    fn play(readings: &[&str]) -> Vec<(String, usize)> {
+        let parts = Parts::default();
+        let each = readings.iter().map(|sentence| {
+            let waiting = parts.correct(sentence);
+            let at_once = parts.shown.iter().collect::<Vec<_>>().join(" ");
+            while parts.one_more() {}
+            assert_eq!(parts.shown.iter().collect::<Vec<_>>().join(" "), *sentence);
+            (at_once, waiting)
+        });
+        each.collect()
+    }
+    fn is(at_once: &str, waiting: usize) -> (String, usize) {
+        (at_once.into(), waiting)
+    }
+
+    #[test]
+    fn only_new_words_are_added() {
+        let heard = ["Open", "Open Word.", "Open word and write a", "Open Word, and write a letter."];
+        assert_eq!(play(&heard), [is("", 1), is("Open", 1), is("Open word", 3), is("Open Word, and write a", 1)]);
+    }
+    #[test]
+    fn a_corrected_word_changes_in_its_place() {
+        let heard = ["I want to by a car", "I want to buy a car", "I want to buy a red car now"];
+        assert_eq!(play(&heard)[1..], [is("I want to buy a car", 0), is("I want to buy a red car", 1)]);
+        let heard = ["find me the the bus", "find me the bus", "find a bus"];
+        assert_eq!(play(&heard)[1..], [is("find me the bus", 0), is("find a bus", 0)]);
+    }
+    #[test]
+    fn it_may_turn_out_to_be_something_else() {
+        assert_eq!(play(&["one two three", "four five", "", "a a b a"])[1..], [is("", 2), is("", 0), is("", 4)]);
+    }
+    #[test]
+    fn words_still_to_come_are_not_lost() {
+        let parts = Parts::default();
+        parts.correct("Open Word and write");
+        parts.one_more();
+        assert_eq!(parts.correct("Open Word and write a letter"), 5);
+        while parts.one_more() {}
+        assert_eq!(parts.shown.row_count(), 6);
+    }
+}
