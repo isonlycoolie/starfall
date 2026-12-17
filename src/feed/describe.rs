@@ -1,6 +1,6 @@
 //! One control in a few words.
 use super::{Control, Kind};
-use windows::Win32::Foundation::RECT;
+use crate::machine::Rect;
 
 pub(crate) fn cut(s: &str, most: usize) -> String {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -12,7 +12,7 @@ pub(crate) fn cut(s: &str, most: usize) -> String {
 }
 
 /// `frame` is the window's own rectangle: points are told from its corner.
-pub(super) fn describe(c: &Control, frame: RECT) -> String {
+pub(super) fn describe(c: &Control, frame: Rect) -> String {
     let mut line = format!("{} {}", c.kind.word(), cut(&c.name, 110));
     if c.kind == Kind::Link {
         // Where a link leads is long and rarely needed; its words say what it is.

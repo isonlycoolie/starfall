@@ -1,17 +1,18 @@
 //! Is a control really what lies under a point, or is something over it?
-use super::{Control, Reader};
+use super::Reader;
+use crate::feed::Control;
+use crate::machine::Point;
 use windows::core::Result;
-use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Accessibility::*;
 
 const MOST_STEPS: usize = 40;
 
 impl Reader {
     /// The name of whatever covers the control at this point. None if it can be pressed there.
-    pub fn covering(&self, c: &Control, at: POINT) -> Option<String> {
+    pub fn covering(&self, c: &Control, at: Point) -> Option<String> {
         let there = unsafe { self.uia.ElementFromPoint(at) }.ok()?;
         // A part of it, or a whole it is part of, is still it: many programs only answer for one of the two.
-        if self.is_within(&there, &c.el).unwrap_or(true) || self.is_within(&c.el, &there).unwrap_or(true) {
+        if self.is_within(&there, &c.el.0).unwrap_or(true) || self.is_within(&c.el.0, &there).unwrap_or(true) {
             return None;
         }
         Some(unsafe { there.CurrentName() }.unwrap_or_default().to_string())

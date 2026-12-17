@@ -1,6 +1,6 @@
 //! What one conversation has been told so far.
 use super::Control;
-use crate::desktop::Window;
+use crate::machine::desktop::Window;
 use std::collections::{HashMap, HashSet};
 
 pub struct Known {

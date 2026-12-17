@@ -1,13 +1,15 @@
 //! Reads a window in one round trip.
-use super::{Control, Kind};
-use crate::desktop::{hwnd, Window};
+use super::element::{kind, Element};
+use crate::feed::{middle, worth_telling, Control, Kind};
+use crate::machine::desktop::{family, hwnd, Window};
+use crate::machine::Point;
 use windows::core::{Interface, Result, BSTR};
 use windows::Win32::System::{Com::*, Ole::*, Variant::VARIANT};
 use windows::Win32::UI::Accessibility::*;
 
 pub struct Reader {
-    pub(crate) uia: IUIAutomation,
-    pub(super) wanted: IUIAutomationCacheRequest,
+    pub(super) uia: IUIAutomation,
+    wanted: IUIAutomationCacheRequest,
     any: IUIAutomationCondition,
 }
 
@@ -56,12 +58,7 @@ impl Reader {
     pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool)> {
         let mut found = vec![];
         self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, w, false, &mut found)?;
-        let arriving = found.last().is_some_and(|c| {
-            c.kind == Kind::Doc && !c.out_of_view && c.rect.bottom - c.rect.top > 200 && !c.writable()
-        });
-        let silent = |c: &Control| c.name.is_empty() && c.value.is_empty();
-        let shown = |c: &Control| !(silent(c) && matches!(c.kind, Kind::Text | Kind::Area | Kind::Image));
-        Ok((found.into_iter().filter(shown).collect(), arriving))
+        Ok(worth_telling(found))
     }
     /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is
     /// in view is walked; the rest is there as text (see `page`).
@@ -86,7 +83,7 @@ impl Reader {
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
         self.find(w, &self.name_is(name)?)
     }
-    pub(crate) fn name_is(&self, name: &str) -> Result<IUIAutomationCondition> {
+    fn name_is(&self, name: &str) -> Result<IUIAutomationCondition> {
         unsafe { self.uia.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(BSTR::from(name))) }
     }
     fn find(&self, w: Window, which: &IUIAutomationCondition) -> Result<Vec<Control>> {
@@ -97,10 +94,49 @@ impl Reader {
             Ok(each.collect::<Result<Vec<_>>>()?.into_iter().flatten().collect())
         }
     }
+    /// Something on a page that carries these words and can be used.
+    pub(crate) fn usable_at(&self, page: &Control, words: &str) -> Option<Control> {
+        self.find_text(page, words).ok().flatten()
+    }
+    fn find_text(&self, page: &Control, words: &str) -> Result<Option<Control>> {
+        unsafe {
+            let mut el = page.el.whole()?.FindText(&BSTR::from(words), false, true)?.GetEnclosingElement()?;
+            let up = self.uia.ControlViewWalker()?;
+            // The words are inside the link or button, a few steps down.
+            for _ in 0..5 {
+                let c = control(el.BuildUpdatedCache(&self.wanted)?, page.window)?;
+                if let Some(c) = c.filter(|c| !c.kind.is_label() && c.kind != Kind::Image) {
+                    return Ok(Some(c));
+                }
+                el = up.GetParentElement(&el)?
+            }
+            Ok(None)
+        }
+    }
+    /// Where a choice of an open list is. The list may open inside the control or in a window of its own.
+    pub(crate) fn option_at(&self, c: &Control, option: &str) -> Option<Point> {
+        let named = self.name_is(option).ok()?;
+        let windows = family(c.window).into_iter();
+        let mut roots = vec![c.el.0.clone()];
+        roots.extend(windows.filter_map(|w| unsafe { self.uia.ElementFromHandle(hwnd(w)) }.ok()));
+        roots.iter().find_map(|root| unsafe {
+            let item = root.FindFirst(TreeScope_Descendants, &named).ok()?;
+            let kind = item.CurrentControlType().ok()?;
+            if kind != UIA_ListItemControlTypeId && kind != UIA_MenuItemControlTypeId {
+                return None;
+            }
+            if item.CurrentIsOffscreen().is_ok_and(|b| b.as_bool()) {
+                let p = item.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+                let _ = p.and_then(|p| p.ScrollIntoView());
+                std::thread::sleep(std::time::Duration::from_millis(60))
+            }
+            item.CurrentBoundingRectangle().ok().filter(|r| r.right > r.left).map(middle)
+        })
+    }
 }
 
-pub(super) unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
-    let Some(kind) = Kind::of(el.CachedControlType()?) else { return Ok(None) };
+unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
+    let Some(kind) = kind(el.CachedControlType()?) else { return Ok(None) };
     let (out_of_view, rect) = (el.CachedIsOffscreen()?.as_bool(), el.CachedBoundingRectangle()?);
     if !out_of_view && rect.right <= rect.left {
         return Ok(None);
@@ -122,7 +158,7 @@ pub(super) unsafe fn control(el: IUIAutomationElement, window: Window) -> Result
         focused,
         rect,
         window,
-        el,
+        el: Element(el),
     }))
 }
 

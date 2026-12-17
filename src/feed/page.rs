@@ -1,11 +1,5 @@
 //! Pages and documents as text: all of it in one call, however long, in view or not.
-use super::{read::control, Control, Kind, Reader, Reading};
-use windows::core::{Result, BSTR};
-use windows::Win32::UI::Accessibility::*;
-
-fn whole(page: &Control) -> Result<IUIAutomationTextRange> {
-    unsafe { page.el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?.DocumentRange() }
-}
+use super::{Control, Kind, Reader, Reading};
 
 impl Reading {
     fn pages(&self) -> impl Iterator<Item = &Control> {
@@ -14,9 +8,8 @@ impl Reading {
     /// Every word of the pages in view. Asked for only when needed, and only once per reading.
     pub fn text(&self) -> &str {
         self.text.get_or_init(|| {
-            let read = |p| whole(p).and_then(|r| unsafe { r.GetText(-1) }).unwrap_or_default().to_string();
             // Pictures and buttons stand in the text as one odd character.
-            self.pages().map(read).collect::<Vec<_>>().join("\n").replace('\u{fffc}', " ")
+            self.pages().map(|p| p.el.all_text()).collect::<Vec<_>>().join("\n").replace('\u{fffc}', " ")
         })
     }
     /// Each place the words are found, with what stands around them.
@@ -44,21 +37,6 @@ impl Reading {
 impl Reader {
     /// Something on a page that carries these words, in view or not. Much faster than looking through its controls.
     pub fn on_page(&self, r: &Reading, words: &str) -> Vec<Control> {
-        r.pages().filter_map(|p| self.usable_at(p, words).ok().flatten()).collect()
-    }
-    fn usable_at(&self, page: &Control, words: &str) -> Result<Option<Control>> {
-        unsafe {
-            let mut el = whole(page)?.FindText(&BSTR::from(words), false, true)?.GetEnclosingElement()?;
-            let up = self.uia.ControlViewWalker()?;
-            // The words are inside the link or button, a few steps down.
-            for _ in 0..5 {
-                let c = control(el.BuildUpdatedCache(&self.wanted)?, page.window)?;
-                if let Some(c) = c.filter(|c| !c.kind.is_label() && c.kind != Kind::Image) {
-                    return Ok(Some(c));
-                }
-                el = up.GetParentElement(&el)?
-            }
-            Ok(None)
-        }
+        r.pages().filter_map(|p| self.usable_at(p, words)).collect()
     }
 }

@@ -1,7 +1,8 @@
 //! A thread that only keeps the newest reading of one window, so nobody waits for one that could already exist.
 use super::{Control, Reader};
-use crate::desktop::{family, pid, Window};
 use crate::hand::person::quiet;
+use crate::machine::desktop::{family, pid, Window};
+use crate::machine::feed::TRUST;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -18,9 +19,9 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// Windows has announced no change since this was read.
+    /// The system has announced no change since this was read.
     pub fn still_true(&self) -> bool {
-        quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
+        self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
     }
 }
 

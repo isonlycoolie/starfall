@@ -1,7 +1,7 @@
 //! Writes down only what the conversation does not know yet.
 use super::describe::{cut, describe};
 use super::{find::matches_for, Control, Kind, Known, Reading};
-use crate::desktop::{frame, program_of, title};
+use crate::machine::desktop::{frame, program_of, title};
 use std::collections::HashSet;
 
 /// Out of view is still real, but a whole library would drown the conversation.
