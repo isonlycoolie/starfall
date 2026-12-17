@@ -1,12 +1,9 @@
 //! sherpa-onnx, loaded when it is needed: it finds where someone speaks, and turns that into words.
-use super::mic::RATE;
+use super::{PIECE, RATE};
+use crate::machine::library::{self, VOICE};
 use std::ffi::{c_char, c_void, CStr, CString};
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::null;
-use windows::core::{PCSTR, PCWSTR};
-use windows::Win32::Foundation::HMODULE;
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
 
 type Thing = *const c_void;
 
@@ -55,9 +52,10 @@ macro_rules! library {
     ($($name:ident = $symbol:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
         struct Library { $($name: unsafe extern "C" fn($($arg),*) $(-> $out)?),* }
         impl Library {
-            unsafe fn of(m: HMODULE) -> Option<Library> {
-                Some(Library { $($name: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(
-                    GetProcAddress(m, PCSTR(concat!("SherpaOnnx", $symbol, "\0").as_ptr()))?)),* })
+            unsafe fn of(from: &library::Library) -> Option<Library> {
+                let symbol = |name: &'static str| from.symbol(CStr::from_bytes_with_nul(name.as_bytes()).ok()?);
+                Some(Library { $($name: std::mem::transmute::<*const c_void, _>(
+                    symbol(concat!("SherpaOnnx", $symbol, "\0"))?)),* })
             }
         }
     };
@@ -103,12 +101,9 @@ unsafe impl Send for Recogniser {}
 impl Recogniser {
     pub fn start() -> Result<Recogniser, String> {
         let home = folder().ok_or("the voice is missing. Install starfall again.")?;
-        let file: Vec<u16> =
-            home.join("sherpa-onnx-c-api.dll").as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-        // Its neighbours must come from the same folder: Windows has an older one of the same name.
-        let module = unsafe { LoadLibraryExW(PCWSTR(file.as_ptr()), None, LOAD_WITH_ALTERED_SEARCH_PATH) };
-        let module = module.map_err(|e| format!("the voice part could not be loaded: {e}"))?;
-        let library = unsafe { Library::of(module) }.ok_or("the voice part is not the one expected")?;
+        let file = library::Library::open(&home.join(VOICE));
+        let file = file.map_err(|e| format!("the voice part could not be loaded: {e}"))?;
+        let library = unsafe { Library::of(&file) }.ok_or("the voice part is not the one expected")?;
 
         let (encoder, decoder) = (text(&home.join("encoder.int8.onnx"))?, text(&home.join("decoder.int8.onnx"))?);
         let (joiner, tokens) = (text(&home.join("joiner.int8.onnx"))?, text(&home.join("tokens.txt"))?);
@@ -136,7 +131,7 @@ impl Recogniser {
             threshold: 0.4,
             min_silence: 0.5,
             min_speech: 0.1,
-            window: super::mic::PIECE as i32,
+            window: PIECE as i32,
             max_speech: 25.0,
             gap: 0,
             rate: RATE as i32,

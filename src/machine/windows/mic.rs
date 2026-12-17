@@ -2,9 +2,8 @@
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
-pub const RATE: usize = 16_000;
-/// 32 ms: what the recogniser looks at in one go.
-pub const PIECE: usize = 512;
+use crate::voice::{PIECE, RATE};
+
 const PIECES: usize = 24;
 
 #[repr(C, packed(2))]

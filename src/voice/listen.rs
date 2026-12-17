@@ -1,8 +1,8 @@
 //! From sound to sentences, while the person goes on speaking.
-use super::mic::{Mic, PIECE, RATE};
 use super::recogniser::Recogniser;
 use super::turns::Turns;
-use super::Heard;
+use super::{Heard, PIECE, RATE};
+use crate::machine::mic::Mic;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 

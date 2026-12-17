@@ -1,12 +1,16 @@
 //! Listens for as long as the person wants, and tells what they say sentence by sentence.
 //! All of it happens on this computer: no sound ever leaves it.
 mod listen;
-mod mic;
 mod recogniser;
 mod turns;
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
+
+/// How many samples a second are heard.
+pub const RATE: usize = 16_000;
+/// 32 ms: what the recogniser looks at in one go.
+pub const PIECE: usize = 512;
 
 pub enum Heard {
     /// It listens from now on.
