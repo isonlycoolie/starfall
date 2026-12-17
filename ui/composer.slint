@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { Field } from "field.slint";
 import { Arrive, Icon, IconButton, Icons, Words } from "parts.slint";
 
 // A line of the menu.
@@ -51,7 +52,7 @@ export component Composer inherits Rectangle {
     callback leave;
     callback choose-model(int);
     callback choose-effort(int);
-    public function take-keyboard() { input.focus(); }
+    public function take-keyboard() { input.take-keyboard(); }
 
     border-radius: 22px;
     background: Theme.raised;
@@ -64,46 +65,15 @@ export component Composer inherits Rectangle {
         padding-left: 18px;
         padding-top: 16px;
         spacing: 8px;
-        Rectangle {
+        input := Field {
             vertical-stretch: 1;
-            min-height: min(input.preferred-height, 160px);
-            clip: true;
-            Words {
-                visible: input.text == "" && input.preedit-text == "";
-                width: 100%;
-                text: root.hearing != "" ? root.hearing : root.voice-note != "" ? root.voice-note
-                    : root.listening ? "Listening" : root.hint;
-                color: root.hearing != "" ? Theme.ink : Theme.faint;
-                wrap: word-wrap;
-                font-size: 15px;
-                x: 0;
-                y: 0;
-            }
-            input := TextInput {
-                // Long text scrolls so that the line being written stays in view.
-                y: min(0px, parent.height - self.preferred-height);
-                width: 100%;
-                height: max(parent.height, self.preferred-height);
-                single-line: false;
-                wrap: word-wrap;
-                color: Theme.ink;
-                selection-background-color: Theme.selection;
-                selection-foreground-color: Theme.ink;
-                font-family: Theme.font;
-                font-size: 15px;
-                accessible-label: "What should we do?";
-                key-pressed(event) => {
-                    if event.text == Key.Escape {
-                        root.leave();
-                        return accept;
-                    }
-                    if event.text == Key.Return && !event.modifiers.shift {
-                        root.send(self.text);
-                        return accept;
-                    }
-                    reject
-                }
-            }
+            min-height: self.wanted;
+            label: "What should we do?";
+            hint: root.hearing != "" ? root.hearing : root.voice-note != "" ? root.voice-note
+                : root.listening ? "Listening" : root.hint;
+            hint-color: root.hearing != "" ? Theme.ink : Theme.faint;
+            send(words) => { root.send(words); }
+            leave => { root.leave(); }
         }
         HorizontalLayout {
             height: 32px;
@@ -160,7 +130,7 @@ export component Composer inherits Rectangle {
                 icon: Icons.mic;
                 label: root.listening ? "Stop listening" : "Speak";
                 tint: root.listening ? Theme.mark : Theme.soft;
-                clicked => { input.focus(); root.listen(); }
+                clicked => { input.take-keyboard(); root.listen(); }
             }
             if !root.busy: IconButton {
                 icon: Icons.send;

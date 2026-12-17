@@ -9,7 +9,7 @@ use std::time::Duration;
 use windows::Win32::Foundation::RECT;
 
 /// The same numbers as in companion.slint: the window, and the room around the card for its shadow.
-const SIZE: (f32, f32) = (468.0, 330.0);
+const SIZE: (f32, f32) = (468.0, 390.0);
 const ROOM: f32 = 24.0;
 /// The card takes this long to change its shape.
 const CHANGING: Duration = Duration::from_millis(300);

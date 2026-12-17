@@ -1,6 +1,7 @@
 import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
 import { IconButton, Icons, Words } from "parts.slint";
+import { Field } from "field.slint";
 
 // What stays on the screen while starfall works or listens: the mark, breathing. It opens to say something, to ask,
 // or to be written to, and can be put anywhere.
@@ -31,7 +32,7 @@ export component Companion inherits Window {
     callback drag;
     callback shape-changed;
 
-    public function take-keyboard() { input.focus(); }
+    public function take-keyboard() { input.take-keyboard(); }
 
     property <bool> speaks: root.said != "";
     property <bool> opened: root.speaks || root.writing;
@@ -39,7 +40,9 @@ export component Companion inherits Window {
     property <bool> tells: root.telling != "" && !root.opened;
     // It keeps its width while words come and go: only opening and closing move it.
     property <length> wide: root.opened ? 420px : root.tells ? 340px : 56px;
-    property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + 56px : 56px;
+    property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + root.bar : 56px;
+    // The part one writes in.
+    property <length> bar: 56px + input.wanted - input.line;
     changed wide => { root.shape-changed(); }
     changed tall => { root.shape-changed(); }
 
@@ -50,7 +53,7 @@ export component Companion inherits Window {
     background: transparent;
     default-font-family: Theme.font;
     width: 468px;
-    height: 330px;
+    height: 390px;
 
     card := Rectangle {
         width: root.wide;
@@ -81,7 +84,7 @@ export component Companion inherits Window {
             clicked => {
                 if !self.gone {
                     root.writing = true;
-                    input.focus();
+                    input.take-keyboard();
                 }
             }
         }
@@ -140,44 +143,19 @@ export component Companion inherits Window {
             }
         }
 
-        Rectangle {
+        input := Field {
             visible: root.opened;
+            enabled: root.opened;
             x: 54px;
-            y: parent.height - 56px;
-            height: 56px;
-            width: max(0px, parent.width - 54px - 124px);
-            clip: true;
-            Words {
-                x: 0;
-                visible: input.text == "";
-                width: 100%;
-                overflow: elide;
-                text: root.hearing != "" ? root.hearing : root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
-                color: Theme.faint;
-                vertical-alignment: center;
-                height: 100%;
-            }
-            input := TextInput {
-                width: 100%;
-                height: 100%;
-                enabled: root.opened;
-                vertical-alignment: center;
-                single-line: true;
-                color: Theme.ink;
-                selection-background-color: Theme.selection;
-                selection-foreground-color: Theme.ink;
-                font-family: Theme.font;
-                font-size: Theme.text;
-                accessible-label: "Tell it more";
-                key-pressed(event) => {
-                    if event.text == Key.Escape {
-                        root.writing = false;
-                        return accept;
-                    }
-                    reject
-                }
-                accepted => { root.send(self.text); }
-            }
+            y: parent.height - self.height - (56px - self.line) / 2;
+            width: 420px - 54px - 124px;
+            height: self.wanted;
+            lines: 5;
+            font-size: Theme.text;
+            label: "Tell it more";
+            hint: root.hearing != "" ? root.hearing : root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
+            send(words) => { root.send(words); }
+            leave => { root.writing = false; }
         }
 
         if root.opened: IconButton {
