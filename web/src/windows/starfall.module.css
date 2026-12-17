@@ -109,3 +109,45 @@
 .composer i {
   position: relative;
 }
+/* The microphone, open. */
+.composer i[data-on="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--mark);
+  opacity: 0.12;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .composer .send {
+    transition:
+      background-color 160ms,
+      scale 120ms;
+  }
+  .composer i[data-on="true"]::before {
+    animation: hum 1.3s ease-in-out infinite;
+  }
+  .word {
+    animation: hear 320ms ease-out;
+  }
+}
+@keyframes hum {
+  30% {
+    scale: 1.3;
+  }
+  55% {
+    scale: 1.05;
+  }
+  75% {
+    scale: 1.22;
+  }
+}
+@keyframes hear {
+  from {
+    opacity: 0;
+    color: var(--mark);
+  }
+  60% {
+    color: var(--mark);
+  }
+}
