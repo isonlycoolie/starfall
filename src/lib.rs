@@ -2,9 +2,9 @@
 pub mod app;
 pub mod brain;
 pub mod crew;
-pub mod desktop;
 pub mod feed;
 pub mod hand;
+pub mod machine;
 mod net;
 pub mod sight;
 pub mod voice;

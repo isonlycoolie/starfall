@@ -1,0 +1,21 @@
+//! Windows.
+pub(crate) mod capture;
+pub mod desktop;
+pub mod feed;
+pub(crate) mod hooks;
+pub(crate) mod keys;
+pub(crate) mod library;
+pub(crate) mod locate;
+pub(crate) mod mic;
+pub(crate) mod own_window;
+pub(crate) mod pointer;
+pub(crate) mod run;
+pub(crate) mod secret;
+pub(crate) mod sheet;
+pub(crate) mod shortcut;
+
+pub use windows::Win32::Foundation::{POINT as Point, RECT as Rect};
+
+pub const NAME: &str = "Windows";
+/// What the AI has to know about this system besides the rules.
+pub const RULES: &str = "";
