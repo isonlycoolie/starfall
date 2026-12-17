@@ -1,7 +1,6 @@
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { Closing } from "@/sections/Closing";
-import { Control } from "@/sections/Control";
 import { HandsFree } from "@/sections/HandsFree";
 import { Hero } from "@/sections/Hero";
 import { How } from "@/sections/How";
@@ -25,7 +24,6 @@ export default function Page() {
         <HandsFree />
         <Moods />
         <People />
-        <Control />
         <Questions />
         <Closing />
       </main>

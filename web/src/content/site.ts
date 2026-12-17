@@ -23,7 +23,6 @@ export const nav: Link[] = [
   { label: "How it works", href: "/#how" },
   { label: "Open source", href: "/#open-source" },
   { label: "Examples", href: "/#use" },
-  { label: "Control", href: "/#control" },
   { label: "Questions", href: "/#questions" },
 ];
 
@@ -34,7 +33,6 @@ export const footer: { title: string; links: Link[] }[] = [
       { label: "How it works", href: "/#how" },
       { label: "Hands-free use", href: "/#hands-free" },
       { label: "The companion", href: "/#companion" },
-      { label: "Control", href: "/#control" },
       { label: "Download", href: "/#get" },
     ],
   },
@@ -77,7 +75,7 @@ export const footer: { title: string; links: Link[] }[] = [
       { label: "Questions", href: "/#questions" },
       { label: "Voice", href: "/guides/voice" },
       { label: "Shortcuts", href: "/guides/shortcuts" },
-      { label: "Where your data goes", href: "/#leaves" },
+      { label: "Where your data goes", href: "/#questions" },
       { label: "Security", href: "/security" },
       { label: "Contact", href: "/contact" },
     ],
