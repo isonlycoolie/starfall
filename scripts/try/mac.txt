@@ -20,6 +20,7 @@ pick "typeface" "Georgia"
 see
 ---
 press "Format"
+wait "Make Plain Text"
 press "Font"
 wait "Show Fonts"
 look
