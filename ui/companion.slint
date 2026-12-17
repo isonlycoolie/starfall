@@ -19,6 +19,8 @@ export component Companion inherits Window {
     in property <bool> asks;
     in property <bool> busy;
     in property <bool> listening;
+    // What the voice is doing.
+    in property <string> voice-note;
     in-out property <bool> writing;
     in-out property <string> words <=> input.text;
     // The part that is there. Clicks go through everywhere else.
@@ -38,7 +40,7 @@ export component Companion inherits Window {
     property <bool> speaks: root.said != "";
     property <bool> opened: root.speaks || root.writing;
     property <bool> hears: root.hearing.length > 0;
-    property <string> telling: root.busy ? root.step : root.listening ? "Listening" : "";
+    property <string> telling: root.busy ? root.step : root.voice-note;
     property <bool> tells: (root.hears || root.telling != "") && !root.opened;
     // It keeps its width while words come and go: only opening and closing move it.
     property <length> wide: root.opened ? 420px : root.tells ? 340px : 56px;
@@ -174,7 +176,7 @@ export component Companion inherits Window {
             font-size: Theme.text;
             label: "Tell it more";
             hearing: root.hearing;
-            hint: root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
+            hint: root.voice-note != "" ? root.voice-note : root.asks ? "Answer" : "Tell it more";
             send(words) => { root.send(words); }
             leave => { root.writing = false; }
         }
