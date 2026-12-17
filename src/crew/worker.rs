@@ -31,7 +31,15 @@ pub struct Worker {
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
     /// Windows of the person's it was sent to. What they do there later is read only when the AI asks.
-    lent: HashSet<Window>,
+    pub(super) lent: HashSet<Window>,
+    /// Doing what the person said word for word, without the AI.
+    pub(super) direct: bool,
+    /// The last thing done that way, to do it again.
+    pub(super) last: Option<Action>,
+    /// What the AI has to hear first when it is asked next.
+    pub(super) meanwhile: String,
+    /// A press waits for the person's yes. This is the question.
+    pub(super) needs_yes: Option<String>,
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
@@ -96,6 +104,10 @@ impl Worker {
             typed: Typed::default(),
             coming: None,
             lent: HashSet::new(),
+            direct: false,
+            last: None,
+            meanwhile: String::new(),
+            needs_yes: None,
             helpers: 0,
             idle: 0,
             sight: None,
@@ -117,6 +129,7 @@ impl Worker {
 
     fn converse(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
         let mut text = self.brief(job);
+        self.last = None; // "again" would now mean what the AI does
         for _ in 0..MOST_TURNS {
             let (start, mut first) = (Instant::now(), None);
             let mut turn = Turn::default();
@@ -149,15 +162,29 @@ impl Worker {
     fn brief(&mut self, job: &str) -> String {
         let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
         let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
+        let done = std::mem::take(&mut self.meanwhile);
+        // A program that was opened ahead of the AI. It is as new to the person.
+        let opened = !done.is_empty() && !self.team.theirs.lock().unwrap().contains(&self.window);
+        let state = self.news(opened);
         if self.report.turns > 0 {
-            // What changed in its window since it last looked costs a few words here, and a whole turn if it has to ask.
-            let w = self.window;
-            let ours = w != 0 && self.known.has_met(w) && !self.lent.contains(&w) && exists(w) && !frozen(w);
-            let state = if ours { self.state(None, false) } else { String::new() };
-            return format!("OPEN WINDOWS, front first: {windows}\n{state}THE PERSON SAYS {job}");
+            return format!("OPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
-        format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\nJOB {job}")
+        format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{state}{done}JOB {job}")
+    }
+
+    /// What changed in its window since it last looked costs a few words, and a whole turn if it has to ask.
+    fn news(&mut self, opened: bool) -> String {
+        let w = self.window;
+        if opened && w == 0 && self.coming.is_some() {
+            return self.state(None, false);
+        }
+        let ours = (opened || self.known.has_met(w)) && !self.lent.contains(&w);
+        if w != 0 && ours && exists(w) && !frozen(w) {
+            self.state(None, false)
+        } else {
+            String::new()
+        }
     }
 
     /// What to tell the AI next, or how it ended.
@@ -168,6 +195,14 @@ impl Worker {
             (turn.end, turn.failed, self.needs_yes) = (None, None, None);
             self.team.consent.lock().unwrap().hear(&said.join("\n"));
             return Ok(interrupted(&said, &turn) + &self.state(None, false));
+        }
+        if let Some(question) = self.needs_yes.take() {
+            let left: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
+            self.meanwhile = format!(
+                "STOPPED before a press that needs their yes. They were asked: {question}\nLEFT UNDONE\n{}\n",
+                left.join("\n")
+            );
+            return Err(Outcome::Asks(question));
         }
         // Some give up before they have tried anything. Once, they are told that they can.
         let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x)) if !x.is_empty());
@@ -199,14 +234,6 @@ impl Worker {
             Some(Action::Find(words)) => find = Some(words),
             Some(Action::See(part)) => see = Some(part),
             _ => {}
-        if let Some(question) = self.needs_yes.take() {
-            let left: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
-            self.meanwhile = format!(
-                "STOPPED before a press that needs their yes. They were asked: {question}\nLEFT UNDONE\n{}\n",
-                left.join("\n")
-            );
-            return Err(Outcome::Asks(question));
-        }
         }
         let mut text = self.state(find.as_deref(), join);
         if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
@@ -274,7 +301,7 @@ impl Worker {
     }
 
     /// Does one action, giving way to the person as often as they need.
-    fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
+    pub(super) fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
         if let Action::Also(job) = a {
             if self.id != 1 {
                 return Err("only the first worker can start others".into());

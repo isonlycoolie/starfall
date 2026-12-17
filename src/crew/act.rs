@@ -158,7 +158,7 @@ impl Worker {
 
     fn type_text(&mut self, text: &str) -> Result<(), String> {
         self.ready_for_keys()?;
-        if !self.known.has_met(self.window) {
+        if !self.direct && !self.known.has_met(self.window) {
             // A program may have brought back something of the person's.
             let holds = |c: &Control| {
                 let place = matches!(c.kind, Kind::Doc | Kind::Field) && c.focused && !c.out_of_view;
