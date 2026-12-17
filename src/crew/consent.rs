@@ -87,3 +87,85 @@ const YES: [&str; 13] = [
 /// After these a yes is not a plain one.
 const BUT: [&str; 6] = ["but", "first", "wait", "change", "instead", "except"];
 
+fn words(s: &str) -> Vec<String> {
+    let plain = s.to_lowercase().replace('’', "'");
+    let inside = |c: char| c.is_alphanumeric() || c == '\'';
+    plain.split(|c| !inside(c)).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// What pressing something with this name would do that cannot be taken back.
+pub(super) fn risk_of(name: &str) -> Option<Risk> {
+    let name = words(name);
+    if name.len() > 7 {
+        return None; // a sentence that can be pressed, not a button
+    }
+    let name = name.join(" ");
+    BUTTONS.iter().find(|(_, names)| names.iter().any(|n| begins(&name, n))).map(|b| b.0)
+}
+
+fn begins(said: &str, with: &str) -> bool {
+    said.strip_prefix(with).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
+/// Did they say so, and nowhere that it should not be?
+fn asked_for(said: &[String], risk: Risk) -> bool {
+    let is_it = |w: &String| means(risk).contains(&w.as_str());
+    let places: Vec<usize> = (0..said.len()).filter(|i| is_it(&said[*i])).collect();
+    let denied = |i: &usize| said[i.saturating_sub(4)..*i].iter().any(|w| NO.contains(&w.as_str()));
+    !places.is_empty() && !places.iter().any(denied)
+}
+
+fn is_yes(said: &[String]) -> bool {
+    let has = |list: &[&str]| said.iter().any(|w| list.contains(&w.as_str()));
+    let all = said.join(" ");
+    YES.iter().any(|y| begins(&all, y)) && !has(&NO) && !has(&BUT)
+}
+
+/// What the person has agreed to in the job at hand.
+#[derive(Default)]
+pub(super) struct Consent {
+    said: Vec<String>,
+    granted: HashSet<Risk>,
+    /// What the question they were asked last is about.
+    asked: Vec<Risk>,
+}
+
+impl Consent {
+    /// A new job: what was agreed to before counts no more.
+    pub fn begin(&mut self, job: &str) {
+        *self = Consent { said: words(job), ..Default::default() }
+    }
+    /// They said more.
+    pub fn hear(&mut self, more: &str) {
+        self.said.push("|".into());
+        self.said.extend(words(more))
+    }
+    /// They answered the last question.
+    pub fn answer(&mut self, reply: &str) {
+        let about = std::mem::take(&mut self.asked);
+        if is_yes(&words(reply)) {
+            self.granted.extend(about)
+        }
+        self.hear(reply)
+    }
+    /// The AI asks them something in its own words.
+    pub fn question(&mut self, words_of_it: &str) {
+        let said = words(words_of_it);
+        let about = |r: &Risk| said.iter().any(|w| means(*r).contains(&w.as_str()));
+        self.asked = [Pay, Delete, Send].into_iter().filter(about).collect()
+    }
+    /// They are asked about exactly this.
+    pub fn ask_about(&mut self, risk: Risk) {
+        self.asked = vec![risk]
+    }
+    /// Money needs a yes of its own every time, however the job was put.
+    pub fn allows(&self, risk: Risk) -> bool {
+        self.granted.contains(&risk) || (risk != Pay && asked_for(&self.said, risk))
+    }
+    pub fn used(&mut self, risk: Risk) {
+        if risk == Pay {
+            self.granted.remove(&Pay);
+        }
+    }
+}
+
