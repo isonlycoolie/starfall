@@ -35,7 +35,8 @@ aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$provider" 
 trust='{"Version": "2012-10-17", "Statement": [{
   "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity", "Principal": {"Federated": "'"$provider"'"},
   "Condition": {"StringEquals": {"'"$issuer"':aud": "sts.amazonaws.com"},
-                "StringLike": {"'"$issuer"':sub": "'"$us"':ref:refs/*"}}}]}'
+                "StringLike": {"'"$issuer"':sub": [
+                  "'"$us"':ref:refs/heads/dev", "'"$us"':ref:refs/heads/main", "'"$us"':ref:refs/tags/v*"]}}}]}'
 if aws iam get-role --role-name "$role" >/dev/null 2>&1; then
   aws iam update-assume-role-policy --role-name "$role" --policy-document "$trust"
 else
@@ -48,6 +49,7 @@ aws iam put-role-policy --role-name "$role" --policy-name add-builds --policy-do
                  "Resource": "arn:aws:s3:::'"$bucket"'/builds/*"}]}'
 
 echo "== telling the workflow"
-gh variable set BUILDS_BUCKET --body "$bucket"
+# Not keys, but they name the account, and the logs of a public repository are public.
+gh secret set BUILDS_BUCKET --body "$bucket"
 gh variable set BUILDS_REGION --body "$region"
-gh variable set BUILDS_ROLE --body "arn:aws:iam::$account:role/$role"
+gh secret set BUILDS_ROLE --body "arn:aws:iam::$account:role/$role"

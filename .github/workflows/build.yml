@@ -44,9 +44,9 @@ jobs:
         with:
           file: target/package/starfall-mac.dmg
           token: ${{ github.token }}
-          role: ${{ vars.BUILDS_ROLE }}
+          role: ${{ secrets.BUILDS_ROLE }}
           region: ${{ vars.BUILDS_REGION }}
-          bucket: ${{ vars.BUILDS_BUCKET }}
+          bucket: ${{ secrets.BUILDS_BUCKET }}
 
   windows:
     if: inputs.windows || github.ref_type == 'tag'
@@ -75,6 +75,6 @@ jobs:
         with:
           file: target/package/starfall-windows.zip
           token: ${{ github.token }}
-          role: ${{ vars.BUILDS_ROLE }}
+          role: ${{ secrets.BUILDS_ROLE }}
           region: ${{ vars.BUILDS_REGION }}
-          bucket: ${{ vars.BUILDS_BUCKET }}
+          bucket: ${{ secrets.BUILDS_BUCKET }}
