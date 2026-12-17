@@ -1,4 +1,5 @@
 //! What the workers of one conversation share.
+use super::consent::Consent;
 use super::worker::Worker;
 use crate::brain::Pool;
 use crate::hand::{person, Hand};
@@ -62,6 +63,8 @@ pub struct Team {
     helpers: Mutex<Helpers>,
     bell: Condvar,
     pub mail: Arc<Mail>,
+    /// What the person agreed to. It counts for every worker.
+    pub(super) consent: Mutex<Consent>,
 }
 
 /// What the person says while the work goes on.
@@ -89,8 +92,21 @@ impl Team {
         tell: Box<dyn Fn(Event) + Send + Sync>,
     ) -> Team {
         let (theirs, owner) = Default::default();
-        let (queue, helpers, bell, free) = Default::default();
-        Team { programs, pool, tell, hand: Mutex::new(Some(hand)), free, queue, theirs, owner, helpers, bell, mail }
+        let (queue, helpers, bell, free, consent) = Default::default();
+        Team {
+            programs,
+            pool,
+            tell,
+            hand: Mutex::new(Some(hand)),
+            free,
+            queue,
+            theirs,
+            owner,
+            helpers,
+            bell,
+            mail,
+            consent,
+        }
     }
     pub fn take_hand(&self) -> Hand {
         self.queue.fetch_add(1, SeqCst);

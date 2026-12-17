@@ -165,7 +165,8 @@ impl Worker {
         // What the person says meanwhile comes before anything the AI meant to do.
         let said = if self.id == 1 { self.team.mail.take() } else { vec![] };
         if !said.is_empty() {
-            (turn.end, turn.failed) = (None, None);
+            (turn.end, turn.failed, self.needs_yes) = (None, None, None);
+            self.team.consent.lock().unwrap().hear(&said.join("\n"));
             return Ok(interrupted(&said, &turn) + &self.state(None, false));
         }
         // Some give up before they have tried anything. Once, they are told that they can.
@@ -184,7 +185,10 @@ impl Worker {
         }
         let (mut join, mut find, mut see) = (false, None, None);
         match turn.end {
-            Some(Action::Ask(question)) => return Err(Outcome::Asks(question)),
+            Some(Action::Ask(question)) => {
+                self.team.consent.lock().unwrap().question(&question);
+                return Err(Outcome::Asks(question));
+            }
             // "Done" counts only if everything before it held and what was typed is really there.
             Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
                 if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
@@ -195,6 +199,14 @@ impl Worker {
             Some(Action::Find(words)) => find = Some(words),
             Some(Action::See(part)) => see = Some(part),
             _ => {}
+        if let Some(question) = self.needs_yes.take() {
+            let left: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
+            self.meanwhile = format!(
+                "STOPPED before a press that needs their yes. They were asked: {question}\nLEFT UNDONE\n{}\n",
+                left.join("\n")
+            );
+            return Err(Outcome::Asks(question));
+        }
         }
         let mut text = self.state(find.as_deref(), join);
         if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
@@ -308,7 +320,7 @@ impl Turn {
         if line.is_empty() || line.starts_with("```") || self.end.is_some() || self.failed.is_some() {
             return;
         }
-        if person::stopped() {
+        if person::stopped() || w.needs_yes.is_some() {
             return self.undone.push(line.into());
         }
         let result = match Action::read(line) {
@@ -321,7 +333,7 @@ impl Turn {
                 }
                 self.acted = true;
                 let done = w.perform(line, &a);
-                if done.is_err() && person::stopped() {
+                if done.is_err() && (person::stopped() || w.needs_yes.is_some()) {
                     return self.undone.push(line.into());
                 }
                 self.last = line.into();

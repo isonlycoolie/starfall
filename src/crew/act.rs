@@ -1,6 +1,6 @@
 //! Carrying out one action.
-use super::{action::*, aim::Aim, worker::*};
-use crate::feed::{is_surface, middle, Control, Kind};
+use super::{action::*, aim::Aim, consent::*, worker::*};
+use crate::feed::{cut, is_surface, middle, Control, Kind};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{self, frame, front, launch, open, pid, title, visible};
 use crate::machine::{keys::for_the_system, Point};
@@ -43,7 +43,12 @@ impl Worker {
                 self.hand()?.scroll(at, *lines, w)?
             }
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
-                let (at, over) = match self.aim(t)? {
+                let aim = self.aim(t)?;
+                let risk = match a {
+                    Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
+                    _ => None,
+                };
+                let (at, over) = match aim {
                     Aim::Control(c) => (self.spot(&c)?, c.window),
                     Aim::Point(p) => (p, self.window),
                 };
@@ -54,6 +59,7 @@ impl Worker {
                     Action::Double(_) => hand.click(at, over).and_then(|_| hand.click(at, over))?,
                     _ => hand.click(at, over)?,
                 }
+                risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
             }
             Action::Set(t, text) => {
                 let c = self.control(t)?;
@@ -113,6 +119,30 @@ impl Worker {
         let w = *found.ok_or(format!("no window called {name:?} is open"))?;
         self.before = None;
         self.go_to(w)
+    }
+
+    /// The last look before a press that cannot be taken back. Without the person's yes it is not made.
+    fn may_press(&mut self, aim: &Aim) -> Result<Option<Risk>, String> {
+        let button = |c: &&Control| matches!(c.kind, Kind::Button | Kind::Link | Kind::Menu);
+        let name = match aim {
+            Aim::Control(c) => Some(&**c).filter(button).map(|c| c.name.clone()),
+            Aim::Point(p) => {
+                let r = self.eye.latest().filter(|r| r.window == self.window);
+                let there = |c: &&Control| {
+                    let b = &c.rect;
+                    !c.out_of_view && p.x >= b.left && p.x < b.right && p.y >= b.top && p.y < b.bottom
+                };
+                r.and_then(|r| r.controls.iter().filter(button).filter(there).last().map(|c| c.name.clone()))
+            }
+        };
+        let Some((name, risk)) = name.and_then(|n| risk_of(&n).map(|r| (n, r))) else { return Ok(None) };
+        let mut consent = self.team.consent.lock().unwrap();
+        if !consent.allows(risk) {
+            consent.ask_about(risk);
+            self.needs_yes = Some(format!("May I press {:?} in {:?}?", cut(&name, 60), cut(&title(self.window), 60)));
+            return Err("it needs their yes".into());
+        }
+        Ok(Some(risk))
     }
 
     /// Keys go to whatever the last press opened, so let it open first.
