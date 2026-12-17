@@ -38,3 +38,54 @@ pub(super) fn kind(id: UIA_CONTROLTYPE_ID) -> Option<Kind> {
 impl Element {
     fn its_value(&self) -> Result<IUIAutomationValuePattern> {
         unsafe { self.0.GetCurrentPatternAs(UIA_ValuePatternId) }
+    }
+    /// Where it is now, if anywhere.
+    pub fn rect(&self) -> Option<Rect> {
+        let r = unsafe { self.0.CurrentBoundingRectangle() }.ok()?;
+        (r.right > r.left && r.bottom > r.top).then_some(r)
+    }
+    pub fn out_of_view(&self) -> bool {
+        unsafe { self.0.CurrentIsOffscreen() }.is_ok_and(|b| b.as_bool())
+    }
+    pub fn scroll_into_view(&self) -> bool {
+        unsafe {
+            let p = self.0.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+            p.and_then(|p| p.ScrollIntoView()).is_ok()
+        }
+    }
+    pub fn has_keyboard(&self) -> bool {
+        unsafe { self.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
+    }
+    pub fn value(&self) -> String {
+        let v = self.its_value().and_then(|p| unsafe { p.CurrentValue() }).unwrap_or_default();
+        v.to_string().replace("\r\n", "\n")
+    }
+    pub fn writable(&self) -> bool {
+        self.its_value().and_then(|p| unsafe { p.CurrentIsReadOnly() }).map_or(true, |r| !r.as_bool())
+    }
+    pub fn is_on(&self) -> Option<bool> {
+        let p = unsafe { self.0.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) }.ok()?;
+        unsafe { p.CurrentToggleState() }.ok().map(|s| s == ToggleState_On)
+    }
+    /// What a list shows as chosen. Old ones only say it to whoever asks their window.
+    pub fn chosen(&self) -> String {
+        let own = unsafe { self.0.CurrentNativeWindowHandle() }.unwrap_or_default();
+        if own.is_invalid() {
+            return self.value();
+        }
+        let mut b = [0u16; 256];
+        let n = unsafe { SendMessageW(own, WM_GETTEXT, Some(WPARAM(256)), Some(LPARAM(b.as_mut_ptr() as isize))) };
+        String::from_utf16_lossy(&b[..(n.0 as usize).min(256)])
+    }
+    pub fn set_number(&self, v: f64) -> std::result::Result<(), String> {
+        let p = unsafe { self.0.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId) };
+        p.and_then(|p| unsafe { p.SetValue(v) }).map_err(|e| e.to_string())
+    }
+    pub(super) fn whole(&self) -> Result<IUIAutomationTextRange> {
+        unsafe { self.0.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?.DocumentRange() }
+    }
+    /// Every word in a page, in view or not.
+    pub fn all_text(&self) -> String {
+        self.whole().and_then(|r| unsafe { r.GetText(-1) }).unwrap_or_default().to_string()
+    }
+}
