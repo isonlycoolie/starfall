@@ -65,6 +65,8 @@ An action takes about 50 milliseconds. A turn of the AI costs a second or more. 
 
 `src/crew/direct` carries out simple requests itself. It cuts a sentence into steps and runs them only if every step is clear and every name fits exactly one control. If anything is unclear, the AI receives the whole sentence. If a step fails, the AI receives what was done and what was not.
 
+Opening and scrolling may begin before the sentence ends. A step counts only once the person has clearly gone on to the next one and it was understood the same way twice. Words that may take it back, such as “no” or “if”, prevent it. People can turn this off in Settings.
+
 ## Parallel work
 
 The AI can start another worker for a separate job with `also`. Each worker has its own window and its own conversation. They share one pointer, so they take turns using it.
