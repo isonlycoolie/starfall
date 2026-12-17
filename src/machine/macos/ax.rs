@@ -96,3 +96,97 @@ impl Names {
 impl Ax {
     pub fn program(pid: u32) -> Ax {
         Ax(unsafe { AXUIElement::new_application(pid as i32) })
+    }
+    pub fn everything() -> Ax {
+        static PATIENCE: Once = Once::new();
+        let all = unsafe { AXUIElement::new_system_wide() };
+        // A program that does not answer must not hold us up. Set here, it counts for all of them.
+        PATIENCE.call_once(|| {
+            unsafe { all.set_messaging_timeout(2.0) };
+        });
+        Ax(all)
+    }
+    pub fn ask(&self, name: &str) -> Result<CFRetained<CFType>, AXError> {
+        let mut v: *const CFType = std::ptr::null();
+        let e = unsafe { self.0.copy_attribute_value(&CFString::from_str(name), NonNull::from(&mut v)) };
+        match NonNull::new(v.cast_mut()) {
+            Some(v) if e == AXError::Success => Ok(unsafe { CFRetained::from_raw(v) }),
+            _ => Err(e),
+        }
+    }
+    pub fn get(&self, name: &str) -> Option<CFRetained<CFType>> {
+        self.ask(name).ok()
+    }
+    pub fn facts(&self, names: &Names) -> Option<Facts> {
+        let mut v: *const CFArray = std::ptr::null();
+        let how = AXCopyMultipleAttributeOptions(0);
+        // The list holds names of any kind as far as the system is concerned.
+        let wanted = unsafe { CFRetained::cast_unchecked::<CFArray>(names.0.clone()) };
+        let e = unsafe { self.0.copy_multiple_attribute_values(&wanted, how, NonNull::from(&mut v)) };
+        let v = NonNull::new(v.cast_mut()).filter(|_| e == AXError::Success)?;
+        let list = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(CFRetained::from_raw(v)) };
+        Some(Facts(list.iter().collect()))
+    }
+    pub fn text(&self, name: &str) -> String {
+        self.get(name).and_then(|v| text(&v)).unwrap_or_default()
+    }
+    pub fn yes(&self, name: &str) -> Option<bool> {
+        self.get(name).and_then(|v| yes(&v))
+    }
+    pub fn rect(&self) -> Option<Rect> {
+        rect(&*self.get("AXPosition")?, &*self.get("AXSize")?)
+    }
+    pub fn one(&self, name: &str) -> Option<Ax> {
+        self.get(name)?.downcast::<AXUIElement>().ok().map(Ax)
+    }
+    pub fn many(&self, name: &str) -> Vec<Ax> {
+        self.get(name).map(|v| elements(&v)).unwrap_or_default()
+    }
+    pub fn children(&self) -> Vec<Ax> {
+        self.many("AXChildren")
+    }
+    pub fn parent(&self) -> Option<Ax> {
+        self.one("AXParent")
+    }
+    pub fn role(&self) -> String {
+        self.text("AXRole")
+    }
+    /// Answers about a part of it, such as a piece of its text.
+    pub fn ask_about(&self, name: &str, part: &CFType) -> Option<CFRetained<CFType>> {
+        let mut v: *const CFType = std::ptr::null();
+        let name = CFString::from_str(name);
+        let e = unsafe { self.0.copy_parameterized_attribute_value(&name, part, NonNull::from(&mut v)) };
+        let v = NonNull::new(v.cast_mut()).filter(|_| e == AXError::Success)?;
+        Some(unsafe { CFRetained::from_raw(v) })
+    }
+    pub fn all_about(&self, name: &str, part: &CFType) -> Vec<Ax> {
+        self.ask_about(name, part).map(|v| elements(&v)).unwrap_or_default()
+    }
+    pub fn set(&self, name: &str, v: &CFType) -> bool {
+        unsafe { self.0.set_attribute_value(&CFString::from_str(name), v) == AXError::Success }
+    }
+    pub fn can_set(&self, name: &str) -> bool {
+        let mut can = 0u8;
+        let e = unsafe { self.0.is_attribute_settable(&CFString::from_str(name), NonNull::from(&mut can)) };
+        e == AXError::Success && can != 0
+    }
+    pub fn perform(&self, action: &str) -> bool {
+        unsafe { self.0.perform_action(&CFString::from_str(action)) == AXError::Success }
+    }
+    pub fn at(&self, p: Point) -> Option<Ax> {
+        let mut v: *const AXUIElement = std::ptr::null();
+        let e = unsafe { self.0.copy_element_at_position(p.x as f32 + 0.5, p.y as f32 + 0.5, NonNull::from(&mut v)) };
+        let v = NonNull::new(v.cast_mut()).filter(|_| e == AXError::Success)?;
+        Some(Ax(unsafe { CFRetained::from_raw(v) }))
+    }
+    pub fn pid(&self) -> u32 {
+        let mut pid = 0;
+        unsafe { self.0.pid(NonNull::from(&mut pid)) };
+        pid.max(0) as u32
+    }
+    pub fn window(&self) -> Option<u32> {
+        let mut w = 0;
+        let e = unsafe { _AXUIElementGetWindow(&self.0, &mut w) };
+        (e == AXError::Success && w != 0).then_some(w)
+    }
+}
