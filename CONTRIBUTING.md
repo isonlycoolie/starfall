@@ -48,6 +48,34 @@ starfall moves the real pointer and types on the real keyboard. When you try a c
 
 Format the code with `cargo fmt` before you commit.
 
+## Branches
+
+- **`main`** is what people download. Only `dev` is merged into it, by a maintainer, when a version is ready.
+- **`dev`** is where finished work comes together. Every pull request goes here.
+- **Your branch** starts from `dev`, in your fork, and holds one change. Name it after the work, such as `feat/read-tables` or `fix/lost-focus`.
+
+```bash
+git clone https://github.com/YOUR-NAME/starfall
+cd starfall
+git remote add upstream https://github.com/isonlycoolie/starfall
+git fetch upstream
+git switch -c fix/lost-focus upstream/dev
+```
+
+Nobody pushes to `main` or `dev` directly. A change goes in after its checks pass and a maintainer has approved it.
+
+## Limits
+
+They keep reviews quick and the people who use starfall safe.
+
+- One change for each pull request, and about 400 changed lines at most. Split larger work, or agree on it in an issue first.
+- No more than three open pull requests for each person at a time.
+- **Open an issue before** you add a dependency, contact a new address on the internet, ask the system for another permission, or change how consent, stopping, passwords or keys work.
+- The workflows that build and publish starfall are changed by maintainers only.
+- No programs, libraries or other binary files, no keys, and no screenshots with private information.
+
+Checks on a first contribution start after a maintainer has looked at it. They run without access to any key.
+
 ## Commits
 
 Write short, scoped messages that say what changed:
@@ -58,13 +86,13 @@ fix(feed): keep ids when a list reloads
 docs: explain the voice download
 ```
 
-Use `feat`, `fix`, `perf`, `test`, `docs`, `build` or `chore`, and the folder under `src` as the scope.
+Use `feat`, `fix`, `perf`, `test`, `docs`, `build`, `ci` or `chore`, and the folder under `src` as the scope. Keep the message to eight words and a commit to about 100 added lines.
 
 ## Pull requests
 
-1. Fork the repository and create a branch from the default branch.
+1. Fork the repository and create a branch from `dev`.
 2. Make the change and run the tests.
-3. Open the pull request and fill in the template. Say on which system you tried it and in which apps.
+3. Open the pull request against `dev` and fill in the template. Say on which system you tried it and in which apps.
 4. Answer the review. A maintainer merges it when it is ready.
 
 You may use AI tools to write code. You are responsible for the result: understand it, test it and be able to explain it.
