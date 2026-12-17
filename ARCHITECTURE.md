@@ -1,0 +1,84 @@
+# Architecture
+
+starfall connects three things: the state of the window in front of you, an AI that decides, and your pointer and keyboard.
+
+```mermaid
+flowchart LR
+  W[Window] -- controls and states --> F[Feed]
+  F -- what changed, as text --> A[Your AI]
+  A -- actions, line by line --> C[Crew]
+  C -- pointer and keyboard --> W
+```
+
+## Where things live
+
+```
+src/
+  feed      reads controls as states and tells the AI only what changed
+  brain     one trait, one adapter for each way to reach an AI
+  crew      carries out actions, waits, checks results, asks for consent
+  hand      the one pointer and keyboard, and noticing the person's own hand
+  sight     pictures of a window, when words are not enough
+  voice     listens, finds speech and turns it into words, on the computer
+  app       the windows, the settings and the falling star
+  machine   everything that differs between Windows and macOS
+ui/         the interface, in Slint
+scripts/    building, packaging, the voice download and trial runs
+```
+
+Two rules hold everywhere:
+
+- **No app is named in the engine.** It knows controls, not products. A fix for one app has to be a fix for the kind of control.
+- **Only `src/machine` knows the operating system.** `windows` and `macos` offer the same names. A third system would be a third folder.
+
+## One turn
+
+1. The AI writes actions, one per line. Each runs the moment its line is complete.
+2. A worker holds the pointer for the burst and then lets go.
+3. A separate thread keeps reading the window, so the new state is usually ready when it is needed.
+4. Only the differences go back: `+` is new, `~` has changed and `-` is gone.
+
+This is a whole job in one turn:
+
+```
+press "New"
+wait "Untitled"
+type "Minutes\n"
+key "ctrl+b"
+expect "Bold" on
+done "The new page is titled Minutes, in bold."
+```
+
+`wait` continues as soon as something appears. `expect` proves that something is true. `done` is refused if an action or an expectation before it failed. The full set of actions is in [`src/crew/rules.txt`](src/crew/rules.txt).
+
+## Why it is quick
+
+An action takes about 50 milliseconds. A turn of the AI costs a second or more. The design therefore saves turns:
+
+- The AI writes ahead, using names of things that will only appear after its earlier actions.
+- Checking happens in the same turn as the work, through `expect`.
+- What is in view is read first, and the rest behind it.
+- On Windows, programs announce their changes, so starfall does not wait a fixed time to be sure.
+- Claude Code and Codex are started with the app and kept ready.
+
+## Without the AI
+
+`src/crew/direct` carries out simple requests itself. It cuts a sentence into steps and runs them only if every step is clear and every name fits exactly one control. If anything is unclear, the AI receives the whole sentence. If a step fails, the AI receives what was done and what was not.
+
+## Parallel work
+
+The AI can start another worker for a separate job with `also`. Each worker has its own window and its own conversation. They share one pointer, so they take turns using it.
+
+## Consent
+
+`src/crew/consent.rs` runs immediately before a press. It recognizes buttons that pay, send or delete, and holds the press until the person has agreed. This check does not depend on the AI, which is also told to ask by itself. Its limits are described in [SECURITY.md](SECURITY.md).
+
+## Reaching an AI
+
+Anything that can hold a conversation and stream its words can drive starfall. The trait is one method, in `src/brain/mod.rs`:
+
+- `claude.rs` runs the person's own Claude Code, without its tools.
+- `chatgpt.rs` runs the person's own Codex, without its shell, web search and plug-ins.
+- `api.rs` speaks to any address that follows the OpenAI format, including local models.
+
+To add a service that follows that format, add one entry to `src/brain/service.rs`.
