@@ -56,7 +56,11 @@ pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {
             andEventID: again
         ];
         // It is needed for as long as we run.
-        std::mem::forget(door)
+        std::mem::forget(door);
+        // The first time there was no window yet to bring forward.
+        if let Some(open) = OPEN.get() {
+            open()
+        }
     })
 }
 
