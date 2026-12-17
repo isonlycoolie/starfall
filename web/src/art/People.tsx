@@ -58,3 +58,57 @@ export const Keys = () => (
   </svg>
 );
 
+const Lines = ({ x, y, widths, on }: { x: number; y: number; widths: number[]; on: number }) => (
+  <>
+    {widths.map((w, i) => (
+      <g key={i}>
+        {i === on && <rect x={x} y={y + i * 25 - 5} width="112" height="22" rx="7" fill="#2f6bff" />}
+        <rect x={x + 9} y={y + i * 25 + 3} width={w} height="6" rx="3" fill={i === on ? "#fff" : "#bcd3ee"} />
+        {i === on && <path d={`m${x + 99} ${y + i * 25 + 2} 4 4-4 4`} fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+      </g>
+    ))}
+  </>
+);
+
+/** The right line, in the right menu. */
+export const Menus = () => (
+  <svg {...box}>
+    <defs><filter id="lift" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="9" floodColor="#1b5fa8" floodOpacity="0.2" /></filter></defs>
+    <g filter="url(#lift)">
+      <rect x="22" y="42" width="128" height="158" rx="16" fill="#fff" />
+      <Lines x={30} y={58} widths={[52, 70, 40, 62, 48]} on={2} />
+    </g>
+    <g filter="url(#lift)">
+      <rect x="156" y="84" width="128" height="112" rx="16" fill="#fff" />
+      <Lines x={164} y={101} widths={[60, 44, 66]} on={1} />
+    </g>
+    <Fall id="down" d="M92 8C150 16 206 48 246 112" width={6} />
+    <Star x={250} y={122} size={44} fill="#bcd6ff" />
+    <Arrow x={250} y={122} size={1.25} />
+  </svg>
+);
+
+/** The same day, week after week, already done. */
+export const Weeks = () => (
+  <svg {...box}>
+    <defs><filter id="page" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#7a2fa0" floodOpacity="0.2" /></filter></defs>
+    <rect x="64" y="26" width="186" height="160" rx="20" fill="#dfa5f2" transform="rotate(7 150 110)" />
+    <rect x="58" y="26" width="186" height="160" rx="20" fill="#eac2f8" transform="rotate(3 150 110)" />
+    <g filter="url(#page)">
+      <rect x="50" y="28" width="192" height="164" rx="20" fill="#fff" />
+      <path d="M50 48a20 20 0 0 1 20-20h152a20 20 0 0 1 20 20v12H50Z" fill="#c565e6" />
+    </g>
+    <rect x="88" y="16" width="9" height="26" rx="4.500" fill="#7d2ea6" />
+    <rect x="195" y="16" width="9" height="26" rx="4.500" fill="#7d2ea6" />
+    <rect x="172" y="68" width="30" height="116" rx="12" fill="#eaf1ff" />
+    {[0, 1, 2, 3].flatMap((week) =>
+      [0, 1, 2, 3, 4, 5].map((day) =>
+        day === 4 ? (
+          <Star key={`${week}${day}`} x={187} y={84 + week * 28} size={23} />
+        ) : (
+          <circle key={`${week}${day}`} cx={day < 4 ? 72 + day * 29 : 220} cy={84 + week * 28} r="6" fill="#f0dcf7" />
+        ),
+      ),
+    )}
+  </svg>
+);
