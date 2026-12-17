@@ -19,5 +19,7 @@ pub(crate) mod shortcut;
 pub use windows::Win32::Foundation::{POINT as Point, RECT as Rect};
 
 pub const NAME: &str = "Windows";
+/// Some graphics drivers crash, or never come back.
+pub const DRIVERS_FAIL: bool = true;
 /// What the AI has to know about this system besides the rules.
 pub const RULES: &str = "";

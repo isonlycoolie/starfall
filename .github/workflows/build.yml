@@ -32,7 +32,16 @@ jobs:
             target
           key: mac-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
           restore-keys: mac-${{ hashFiles('Cargo.lock') }}-
+      # The one of the machine may ask for a password, and nobody is there to answer.
+      - name: A keychain of our own
+        run: |
+          security create-keychain -p "" checks.keychain
+          security set-keychain-settings checks.keychain
+          security unlock-keychain -p "" checks.keychain
+          security list-keychains -d user -s checks.keychain
+          security default-keychain -d user -s checks.keychain
       - run: cargo test --profile dist --locked --lib
+        timeout-minutes: 25
       - run: cargo build --profile dist --locked --bins
       - run: bash scripts/package.sh
       - if: inputs.try

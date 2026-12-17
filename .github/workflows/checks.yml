@@ -55,7 +55,17 @@ jobs:
             target
           key: checks-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --check
+      # The one of the machine may ask for a password, and nobody is there to answer.
+      - name: A keychain of our own
+        if: runner.os == 'macOS'
+        run: |
+          security create-keychain -p "" checks.keychain
+          security set-keychain-settings checks.keychain
+          security unlock-keychain -p "" checks.keychain
+          security list-keychains -d user -s checks.keychain
+          security default-keychain -d user -s checks.keychain
       - run: cargo test --locked --lib
+        timeout-minutes: 20
       - run: cargo check --locked --bins
 
   web:

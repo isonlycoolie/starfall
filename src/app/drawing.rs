@@ -1,7 +1,6 @@
 //! Some graphics drivers fail: the window never comes, or it stops answering. Then starfall draws without them, and
 //! remembers it until the next version.
-use crate::machine::replace;
-use crate::machine::run::keeps;
+use crate::machine::{replace, run::keeps, DRIVERS_FAIL};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
@@ -24,6 +23,9 @@ fn note(what: &str) {
 
 /// Before anything is drawn.
 pub fn prepare() {
+    if !DRIVERS_FAIL {
+        return;
+    }
     let last = file().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
     if last == STARTING || last == PLAIN {
         // The last one ended before it was seen to work.
@@ -35,6 +37,9 @@ pub fn prepare() {
 }
 /// It did not even begin. True if it is worth another try without the graphics driver.
 pub fn failed() -> bool {
+    if !DRIVERS_FAIL {
+        return false;
+    }
     let was_plain = std::env::var("SLINT_BACKEND").is_ok_and(|b| b == "winit-software");
     note(PLAIN);
     !was_plain
@@ -48,6 +53,9 @@ pub fn works() {
 
 /// Asks the window again and again whether it is still there.
 pub fn watch() {
+    if !DRIVERS_FAIL {
+        return;
+    }
     static ANSWERED: AtomicBool = AtomicBool::new(true);
     std::thread::spawn(|| {
         std::thread::sleep(PROVEN);

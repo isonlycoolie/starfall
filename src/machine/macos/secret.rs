@@ -2,11 +2,16 @@
 use security_framework::passwords::{get_generic_password, set_generic_password};
 
 const SERVICE: &str = if cfg!(test) { "starfall test" } else { "starfall" };
-const ACCOUNT: &str = "own key";
 const THERE: &str = "in the keychain";
 
+/// Tests run at the same time, so each has one of its own.
+fn account() -> String {
+    let test = std::thread::current().name().filter(|_| cfg!(test)).unwrap_or_default().to_string();
+    format!("own key{test}")
+}
+
 fn kept() -> Option<String> {
-    String::from_utf8(get_generic_password(SERVICE, ACCOUNT).ok()?).ok()
+    String::from_utf8(get_generic_password(SERVICE, &account()).ok()?).ok()
 }
 
 pub fn lock(secret: &str) -> Option<String> {
@@ -14,7 +19,7 @@ pub fn lock(secret: &str) -> Option<String> {
         return Some(String::new());
     }
     if kept().as_deref() != Some(secret) {
-        set_generic_password(SERVICE, ACCOUNT, secret.as_bytes()).ok()?
+        set_generic_password(SERVICE, &account(), secret.as_bytes()).ok()?
     }
     Some(THERE.into())
 }
