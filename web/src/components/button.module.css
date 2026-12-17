@@ -1,0 +1,42 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  padding-inline: 26px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms;
+}
+.button:hover {
+  background: #333;
+}
+.button[data-quiet="true"] {
+  background: var(--well);
+  color: var(--ink);
+}
+.button[data-quiet="true"]:hover {
+  background: #e8e8e8;
+}
+.button[data-small="true"] {
+  height: 38px;
+  padding-inline: 18px;
+  font-size: 14.5px;
+}
+.both {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .both {
+    display: grid;
+    width: min(100%, 340px);
+  }
+}
