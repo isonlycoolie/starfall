@@ -11,6 +11,16 @@ pub use system::*;
 
 use std::time::{Duration, Instant};
 
+/// Something the person has to allow in the system's settings, or not.
+pub struct Permission {
+    pub name: &'static str,
+    pub why: &'static str,
+    /// Nothing works without it.
+    pub needed: bool,
+    pub given: fn() -> bool,
+    pub ask: fn(),
+}
+
 /// Asks again and again until it is so. False if it still is not after `ms`.
 pub(crate) fn until(ms: u64, mut so: impl FnMut() -> bool) -> bool {
     let start = Instant::now();

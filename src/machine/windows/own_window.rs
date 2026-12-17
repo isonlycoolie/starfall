@@ -14,6 +14,9 @@ pub fn handle(w: &slint::Window) -> Option<Window> {
     }
 }
 
+/// Starting the program again opens another window here, so there is nothing to notice.
+pub fn when_opened_again(_open: impl Fn() + Send + Sync + 'static) {}
+
 /// The part of the screen at this point that the taskbar leaves free.
 fn free_area(at: POINT) -> RECT {
     unsafe {

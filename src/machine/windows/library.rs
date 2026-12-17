@@ -9,6 +9,9 @@ use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD
 /// What the recogniser's library is called here.
 pub const VOICE: &str = "sherpa-onnx-c-api.dll";
 
+/// Where the voice is, seen from the folders above the program.
+pub const PLACES: &[&str] = &["voice"];
+
 pub struct Library(HMODULE);
 
 impl Library {

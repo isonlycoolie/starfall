@@ -8,6 +8,7 @@ pub(crate) mod library;
 pub(crate) mod locate;
 pub(crate) mod mic;
 pub(crate) mod own_window;
+pub(crate) mod permissions;
 pub(crate) mod pointer;
 pub(crate) mod run;
 pub(crate) mod secret;
