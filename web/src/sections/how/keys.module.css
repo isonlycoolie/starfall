@@ -1,0 +1,67 @@
+/* Keys of a keyboard. The card they lie on gives them --cap, --side and --cast. */
+.keys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.keys kbd {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 84px;
+  height: 78px;
+  padding: 0 18px 6px;
+  border-radius: 18px;
+  background: linear-gradient(#fff, var(--cap));
+  box-shadow:
+    inset 0 -6px 0 var(--side),
+    inset 0 0 0 1px rgb(0 0 0 / 0.05),
+    0 14px 30px var(--cast);
+  font: 500 19px var(--font-inter), sans-serif;
+  letter-spacing: -0.02em;
+}
+.keys kbd:last-child:not(:first-child) {
+  min-width: 168px;
+}
+.keys kbd[data-on="true"] {
+  translate: 0 4px;
+  box-shadow:
+    inset 0 -2px 0 var(--side),
+    inset 0 0 0 1px rgb(0 0 0 / 0.05),
+    0 4px 12px var(--cast);
+}
+/* What a press sends out. */
+.keys kbd::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid #fff;
+  border-radius: 20px;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .keys kbd {
+    transition:
+      translate 90ms,
+      box-shadow 90ms;
+  }
+  .keys kbd[data-on="true"]::after {
+    animation: spread 520ms ease-out;
+  }
+}
+@keyframes spread {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    inset: -16px;
+    border-radius: 32px;
+    opacity: 0;
+  }
+}
+@media (max-width: 480px) {
+  .keys {
+    zoom: 0.8;
+  }
+}
