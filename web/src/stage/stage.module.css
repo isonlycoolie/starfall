@@ -50,3 +50,51 @@
     aspect-ratio: 4 / 5;
   }
 }
+.screen {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1280px;
+  height: 800px;
+  transform-origin: 0 0;
+  visibility: hidden;
+  font-family: "Segoe UI Variable Text", "Segoe UI", var(--font-inter), sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: #1b1b1b;
+  background: #3f86b8 url("/wallpaper/mountains.jpg") center / cover;
+  background-image: image-set(
+    url("/wallpaper/mountains.avif") type("image/avif") 1x,
+    url("/wallpaper/mountains-2x.avif") type("image/avif") 2x,
+    url("/wallpaper/mountains.jpg") type("image/jpeg") 1x,
+    url("/wallpaper/mountains-2x.jpg") type("image/jpeg") 2x
+  );
+}
+.screen[data-ready="true"] {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screen[data-live="true"] {
+    transition: transform 900ms var(--ease);
+  }
+}
+.window {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  scale: 0.94;
+  transform-origin: 50% 90%;
+}
+.window[data-open="true"] {
+  opacity: 1;
+  scale: 1;
+}
+.companion[data-away="true"] {
+  opacity: 0;
+}
+.companion {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  transform-origin: 50% 100%;
+}
