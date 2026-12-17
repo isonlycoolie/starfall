@@ -91,3 +91,57 @@ impl Watch {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOUD: [f32; PIECE] = [0.05; PIECE];
+    /// What a real microphone gives while it filters out an empty room.
+    const EMPTY: [f32; PIECE] = [0.00006; PIECE];
+
+    #[test]
+    fn a_microphone_that_gives_nothing_is_named() {
+        let start = Instant::now();
+        let mut w = Watch::new(start);
+        assert!(!w.sound(&EMPTY, start + Duration::from_secs(7)));
+        assert!(w.sound(&EMPTY, start + Duration::from_secs(9)));
+        w.quiet(false, Some("Headset".into()));
+        assert_eq!(w.state().words(), "No sound yet from Headset");
+        assert!(!w.sound(&LOUD, start + Duration::from_secs(10)));
+        assert_eq!(*w.state(), State::Listening);
+    }
+    #[test]
+    fn someone_who_is_silent_is_not_a_fault_but_a_muted_microphone_is() {
+        let start = Instant::now();
+        let mut w = Watch::new(start);
+        w.sound(&LOUD, start);
+        assert!(w.sound(&EMPTY, start + Duration::from_secs(60)));
+        w.quiet(false, None);
+        assert_eq!(*w.state(), State::Listening);
+        w.quiet(true, None);
+        assert_eq!(*w.state(), State::Muted);
+        w.quiet(false, None);
+        assert_eq!(*w.state(), State::Listening);
+    }
+    #[test]
+    fn speech_without_words_is_said_and_a_cough_is_not() {
+        let mut w = Watch::new(Instant::now());
+        w.speaking(true);
+        assert_eq!(*w.state(), State::Hearing);
+        w.understood(false, RATE / 2);
+        assert_eq!(*w.state(), State::Listening);
+        w.understood(false, 2 * RATE);
+        w.speaking(false);
+        assert_eq!(*w.state(), State::Unclear);
+        w.understood(true, 2 * RATE);
+        assert_eq!(*w.state(), State::Listening);
+    }
+    #[test]
+    fn every_state_fits_the_small_window() {
+        let name = Some("Headset".into());
+        let all = [State::Loading(1), State::Loading(9), State::Loading(130), State::Hearing, State::Unclear];
+        for s in all.into_iter().chain([State::Muted, State::Nothing(None), State::Nothing(name)]) {
+            assert!(s.words().len() <= 44 && s.words() != "Listening", "{}", s.words())
+        }
+    }
+}
