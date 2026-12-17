@@ -60,3 +60,50 @@ impl Home {
         }
     }
 
+    /// A question that did not work out, as part of the conversation.
+    pub fn show_trouble(&self, t: Trouble, words: String, spent: SharedString) {
+        let fixes = t.fixes().to_vec();
+        let text = t.sentence().into();
+        self.said.push(Message { failed: true, text, note: spent, fixes: labels(&t, &fixes), ..Default::default() });
+        *self.helping.last.borrow_mut() = Some((t, fixes, words))
+    }
+    /// The AI works now: what they asked before can be asked again.
+    pub fn offer_again(&self) {
+        use Kind::*;
+        let mut last = self.helping.last.borrow_mut();
+        let Some((t, fixes, _)) = last.as_mut() else { return };
+        if !matches!(t.kind, Unset | Missing | Broken | SignedOut | LocalOff | BadKey) || *fixes == [Fix::Again] {
+            return;
+        }
+        *fixes = vec![Fix::Again];
+        let at = self.said.row_count().wrapping_sub(1);
+        if let Some(m) = self.said.row_data(at).filter(|m| m.failed) {
+            self.said.set_row_data(at, Message { fixes: labels(t, fixes), ..m })
+        }
+    }
+    fn ask_again(&self, words: String) {
+        // Its answer takes the place of the failure.
+        let at = self.said.row_count().wrapping_sub(1);
+        if self.said.row_data(at).is_some_and(|m| m.failed) {
+            self.said.remove(at);
+        }
+        self.begin(&words)
+    }
+    pub fn forget_trouble(&self) {
+        *self.helping.last.borrow_mut() = None
+    }
+
+    /// Something to know that belongs to no question. It stays until it is closed.
+    pub fn notice(&self, t: Trouble) {
+        self.app.set_notice(t.sentence().lines().next().unwrap_or("").into());
+        self.app.set_notice_fixes(labels(&t, t.fixes()));
+        *self.helping.notice.borrow_mut() = Some(t);
+        if self.app.get_page() != Page::Hello {
+            self.open()
+        }
+    }
+    pub fn close_notice(&self) {
+        self.app.set_notice("".into());
+        *self.helping.notice.borrow_mut() = None
+    }
+}
