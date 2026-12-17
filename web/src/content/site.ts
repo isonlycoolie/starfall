@@ -41,7 +41,7 @@ export const footer: { title: string; links: Link[] }[] = [
     links: [
       { label: "Compared with Skydive", href: "/#open-source" },
       { label: "Source code", href: site.repo },
-      { label: "Build from source", href: `${site.repo}#build` },
+      { label: "Build from source", href: `${site.repo}#get-started` },
       { label: "Releases", href: `${site.repo}/releases` },
       { label: "Report an issue", href: `${site.repo}/issues` },
     ],
