@@ -18,7 +18,10 @@ const find = async ({ params }: Props) => {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const { href, name, page } = await find(props);
   const title = `${name} | ${site.name}`;
-  return { title, description: page.lead, alternates: { canonical: href }, openGraph: { title, description: page.lead, url: href } };
+  // A page that describes itself loses the picture of the site, so it is named again.
+  const images = [{ url: "/opengraph-image.jpg", width: 1200, height: 630, alt: "The starfall logo in white on blue" }];
+  const openGraph = { title, description: page.lead, url: href, siteName: site.name, images };
+  return { title, description: page.lead, alternates: { canonical: href }, openGraph };
 }
 
 export default async function Text(props: Props) {

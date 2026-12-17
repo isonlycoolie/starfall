@@ -16,7 +16,7 @@ cp "$target/package/starfall-mac-update.tar.gz" "$work/site/"
 cp "$target/package/starfall-mac-update.tar.gz" "$work/site/starfall-windows-update.tar.gz"
 openssl genpkey -algorithm ed25519 -out "$work/key.pem"
 key=$(openssl pkey -in "$work/key.pem" -pubout -outform DER | tail -c 32 | base64)
-PUBLIC="$key" bash scripts/sign-update.sh "$work/site" "$work/key.pem"
+STARFALL_PUBLIC="$key" bash scripts/sign-update.sh "$work/site" "$work/key.pem"
 python3 -m http.server 4188 --bind 127.0.0.1 --directory "$work/site" > "$out/update-asked.txt" 2>&1 & server=$!
 
 echo "== an older one"
