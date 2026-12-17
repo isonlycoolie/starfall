@@ -45,6 +45,32 @@ windows = { version = "0.62.2", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "block2",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "std",
+  "NSApplication",
+  "NSColor",
+  "NSEvent",
+  "NSGraphics",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSScreen",
+  "NSView",
+  "NSWindow",
+] }
+objc2-application-services = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-foundation = "0.3.2"
+objc2-quartz-core = { version = "0.3.2", features = ["CALayer", "CATransaction"] }
+security-framework = "3.7"
+
 [build-dependencies]
 slint-build = "1.19.1"
 
