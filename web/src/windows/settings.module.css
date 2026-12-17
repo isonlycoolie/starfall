@@ -78,3 +78,91 @@
   border-radius: 2px;
   background: var(--accent);
 }
+.main {
+  flex: 1;
+  padding: 10px 28px 0 20px;
+}
+.main h4 {
+  height: 58px;
+  margin: 0 0 22px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.main h4 [data-dim="true"] {
+  color: var(--dim);
+}
+.main h4 [data-dim="true"]::after {
+  content: "›";
+  margin-inline: 14px;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 68px;
+  margin-bottom: 4px;
+  padding-inline: 20px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--card);
+}
+.row small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.row em {
+  font-style: normal;
+  font-size: 18px;
+}
+.drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 124px;
+  height: 32px;
+  padding-inline: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  font-weight: 400;
+}
+.drop em {
+  margin-top: -8px;
+}
+.switch {
+  width: 40px;
+  height: 20px;
+  border-radius: 10px;
+  border: 1px solid var(--dim);
+  background: radial-gradient(circle 6px at 10px 50%, var(--dim) 94%, transparent);
+}
+.switch[data-on="true"] {
+  border-color: var(--accent);
+  background: radial-gradient(circle 6px at 28px 50%, var(--card) 94%, transparent), var(--accent);
+}
+.menu {
+  position: absolute;
+  z-index: 1;
+  right: 14px;
+  top: 16px;
+  width: 132px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #fdfdfd;
+  color: #1b1b1b;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.1),
+    0 8px 20px rgb(0 0 0 / 0.18);
+}
+.menu span {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+.menu [data-near] {
+  background: #efefef;
+}
+.menu [data-on] {
+  box-shadow: inset 3px 0 #0067c0;
+}
