@@ -53,3 +53,61 @@
 .wide a:hover {
   background: var(--well);
 }
+.end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+.code {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  transition: background-color 140ms;
+}
+.code:hover {
+  background: rgb(0 0 0 / 0.06);
+}
+.more {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+}
+.menu {
+  position: fixed;
+  inset: 68px 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 8px var(--gutter) 28px;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 24px 40px rgb(0 0 0 / 0.08);
+}
+.menu::backdrop {
+  inset: 68px 0 0;
+  background: rgb(0 0 0 / 0.16);
+}
+.menu a {
+  display: block;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+@media (max-width: 900px) {
+  .inner {
+    grid-template-columns: 1fr auto;
+  }
+  .wide,
+  .code {
+    display: none;
+  }
+  .more {
+    display: grid;
+  }
+}
