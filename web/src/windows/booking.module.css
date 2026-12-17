@@ -82,3 +82,78 @@
   line-height: 36px;
 }
 
+.search {
+  position: absolute;
+  left: 86px;
+  top: 380px;
+  display: flex;
+  gap: 4px;
+  width: 1108px;
+  height: 59px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #ffb700;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+  color: #1a1a1a;
+}
+.header[data-home="false"] .search {
+  top: 128px;
+}
+.box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 13px;
+  border-radius: 4px;
+  background: #fff;
+}
+.box > svg {
+  flex: none;
+  color: #474747;
+}
+.box > span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.box small {
+  display: block;
+  color: #595959;
+  font-size: 12px;
+  line-height: 16px;
+}
+.box b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+}
+.box b[data-empty="true"] {
+  color: #595959;
+}
+.box u {
+  display: inline-block;
+  width: 1px;
+  height: 15px;
+  margin-left: 1px;
+  vertical-align: -2px;
+  background: #1a1a1a;
+}
+.box s {
+  margin-inline: 11px;
+  text-decoration: none;
+}
+.search > strong {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: #006ce4;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+}
+.search > strong[data-on="true"] {
+  background: #0057b8;
+}
