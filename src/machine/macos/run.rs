@@ -18,6 +18,11 @@ pub fn folders() -> Vec<PathBuf> {
     all
 }
 
+/// A Mac makes room by itself, so this is never the reason.
+pub fn free_memory() -> u64 {
+    u64::MAX
+}
+
 /// Where programs keep what they remember about a person.
 pub fn keeps() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))

@@ -2,9 +2,13 @@
 //! All of it happens on this computer: no sound ever leaves it.
 mod listen;
 mod recogniser;
+mod state;
 mod turns;
 
+pub use state::State;
+
 use crate::brain::{Kind, Trouble};
+use crate::machine::{mic, run::free_memory};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
@@ -14,9 +18,32 @@ pub const RATE: usize = 16_000;
 /// 32 ms: what the recogniser looks at in one go.
 pub const PIECE: usize = 512;
 
+/// What the model takes, in MB, and a little more for everything else.
+const MEMORY: u64 = 900;
+
+/// Everything that can be known without listening. The name of the microphone, if the voice can begin.
+/// `loaded`: the model is in the memory already.
+pub fn check(loaded: bool) -> Result<String, Trouble> {
+    mic::available()?;
+    if !recogniser::is_there() {
+        return Err(Trouble::new(Kind::Voice, "files are missing"));
+    }
+    let about = mic::about();
+    if about.muted {
+        return Err(Trouble::new(Kind::Muted, ""));
+    }
+    let free = free_memory();
+    if !loaded && free < MEMORY {
+        return Err(Trouble::new(Kind::Memory, format!("{free} MB free")));
+    }
+    Ok(about.name.unwrap_or_else(|| "your microphone".into()))
+}
+
 pub enum Heard {
-    /// It listens from now on.
-    Ready,
+    /// The microphone is open.
+    Open,
+    /// What it is doing now.
+    State(State),
     /// How loud they are, 0 to 1.
     Level(f32),
     /// Someone seems to speak, so whatever goes on should wait; or it was nothing, or they are done.

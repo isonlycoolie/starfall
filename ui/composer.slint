@@ -70,7 +70,7 @@ export component Composer inherits Rectangle {
             vertical-stretch: 1;
             min-height: self.wanted;
             label: "What should we do?";
-            hint: root.voice-note != "" ? root.voice-note : root.listening ? "Listening" : root.hint;
+            hint: root.voice-note != "" ? root.voice-note : root.hint;
             hearing: root.hearing;
             send(words) => { root.send(words); }
             leave => { root.leave(); }

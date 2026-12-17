@@ -57,6 +57,24 @@ const PLAIN_SOUND: u32 = u32::from_be_bytes(*b"lpcm");
 /// Whole numbers with a sign, packed.
 const WHOLE: u32 = 4 | 8;
 
+#[derive(Default)]
+pub struct About {
+    pub name: Option<String>,
+    pub muted: bool,
+}
+/// Nothing a Mac would tell us here is needed: whether starfall may hear is asked before.
+pub fn about() -> About {
+    About::default()
+}
+
+/// May we hear it? Someone who was not asked yet is asked when they first speak.
+pub fn available() -> Result<(), Trouble> {
+    if microphone::answer() == Answer::No {
+        return Err(Trouble::new(Kind::Blocked, ""));
+    }
+    Ok(())
+}
+
 pub struct Mic {
     queue: Queue,
     /// What was heard and not read yet. The system writes here from its own thread.
@@ -75,7 +93,7 @@ extern "C" fn on_sound(with: *mut c_void, queue: Queue, b: *mut Buffer, _: *cons
 impl Mic {
     pub fn open() -> Result<Mic, Trouble> {
         if microphone::ask_and_wait() == Answer::No {
-            return Err(Trouble::new(Kind::Microphone, "not allowed"));
+            return Err(Trouble::new(Kind::Blocked, ""));
         }
         let format = Format {
             rate: RATE as f64,

@@ -2,6 +2,13 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.3
+
+- Says "Listening" only once it really hears you
+- Shows when the voice is loading, and why it cannot listen
+- Asks for your microphone, and starts once you allow it
+- Checks your voice by itself in Settings
+
 ## 0.1.2
 
 - Buttons keep working after you move the window

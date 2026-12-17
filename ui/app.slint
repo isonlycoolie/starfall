@@ -57,6 +57,8 @@ export component App inherits Window {
     in property <bool> api-wrong;
     in property <bool> api-busy;
 
+    in property <string> voice-says;
+    in property <[string]> voice-fixes;
     in property <string> version;
     in property <string> version-says;
     in property <News> news;
@@ -93,6 +95,7 @@ export component App inherits Window {
     callback flip-ahead;
     callback choose-look(int);
     callback look-for-update;
+    callback voice-help(int);
     callback update-now;
     callback update-later;
 
@@ -205,6 +208,9 @@ export component App inherits Window {
             ahead: root.ahead;
             shortcut: root.shortcut;
             version: root.version;
+            voice-says: root.voice-says;
+            voice-fixes: root.voice-fixes;
+            voice-help(i) => { root.voice-help(i); }
             version-says: root.version-says;
             address <=> root.address;
             key <=> root.key;

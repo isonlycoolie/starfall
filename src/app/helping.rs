@@ -16,7 +16,7 @@ pub struct Helping {
     notice: RefCell<Option<Trouble>>,
 }
 
-fn labels(t: &Trouble, fixes: &[Fix]) -> ModelRc<SharedString> {
+pub(super) fn labels(t: &Trouble, fixes: &[Fix]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(fixes.iter().map(|f| t.label(*f).into()).collect::<Vec<_>>()))
 }
 
@@ -50,7 +50,9 @@ impl Home {
             (Fix::SignIn, Some(plan)) => self.sign_in(plan),
             (Fix::Get, Some(plan)) => show_page(program::page(plan)),
             (Fix::Choose, _) => self.choose_program(),
-            (Fix::Microphone, _) => permissions::show_microphone(),
+            (Fix::Microphone, _) => self.ask_for_microphone(),
+            (Fix::Sound, _) => permissions::show_sound(),
+            (Fix::Listen, _) => self.listen(),
             (Fix::Download, _) => show_page(PAGE),
             (Fix::Restart, _) => self.restart(),
             (Fix::Details, _) => self.app.invoke_copy(details(t).into()),

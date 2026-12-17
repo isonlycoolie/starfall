@@ -1,6 +1,6 @@
 [package]
 name = "starfall"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 rust-version = "1.95"
 description = "Gives the AI you already pay for a pointer and a keyboard"
@@ -32,12 +32,16 @@ slint = { version = "1.19.1", default-features = false, features = [
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
+  "Win32_Devices_FunctionDiscovery",
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
   "Win32_Security",
   "Win32_Storage_Packaging_Appx",
   "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
   "Win32_System_LibraryLoader",
   "Win32_System_Ole",
   "Win32_System_Registry",
@@ -49,6 +53,7 @@ windows = { version = "0.62.2", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ] }
 
