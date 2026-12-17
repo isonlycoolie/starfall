@@ -26,11 +26,27 @@ impl Session {
         let worker = Worker::new(1, team.clone())?;
         Ok(Session { team, worker, brain, asked: false })
     }
+    /// What is being said, as far as it is known. An answer is waited for; "" if nothing came of it.
+    pub fn ahead(&mut self, words: &str) {
+        if words.is_empty() {
+            self.worker.forget_early()
+        } else if !self.asked {
+            self.look_around();
+            self.worker.ahead(words)
+        }
+    }
+    /// Whose windows are whose, before anything new begins.
+    fn look_around(&self) {
+        person::clear_stop();
+        // A program begun early may only now show its window. That one is not the person's.
+        if self.worker.early.done.is_empty() {
+            let theirs = visible().into_iter().filter(|w| !self.team.has_owner(*w));
+            *self.team.theirs.lock().unwrap() = theirs.collect()
+        }
+    }
     /// A job, or a reply to what the last one asked. `earlier` is what an AI that is new to it must know.
     pub fn ask(&mut self, text: &str, earlier: &str) -> (Outcome, Report) {
-        person::clear_stop();
-        let theirs = visible().into_iter().filter(|w| !self.team.has_owner(*w));
-        *self.team.theirs.lock().unwrap() = theirs.collect();
+        self.look_around();
         let (start, before) = (Instant::now(), self.worker.report);
         // A reply belongs to the one who asked.
         let simple = if self.asked {
