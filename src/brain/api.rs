@@ -1,14 +1,23 @@
 //! Any model behind an OpenAI-compatible address: a company's, a router's, or one running on this computer.
+use super::trouble::{Kind, Trouble};
+use super::wait::{self, Gone, THINK};
 use super::{service::can_talk, Brain, Server};
 use crate::net::agent;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
+use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
-use ureq::{http, Agent, Body};
+/// What comes back, one after the other.
+enum Heard {
+    Open,
+    Refused(u16, String),
+    Failed(ureq::Error),
+    Broke(String),
+    Line(String),
+}
 
 pub struct Api {
-    agent: Agent,
     server: Server,
     model: String,
     /// Left out once a server says it does not know it.
@@ -18,30 +27,40 @@ pub struct Api {
     said: Vec<Value>,
 }
 
-/// What went wrong, in words the person can act on.
-fn explain(status: u16, body: &str) -> String {
-    let v: Value = serde_json::from_str(body).unwrap_or_default();
-    let said = v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).unwrap_or("");
+/// What its answer means for the person. The status alone is not always enough.
+fn kind(status: u16, body: &str) -> Kind {
+    let low = body.to_lowercase();
     match status {
-        401 | 403 => "the key was not accepted".into(),
-        402 => "this account has no credit left".into(),
-        404 if said.is_empty() => "nothing answers at this address, or it has no such model".into(),
-        429 => format!("the service is busy or your limit is reached. {said}").trim().into(),
-        500.. => "the service has a problem right now".into(),
-        _ if said.is_empty() => format!("the service answered {status}"),
-        _ => said.chars().take(240).collect(),
+        // OpenAI answers like this when the credit is used up, and it is not the same as being too fast.
+        429 if low.contains("insufficient_quota") || low.contains("credit") => Kind::NoCredit,
+        400 if low.contains("api key") || low.contains("api_key") => Kind::BadKey,
+        400 | 413 if ["context_length", "context length", "too long"].iter().any(|w| low.contains(w)) => Kind::Long,
+        400 if low.contains("model") && (low.contains("not found") || low.contains("not exist")) => Kind::NoModel,
+        // Some services answer like this in countries they do not serve. No key helps against that.
+        403 if !low.contains("country") && !low.contains("region") && !low.contains("location") => Kind::BadKey,
+        _ => match Kind::of_status(Some(status.into())) {
+            Kind::SignedOut => Kind::BadKey,
+            kind => kind,
+        },
     }
 }
 
-fn unreachable(e: ureq::Error) -> String {
-    match e {
-        ureq::Error::BadUri(_) => "this is not an address".into(),
-        e => format!("the address could not be reached: {e}"),
+impl Server {
+    fn trouble(&self, kind: Kind, detail: impl Into<String>) -> Trouble {
+        // Nobody answers on this computer: then its program is not open. The internet has no part in it.
+        let kind = if kind == Kind::Offline && self.is_here() { Kind::LocalOff } else { kind };
+        Trouble { service: self.name(), ..Trouble::new(kind, detail) }
+    }
+    fn refused(&self, status: u16, body: &str) -> Trouble {
+        self.trouble(kind(status, body), format!("{status}: {}", body.chars().take(400).collect::<String>()))
+    }
+    fn unreachable(&self, e: ureq::Error) -> Trouble {
+        self.trouble(Kind::Offline, e.to_string())
     }
 }
 
 /// The models a server offers.
-pub fn models(server: &Server) -> Result<Vec<String>, String> {
+pub fn models(server: &Server) -> Result<Vec<String>, Trouble> {
     let mut ask = agent().get(format!("{}/models", server.base()));
     if server.address.contains("api.anthropic.com") {
         // Speaks like the others everywhere but here.
@@ -49,12 +68,14 @@ pub fn models(server: &Server) -> Result<Vec<String>, String> {
     } else if !server.key.is_empty() {
         ask = ask.header("Authorization", format!("Bearer {}", server.key))
     }
-    let mut r = ask.config().timeout_global(Some(Duration::from_secs(15))).build().call().map_err(unreachable)?;
-    let body = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    let mut r =
+        ask.config().timeout_global(Some(Duration::from_secs(15))).build().call().map_err(|e| server.unreachable(e))?;
+    let body = r.body_mut().read_to_string().map_err(|e| server.unreachable(e))?;
     if !r.status().is_success() {
-        return Err(explain(r.status().as_u16(), &body));
+        return Err(server.refused(r.status().as_u16(), &body));
     }
-    let v: Value = serde_json::from_str(&body).map_err(|_| "this address does not speak like an AI service")?;
+    let v: Value = serde_json::from_str(&body)
+        .map_err(|_| server.trouble(Kind::Other, "the address does not speak like an AI service"))?;
     let mut all: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
     // The newest first, where the service says how old they are.
     all.sort_by_key(|m| std::cmp::Reverse(m["created"].as_i64().unwrap_or(0)));
@@ -62,9 +83,9 @@ pub fn models(server: &Server) -> Result<Vec<String>, String> {
 }
 
 impl Api {
-    pub fn start(server: &Server, model: &str, effort: &str, rules: &str) -> Result<Api, String> {
+    pub fn start(server: &Server, model: &str, effort: &str, rules: &str) -> Result<Api, Trouble> {
         if server.address.trim().is_empty() || model.trim().is_empty() {
-            return Err("your own API needs an address and a model; set them in Settings".into());
+            return Err(Trouble::new(Kind::Unset, ""));
         }
         Ok(Api {
             agent: agent(),
