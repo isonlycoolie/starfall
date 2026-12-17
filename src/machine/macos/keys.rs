@@ -98,7 +98,7 @@ fn mark(code: u16) -> u64 {
 }
 
 fn stroke(k: Key, down: bool, with: u64) -> Result<(), String> {
-    let event = CGEvent::new_keyboard_event(source().as_deref(), k.code, down);
+    let event = CGEvent::new_keyboard_event(source(), k.code, down);
     CGEvent::set_flags(event.as_deref(), CGEventFlags(with | mark(k.code)));
     post(event)
 }
@@ -133,7 +133,7 @@ pub fn write(u: u16) -> Result<(), String> {
     let (half, key) = (HALF.lock().unwrap().take(), LETTERS.get(&u).copied());
     let letters: Vec<u16> = half.into_iter().chain([u]).collect();
     for down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source().as_deref(), key.map_or(0, |k| k.code), down);
+        let event = CGEvent::new_keyboard_event(source(), key.map_or(0, |k| k.code), down);
         let shift = key.is_some_and(|k| k.shift);
         CGEvent::set_flags(event.as_deref(), CGEventFlags(if shift { SHIFT.holds } else { 0 }));
         unsafe { CGEvent::keyboard_set_unicode_string(event.as_deref(), letters.len() as _, letters.as_ptr()) };

@@ -4,7 +4,7 @@ use super::{ax::Ax, Point};
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::*;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -23,12 +23,20 @@ const TWICE: Duration = Duration::from_millis(450);
 static HELD: AtomicBool = AtomicBool::new(false);
 static LAST: Mutex<Option<(Instant, Point, i64)>> = Mutex::new(None);
 
-pub(super) fn source() -> Option<CFRetained<CGEventSource>> {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    // What the person did just before must not hold back ours.
-    CGEventSource::set_local_events_suppression_interval(source.as_deref(), 0.0);
-    source
+/// Where our events say they come from. Making one takes longer than sending an event, so there is one.
+pub(super) fn source() -> Option<&'static CGEventSource> {
+    static SOURCE: LazyLock<Option<Source>> = LazyLock::new(|| {
+        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+        // What the person did just before must not hold back ours.
+        CGEventSource::set_local_events_suppression_interval(source.as_deref(), 0.0);
+        source.map(Source)
+    });
+    SOURCE.as_ref().map(|s| &*s.0)
 }
+struct Source(CFRetained<CGEventSource>);
+// It is only ever read.
+unsafe impl Send for Source {}
+unsafe impl Sync for Source {}
 
 pub(super) fn post(event: Option<CFRetained<CGEvent>>) -> Result<(), String> {
     let event = event.ok_or("macOS refused the input")?;
@@ -39,7 +47,7 @@ pub(super) fn post(event: Option<CFRetained<CGEvent>>) -> Result<(), String> {
 
 fn mouse(what: CGEventType, at: Point, button: Button, times: i64) -> Result<(), String> {
     let button = if button == Button::Left { CGMouseButton::Left } else { CGMouseButton::Right };
-    let event = CGEvent::new_mouse_event(source().as_deref(), what, at.into(), button);
+    let event = CGEvent::new_mouse_event(source(), what, at.into(), button);
     CGEvent::set_integer_value_field(event.as_deref(), CGEventField::MouseEventClickState, times);
     // No key of an earlier shortcut is held while we press.
     CGEvent::set_flags(event.as_deref(), CGEventFlags(0));
@@ -94,7 +102,7 @@ pub fn hold(on: bool) -> Result<(), String> {
 }
 
 pub fn wheel(lines: i32) -> Result<(), String> {
-    let event = CGEvent::new_scroll_wheel_event2(source().as_deref(), CGScrollEventUnit::Line, 1, lines * 3, 0, 0);
+    let event = CGEvent::new_scroll_wheel_event2(source(), CGScrollEventUnit::Line, 1, lines * 3, 0, 0);
     post(event)
 }
 
