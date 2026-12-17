@@ -45,3 +45,10 @@ windows = { version = "0.62.2", features = [
 
 [build-dependencies]
 slint-build = "1.19.1"
+
+# What people get: slower to build, smaller and quicker to start.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = true
