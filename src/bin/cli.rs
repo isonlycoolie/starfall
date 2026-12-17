@@ -1,5 +1,5 @@
 //! starfall from the command line.
-use starfall::brain::{Choice, Plan, Pool};
+use starfall::brain::{Choice, Plan, Pool, Server};
 use starfall::crew::{Event, Outcome, Session, RULES};
 use starfall::feed::{Known, Watch};
 use starfall::hand::Hand;
@@ -7,7 +7,7 @@ use starfall::machine::desktop::{open, programs, title, use_real_pixels};
 use starfall::sight::Sight;
 use std::time::{Duration, Instant};
 
-const HELP: &str = "starfall-cli go [--chatgpt] [-m model] [-e effort] [-v] <job>
+const HELP: &str = "starfall-cli go [--chatgpt | --at address] [-m model] [-e effort] [-v] <job>
 starfall-cli state <window title>    what the AI would be told about a window
 starfall-cli see <window title> <file.png>    what it would be shown if it asked
 starfall-cli programs                what this machine can open";
@@ -34,6 +34,9 @@ fn go(mut args: Vec<String>) {
         Some(args.remove(i))
     };
     let mut choice = if chatgpt { Choice::of(Plan::ChatGpt) } else { Choice::default() };
+    if let Some(address) = option("--at") {
+        choice = Choice { server: Server { address, key: String::new() }, ..Choice::of(Plan::Api) }
+    }
     choice.model = option("-m").unwrap_or(choice.model);
     choice.effort = option("-e").unwrap_or(choice.effort);
 
