@@ -184,3 +184,50 @@ impl Trouble {
         }
     }
 }
+
+/// What to send to someone who can help. Nothing the person asked for, no key, and not who they are.
+pub fn details(t: &Trouble) -> String {
+    let used = t.plan.map(|p| format!("{}: {}\n", program::name(p), program::describe(p))).unwrap_or_default();
+    let service = if t.service.is_empty() { String::new() } else { format!("service: {}\n", t.service) };
+    let (version, system) = (env!("CARGO_PKG_VERSION"), crate::machine::NAME);
+    format!("starfall {version}, {system}\n{:?}\n{service}{}", t.kind, without_secrets(&format!("{used}{}", t.detail)))
+}
+fn without_secrets(text: &str) -> String {
+    let home = std::env::home_dir().map(|h| h.to_string_lossy().into_owned()).unwrap_or_default();
+    // Inside JSON each backslash is written twice.
+    let text =
+        if home.is_empty() { text.into() } else { text.replace(&home.replace('\\', "\\\\"), "~").replace(&home, "~") };
+    let secret =
+        |w: &str| w.contains("sk-") || w.contains('@') || w.chars().filter(|c| c.is_alphanumeric()).count() > 48;
+    let words = text.split_inclusive([' ', '\n', '"', ',']);
+    words.map(|w| if secret(w) { "… " } else { w }).collect()
+}
+
+/// "2 h 10 min". Nothing, if it is over already.
+fn from_now(until: u64) -> Option<String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let minutes = until.checked_sub(now)?.div_ceil(60).max(1);
+    Some(match (minutes / 1440, minutes / 60 % 24, minutes % 60) {
+        (0, 0, m) => format!("{m} min"),
+        (0, h, m) => format!("{h} h {m} min"),
+        (1, h, _) => format!("1 day {h} h"),
+        (d, h, _) => format!("{d} days {h} h"),
+    })
+}
+
+impl std::fmt::Display for Trouble {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.sentence())
+    }
+}
+/// Said about the job itself, in words for the person.
+impl From<String> for Trouble {
+    fn from(words: String) -> Trouble {
+        Trouble::new(Kind::Job, words)
+    }
+}
+impl From<&str> for Trouble {
+    fn from(words: &str) -> Trouble {
+        words.to_string().into()
+    }
+}
