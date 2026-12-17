@@ -121,3 +121,38 @@ fn check(key: &str, what: &[u8], signature: &[u8]) -> Result<(), String> {
     key.verify(what, &signature).map_err(|_| "it is not signed by starfall".into())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_compact::{KeyPair, Seed};
+    use serde_json::json;
+
+    fn list(version: &str, voice: u64) -> Value {
+        json!({"version": version, "voice": voice, "news": ["One", "Two"],
+               replace::SYSTEM: {"file": "a.tar.gz", "signature": "AAAA"}})
+    }
+
+    #[test]
+    fn only_a_newer_version_is_offered() {
+        assert!(read(&list("0.1.0", VOICE), "0.1.0").is_none());
+        assert!(read(&list("0.1.9", VOICE), "0.2.0").is_none());
+        assert!(read(&list("latest", VOICE), "0.1.0").is_none());
+        let found = read(&list("0.1.10", VOICE), "0.1.9").unwrap();
+        assert_eq!((found.version.as_str(), found.news.len(), found.is_ours_to_do()), ("0.1.10", 2, true));
+    }
+    #[test]
+    fn another_voice_has_to_be_installed_by_hand() {
+        assert!(!read(&list("0.2.0", VOICE + 1), "0.1.0").unwrap().is_ours_to_do());
+    }
+    #[test]
+    fn only_what_the_key_signed_is_taken() {
+        let pair = |n| KeyPair::from_seed(Seed::new([n; 32]));
+        let key = BASE64_STANDARD.encode(*pair(1).pk);
+        let signed = |n, what: &[u8]| pair(n).sk.sign(what, None).to_vec();
+        assert!(check(&key, b"starfall", &signed(1, b"starfall")).is_ok());
+        assert!(check(&key, b"starfell", &signed(1, b"starfall")).is_err());
+        assert!(check(&key, b"starfall", &signed(2, b"starfall")).is_err());
+        assert!(check(&key, b"starfall", &[]).is_err());
+        assert!(check("", b"starfall", &signed(1, b"starfall")).is_err());
+    }
+}
