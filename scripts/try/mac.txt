@@ -49,7 +49,8 @@ type "https://example.com\n"
 wait "Example Domain"
 look
 ---
-press "Learn more|More information..."
+press "Learn more"
+wait "Example Domains|IANA"
 look
 ---
 use "Untitled"
