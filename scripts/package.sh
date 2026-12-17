@@ -31,6 +31,9 @@ for library in "$app"/Contents/Resources/voice/*.dylib; do sign "$library"; done
 sign "$app"
 codesign --verify --strict --verbose=2 "$app"
 
+# For those who have starfall already: everything but the voice models, which stay as they are.
+tar -czf "$out/starfall-mac-update.tar.gz" --exclude '*.onnx' --exclude tokens.txt -C "$app/Contents" .
+
 mkdir "$out/image"
 cp -R "$app" "$out/image/"
 ln -s /Applications "$out/image/Applications"

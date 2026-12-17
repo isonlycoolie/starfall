@@ -2,8 +2,8 @@
 use super::home::{on_window, Home};
 use super::own_key::describe;
 use super::settings::{Settings, API, PLANS};
-use super::{Connection, Theme};
-use crate::brain::{label, service_at, Choice, Plan, SERVICES};
+use super::{Connection, Item, Theme};
+use crate::brain::{account_name, accounts, label, pick_account, service_at, Choice, Plan, SERVICES};
 use crate::sight;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -34,6 +34,16 @@ impl Home {
                 if let Some(model) = model {
                     h.change(|s| s.choice_mut().model = model)
                 }
+            })
+        });
+        app.on_choose_account(|i| {
+            on_window(move |h| {
+                // The first leaves it to us.
+                let account = accounts(h.settings.borrow().choice().plan)
+                    .get((i as usize).wrapping_sub(1))
+                    .cloned()
+                    .unwrap_or_default();
+                h.change(|s| s.choice_mut().account = account)
             })
         });
         app.on_choose_effort(|i| {
@@ -75,6 +85,7 @@ impl Home {
         app.set_star(s.star);
         app.set_pictures(s.pictures);
         app.set_ahead(s.ahead);
+        self.show_accounts(&choice);
         self.show_models(choice.usual_models());
         if choice.plan == Plan::Claude || !choice.ready() {
             return;
@@ -91,6 +102,30 @@ impl Home {
                 h.show_models(models)
             })
         });
+    }
+    /// Only for a person with more than one.
+    fn show_accounts(&self, choice: &Choice) {
+        let plan = choice.plan;
+        let all = if plan == Plan::Api { vec![] } else { accounts(plan) };
+        let names = std::iter::once("Automatic").chain(all.iter().map(|a| account_name(a)));
+        let items: Vec<Item> = names.map(|n| Item { name: n.into(), ..Item::default() }).collect();
+        let chosen = all.iter().position(|a| *a == choice.account).map_or(0, |i| i + 1);
+        let app = &self.app;
+        app.set_account(chosen as i32);
+        app.set_account_text(items[chosen].name.clone());
+        let several = all.len() > 1;
+        app.set_accounts(ModelRc::new(VecModel::from(if several { items } else { vec![] })));
+        if several && chosen == 0 {
+            std::thread::spawn(move || {
+                let Ok(found) = pick_account(plan, "") else { return };
+                on_window(move |h| {
+                    let now = h.settings.borrow().choice().clone();
+                    if now.plan == plan && now.account.is_empty() {
+                        h.app.set_account_text(format!("Automatic ({})", account_name(&found)).into())
+                    }
+                })
+            });
+        }
     }
     fn show_models(&self, mut models: Vec<String>) {
         let chosen = self.settings.borrow().choice().model.clone();

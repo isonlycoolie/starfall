@@ -57,10 +57,10 @@ While it works, you can speak again to correct it, add to the job or stop it. Th
 
 ## Get started
 
-- **Windows 11:** [download starfall-windows.zip](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-windows.zip), extract all of it and open `starfall.exe`. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+- **Windows 11:** [download starfall-setup.exe](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-setup.exe) and open it. It needs no administrator. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
 - **Mac with Apple silicon, macOS 13 or later:** [download starfall-mac.dmg](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-mac.dmg) and drag starfall into Applications. After the first attempt to open it, choose **Open Anyway** in System Settings, under Privacy & Security. Then allow Accessibility when macOS asks. starfall needs it to read and use your apps. Microphone and Screen Recording are optional.
 
-Each download is about half a gigabyte, because the speech model is inside. Your computer warns you because starfall is not signed with a paid certificate yet. This is an early version, so watch it work and keep copies of what matters.
+Each download is about half a gigabyte, because the speech model is inside. After that starfall updates itself: it fetches only the program, about 9 MB, and asks before it starts the new version. If you prefer a folder to an installer, take [starfall-windows.zip](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-windows.zip) and extract all of it. Your computer warns you because starfall is not signed with a paid certificate yet. This is an early version, so watch it work and keep copies of what matters.
 
 ### Build it on Windows
 
@@ -97,6 +97,8 @@ Choose one in Settings:
 - **Your own key.** OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, or any address that speaks the OpenAI format.
 - **On your computer.** Ollama or LM Studio. No key is needed.
 
+If you have several Claude or Codex accounts, in folders like `.claude-work` or `.codex-work`, starfall uses one that is signed in. Settings lets you choose which.
+
 starfall never sees your Claude or ChatGPT login. Your provider’s own limits and prices apply.
 
 ### From the command line
@@ -126,6 +128,7 @@ starfall has no server and no account, and it collects no usage data.
 
 - **What your AI provider receives:** your request, the names of your installed apps, the titles of your open windows, the text of the windows starfall works in, and a picture when one is needed. With a model on your computer, none of it leaves.
 - **What is never sent:** the sound of your voice, and the contents of password fields.
+- **What starfall looks up:** whether there is a newer version, on GitHub, when it starts and every six hours. The request says nothing about you or your work.
 - **What starfall keeps:** your settings. An API key is locked with your Windows sign-in, or kept in the Keychain on a Mac. Your conversations are not saved.
 
 ## Current limits

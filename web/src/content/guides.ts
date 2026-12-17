@@ -22,7 +22,7 @@ export const guides: Record<string, Page> = {
   "/guides/getting-started": {
     lead: "From the download to your first request.",
     sections: [
-      { title: "On Windows 11", steps: ["Download starfall for Windows and open the file.", "Choose “Extract all”. starfall needs every file in the folder, so do not start it from inside the zip.", "Open starfall.exe in the new folder.", "If Windows says it protected your PC, choose “More info”, then “Run anyway”."] },
+      { title: "On Windows 11", steps: ["Download starfall for Windows and open the file.", "If Windows says it protected your PC, choose “More info”, then “Run anyway”.", "Choose “Install”. It takes about a minute and needs no administrator.", "starfall opens. Later you find it in the Start menu."] },
       { title: "On a Mac", steps: ["Download starfall for Mac, open the file and drag starfall into Applications.", "Open starfall. macOS says that it could not check it. Close that message.", "Open System Settings, then Privacy & Security. Scroll down to the message about starfall and choose “Open Anyway”.", "When macOS asks, allow Accessibility. starfall needs it to read and use your apps."] },
       { title: "Why your computer warns you", text: ["starfall does not have a paid signing certificate yet, so Windows and macOS cannot tell you who made it. The code is public, the downloads are built from it on GitHub, and you can build it yourself instead. Download it only from this site or from our page on GitHub."] },
       { title: "Connect your AI", text: ["starfall uses an AI you already have. With a Claude or ChatGPT plan, install Claude Code or Codex and sign in to it once. You can also use your own key, or a model on your computer."] },

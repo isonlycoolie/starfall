@@ -1,8 +1,6 @@
 //! The person's ChatGPT plan, through the Codex they signed in to. starfall never sees the login.
-use super::{pipe::Pipe, Brain};
-use crate::machine::locate;
+use super::{account, pipe::Pipe, Brain, Plan};
 use serde_json::{json, Value};
-use std::process::Command;
 
 pub struct ChatGpt {
     pipe: Pipe,
@@ -12,15 +10,15 @@ pub struct ChatGpt {
 }
 
 /// The models this person's plan has, best known first.
-pub fn models() -> Result<Vec<String>, String> {
-    let list = ChatGpt::connect("low")?.call("model/list", json!({}))?;
+pub fn models(account: &str) -> Result<Vec<String>, String> {
+    let list = ChatGpt::connect(account, "low")?.call("model/list", json!({}))?;
     let shown = list["data"].as_array().into_iter().flatten().filter(|m| m["hidden"] != true);
     Ok(shown.filter_map(|m| m["model"].as_str().or(m["id"].as_str())).map(String::from).collect())
 }
 
 impl ChatGpt {
-    fn connect(effort: &str) -> Result<ChatGpt, String> {
-        let mut c = Command::new(locate::codex().ok_or("Codex is not installed")?);
+    fn connect(account: &str, effort: &str) -> Result<ChatGpt, String> {
+        let mut c = account::program(Plan::ChatGpt, account)?;
         // It has our actions and nothing else: no shell, no web, no plug-ins of the person's.
         c.args(["app-server", "-c", "notify=[]", "-c", "web_search=\"disabled\""]);
         for off in ["shell_tool", "plugins", "apps", "computer_use", "memories", "multi_agent", "image_generation"] {
@@ -32,8 +30,8 @@ impl ChatGpt {
         me.pipe.send(&json!({"method": "initialized"}))?;
         Ok(me)
     }
-    pub fn start(model: &str, effort: &str, rules: &str) -> Result<ChatGpt, String> {
-        let mut me = ChatGpt::connect(effort)?;
+    pub fn start(account: &str, model: &str, effort: &str, rules: &str) -> Result<ChatGpt, String> {
+        let mut me = ChatGpt::connect(account, effort)?;
         let start = json!({
             "model": model,
             "baseInstructions": rules,
