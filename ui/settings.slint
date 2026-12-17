@@ -109,6 +109,8 @@ export component Settings inherits Rectangle {
     in property <[Item]> accounts;
     in property <int> account;
     in property <string> account-text;
+    in property <string> version;
+    in property <string> version-says;
     in property <int> effort;
     in property <bool> star;
     in property <bool> pictures;
@@ -130,6 +132,7 @@ export component Settings inherits Rectangle {
     callback choose-plan(int);
     callback choose-account(int);
     callback choose-effort(int);
+    callback look-for-update;
     callback choose-service(int);
     callback choose-api-model(int);
     callback search-models(string);
@@ -300,6 +303,12 @@ export component Settings inherits Rectangle {
                 Row {
                     name: "Open starfall";
                     Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
+                }
+                Line { }
+                Row {
+                    name: "Version " + root.version;
+                    note: root.version-says;
+                    TextButton { text: "Look again"; clicked => { root.look-for-update(); } }
                 }
             }
         }
