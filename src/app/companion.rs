@@ -3,6 +3,7 @@ use super::home::{on_window, Home, Spot, OURS};
 use super::Mood;
 use crate::hand::person;
 use crate::machine::{own_window as window, Rect};
+use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::Ordering::SeqCst;
@@ -24,7 +25,8 @@ pub struct Spoken {
     shape: Timer,
     /// The part of the window that exists.
     part: Cell<Rect>,
-    dragged: Cell<bool>,
+    /// Which of our windows the system moves right now.
+    pub dragged: Cell<Option<Spot>>,
 }
 
 impl Home {
@@ -36,14 +38,7 @@ impl Home {
         c.on_open(|| on_window(|h| h.open_instead()));
         c.on_dismiss(|| on_window(|h| h.hide_companion()));
         c.on_shape_changed(|| on_window(|h| h.reshape()));
-        c.on_drag(|| {
-            on_window(|h| {
-                if let Some(w) = h.handle(Spot::Companion) {
-                    window::drag(w);
-                    h.spoken.dragged.set(true)
-                }
-            })
-        });
+        c.on_drag(|| on_window(|h| h.drag(Spot::Companion)));
     }
 
     pub fn show_companion(&self) {
@@ -115,7 +110,7 @@ impl Home {
         let c = &self.companion;
         c.set_mood(match () {
             _ if c.get_listening() => Mood::Listening,
-            _ if self.busy() && c.get_step() == "Thinking" => Mood::Thinking,
+            _ if self.busy() && c.get_step().ends_with("hinking") => Mood::Thinking,
             _ if self.busy() => Mood::Working,
             _ => Mood::Still,
         })
@@ -145,12 +140,29 @@ impl Home {
         let left = (SIZE.0 - wide) / 2.0;
         Rect { left: real(left), top: real(SIZE.1 - tall), right: real(left + wide), bottom: real(SIZE.1) }
     }
+    pub fn drag(&self, spot: Spot) {
+        if let Some(w) = self.handle(spot) {
+            window::drag(w);
+            self.spoken.dragged.set(Some(spot))
+        }
+    }
+    /// The system moves the window, and keeps the end of it to itself. Until a window hears that the button is up,
+    /// everything that is pressed in it goes to the part it was dragged by, and nothing answers.
     pub fn follow_drag(&self) {
-        let Some(w) = self.handle(Spot::Companion).filter(|_| self.spoken.dragged.get()) else { return };
-        if window::drag_is_over(w) {
-            self.spoken.dragged.set(false);
-            self.settings.borrow_mut().place = Some(window::corner(w));
-            self.settings.borrow().save()
+        let Some(spot) = self.spoken.dragged.get() else { return };
+        let Some(w) = self.handle(spot) else { return self.spoken.dragged.set(None) };
+        if !window::drag_is_over(w) {
+            return;
+        }
+        self.spoken.dragged.set(None);
+        let up = WindowEvent::PointerReleased { position: Default::default(), button: PointerEventButton::Left };
+        match spot {
+            Spot::Window => self.app.window().dispatch_event(up),
+            Spot::Companion => {
+                self.companion.window().dispatch_event(up);
+                self.settings.borrow_mut().place = Some(window::corner(w));
+                self.save()
+            }
         }
     }
 }

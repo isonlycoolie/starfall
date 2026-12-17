@@ -1,8 +1,11 @@
 //! The window: the conversation, settings, the companion, the tray and the star.
 mod choices;
 mod companion;
+mod connect;
+mod drawing;
 mod engine;
 mod hearing;
+mod helping;
 mod home;
 mod listening;
 mod own_key;
@@ -13,4 +16,4 @@ mod updating;
 
 slint::include_modules!();
 
-pub use home::run;
+pub use home::start;

@@ -1,9 +1,12 @@
 //! What our windows need from Windows itself: where they stand, how they are dragged, where clicks go through.
 use crate::machine::desktop::{frame, hwnd, Window};
+use crate::machine::until;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::PhysicalPosition;
-use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
+use windows::core::HSTRING;
+use windows::Win32::Foundation::{CloseHandle, LPARAM, POINT, RECT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetFocus, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -14,8 +17,58 @@ pub fn handle(w: &slint::Window) -> Option<Window> {
     }
 }
 
-/// Starting the program again opens another window here, so there is nothing to notice.
-pub fn when_opened_again(_open: impl Fn() + Send + Sync + 'static) {}
+/// Each starfall on this computer has a bell of its own: one that is started while it runs only rings it.
+fn bell() -> HSTRING {
+    let program = std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase();
+    HSTRING::from(format!(r"Local\starfall {}", program.replace('\\', "/")))
+}
+/// And a voice, to say that its window is there.
+fn voice() -> HSTRING {
+    HSTRING::from(format!("{} answers", bell()))
+}
+
+/// Is it open already? Then that one comes forward, and this one is not needed. `follows`: the one before is ending.
+pub fn is_open_already(follows: bool) -> bool {
+    unsafe {
+        let there = || OpenEventW(EVENT_MODIFY_STATE, false, &bell());
+        let is_gone = || there().map(|bell| CloseHandle(bell)).is_err();
+        if follows {
+            until(10_000, is_gone);
+        }
+        let Ok(voice) = CreateEventW(None, false, false, &voice()) else { return false };
+        let Ok(bell) = there() else { return false };
+        // Only the one that was just opened may bring a window to the front, and it passes that on.
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let _ = SetEvent(bell);
+        let _ = CloseHandle(bell);
+        // One that is just ending, or frozen, does not answer. Then this one is needed after all.
+        let mut answers = false;
+        until(5_000, || {
+            answers = WaitForSingleObject(voice, 50) == WAIT_OBJECT_0;
+            answers || is_gone()
+        });
+        let _ = CloseHandle(voice);
+        answers
+    }
+}
+/// Said by the window itself, so it is known to live.
+pub fn answer_opened() {
+    unsafe {
+        if let Ok(voice) = OpenEventW(EVENT_MODIFY_STATE, false, &voice()) {
+            let _ = SetEvent(voice);
+            let _ = CloseHandle(voice);
+        }
+    }
+}
+/// Starting the program again rings the bell of the one that runs.
+pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {
+    std::thread::spawn(move || unsafe {
+        let Ok(bell) = CreateEventW(None, false, false, &bell()) else { return };
+        while WaitForSingleObject(bell, INFINITE) == WAIT_OBJECT_0 {
+            open()
+        }
+    });
+}
 
 /// The part of the screen at this point that the taskbar leaves free.
 fn free_area(at: POINT) -> RECT {
@@ -32,11 +85,27 @@ fn pointer() -> POINT {
     at
 }
 
-/// In the middle of the screen the pointer is on. `width` and `height` as they are in the interface.
-pub fn centre(w: &slint::Window, width: f32, height: f32) {
-    let (area, real) = (free_area(pointer()), |v: f32| (v * w.scale_factor()) as i32);
-    let x = (area.left + area.right - real(width)) / 2;
-    w.set_position(PhysicalPosition::new(x, (area.top + area.bottom - real(height)) / 2));
+/// The screen to stand on: where the pointer is, or where the window is already.
+fn screen(w: &slint::Window, anew: bool) -> RECT {
+    let (at, size) = (w.position(), w.size());
+    let middle = POINT { x: at.x + size.width as i32 / 2, y: at.y + size.height as i32 / 2 };
+    free_area(if anew { pointer() } else { middle })
+}
+
+/// How much room there is, as it is counted in the interface.
+pub fn room(w: &slint::Window, anew: bool) -> (f32, f32) {
+    let (area, scale) = (screen(w, anew), w.scale_factor());
+    ((area.right - area.left) as f32 / scale, (area.bottom - area.top) as f32 / scale)
+}
+
+/// In the middle of the screen, or where the person put it. Never beyond the edges, and its top is always in reach.
+pub fn stand(w: &slint::Window, width: f32, height: f32, anew: bool, middle: bool) {
+    let (area, real) = (screen(w, anew), |v: f32| (v * w.scale_factor()) as i32);
+    let (wide, tall, at) = (real(width), real(height), w.position());
+    let (x, y) =
+        if middle { ((area.left + area.right - wide) / 2, (area.top + area.bottom - tall) / 2) } else { (at.x, at.y) };
+    let (x, y) = (x.min(area.right - wide).max(area.left), y.min(area.bottom - tall).max(area.top));
+    w.set_position(PhysicalPosition::new(x, y));
 }
 
 /// At the bottom edge, or where the person put it, as long as that is still on a screen.

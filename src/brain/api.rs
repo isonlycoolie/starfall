@@ -1,14 +1,23 @@
 //! Any model behind an OpenAI-compatible address: a company's, a router's, or one running on this computer.
+use super::trouble::{Kind, Trouble};
+use super::wait::{self, Gone, THINK};
 use super::{service::can_talk, Brain, Server};
 use crate::net::agent;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
+use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
-use ureq::{http, Agent, Body};
+/// What comes back, one after the other.
+enum Heard {
+    Open,
+    Refused(u16, String),
+    Failed(ureq::Error),
+    Broke(String),
+    Line(String),
+}
 
 pub struct Api {
-    agent: Agent,
     server: Server,
     model: String,
     /// Left out once a server says it does not know it.
@@ -18,30 +27,40 @@ pub struct Api {
     said: Vec<Value>,
 }
 
-/// What went wrong, in words the person can act on.
-fn explain(status: u16, body: &str) -> String {
-    let v: Value = serde_json::from_str(body).unwrap_or_default();
-    let said = v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).unwrap_or("");
+/// What its answer means for the person. The status alone is not always enough.
+fn kind(status: u16, body: &str) -> Kind {
+    let low = body.to_lowercase();
     match status {
-        401 | 403 => "the key was not accepted".into(),
-        402 => "this account has no credit left".into(),
-        404 if said.is_empty() => "nothing answers at this address, or it has no such model".into(),
-        429 => format!("the service is busy or your limit is reached. {said}").trim().into(),
-        500.. => "the service has a problem right now".into(),
-        _ if said.is_empty() => format!("the service answered {status}"),
-        _ => said.chars().take(240).collect(),
+        // OpenAI answers like this when the credit is used up, and it is not the same as being too fast.
+        429 if low.contains("insufficient_quota") || low.contains("credit") => Kind::NoCredit,
+        400 if low.contains("api key") || low.contains("api_key") => Kind::BadKey,
+        400 | 413 if ["context_length", "context length", "too long"].iter().any(|w| low.contains(w)) => Kind::Long,
+        400 if low.contains("model") && (low.contains("not found") || low.contains("not exist")) => Kind::NoModel,
+        // Some services answer like this in countries they do not serve. No key helps against that.
+        403 if !low.contains("country") && !low.contains("region") && !low.contains("location") => Kind::BadKey,
+        _ => match Kind::of_status(Some(status.into())) {
+            Kind::SignedOut => Kind::BadKey,
+            kind => kind,
+        },
     }
 }
 
-fn unreachable(e: ureq::Error) -> String {
-    match e {
-        ureq::Error::BadUri(_) => "this is not an address".into(),
-        e => format!("the address could not be reached: {e}"),
+impl Server {
+    fn trouble(&self, kind: Kind, detail: impl Into<String>) -> Trouble {
+        // Nobody answers on this computer: then its program is not open. The internet has no part in it.
+        let kind = if kind == Kind::Offline && self.is_here() { Kind::LocalOff } else { kind };
+        Trouble { service: self.name(), ..Trouble::new(kind, detail) }
+    }
+    fn refused(&self, status: u16, body: &str) -> Trouble {
+        self.trouble(kind(status, body), format!("{status}: {}", body.chars().take(400).collect::<String>()))
+    }
+    fn unreachable(&self, e: ureq::Error) -> Trouble {
+        self.trouble(Kind::Offline, e.to_string())
     }
 }
 
 /// The models a server offers.
-pub fn models(server: &Server) -> Result<Vec<String>, String> {
+pub fn models(server: &Server) -> Result<Vec<String>, Trouble> {
     let mut ask = agent().get(format!("{}/models", server.base()));
     if server.address.contains("api.anthropic.com") {
         // Speaks like the others everywhere but here.
@@ -49,12 +68,14 @@ pub fn models(server: &Server) -> Result<Vec<String>, String> {
     } else if !server.key.is_empty() {
         ask = ask.header("Authorization", format!("Bearer {}", server.key))
     }
-    let mut r = ask.config().timeout_global(Some(Duration::from_secs(15))).build().call().map_err(unreachable)?;
-    let body = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    let mut r =
+        ask.config().timeout_global(Some(Duration::from_secs(15))).build().call().map_err(|e| server.unreachable(e))?;
+    let body = r.body_mut().read_to_string().map_err(|e| server.unreachable(e))?;
     if !r.status().is_success() {
-        return Err(explain(r.status().as_u16(), &body));
+        return Err(server.refused(r.status().as_u16(), &body));
     }
-    let v: Value = serde_json::from_str(&body).map_err(|_| "this address does not speak like an AI service")?;
+    let v: Value = serde_json::from_str(&body)
+        .map_err(|_| server.trouble(Kind::Other, "the address does not speak like an AI service"))?;
     let mut all: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
     // The newest first, where the service says how old they are.
     all.sort_by_key(|m| std::cmp::Reverse(m["created"].as_i64().unwrap_or(0)));
@@ -62,12 +83,11 @@ pub fn models(server: &Server) -> Result<Vec<String>, String> {
 }
 
 impl Api {
-    pub fn start(server: &Server, model: &str, effort: &str, rules: &str) -> Result<Api, String> {
+    pub fn start(server: &Server, model: &str, effort: &str, rules: &str) -> Result<Api, Trouble> {
         if server.address.trim().is_empty() || model.trim().is_empty() {
-            return Err("your own API needs an address and a model; set them in Settings".into());
+            return Err(Trouble::new(Kind::Unset, ""));
         }
         Ok(Api {
-            agent: agent(),
             server: server.clone(),
             model: model.into(),
             effort: Some(effort.into()),
@@ -76,28 +96,58 @@ impl Api {
         })
     }
 
-    fn post(&self) -> Result<http::Response<Body>, String> {
+    /// Asks on a thread of its own, so that the person never waits for the network to give up.
+    fn post(&self) -> Receiver<Heard> {
         let mut body = json!({"model": self.model, "messages": self.said, "stream": true});
         if let Some(effort) = &self.effort {
             body["reasoning_effort"] = json!(effort)
         }
-        let mut ask = self.agent.post(format!("{}/chat/completions", self.server.base()));
+        let mut ask = agent().post(format!("{}/chat/completions", self.server.base()));
         ask = ask.header("Content-Type", "application/json").header("Accept", "text/event-stream");
         if !self.server.key.is_empty() {
             ask = ask.header("Authorization", format!("Bearer {}", self.server.key))
         }
-        ask.send(body.to_string()).map_err(unreachable)
+        let (send, heard) = channel();
+        std::thread::spawn(move || {
+            let mut r = match ask.send(body.to_string()) {
+                Ok(r) => r,
+                Err(e) => return drop(send.send(Heard::Failed(e))),
+            };
+            if !r.status().is_success() {
+                let body = r.body_mut().read_to_string().unwrap_or_default();
+                return drop(send.send(Heard::Refused(r.status().as_u16(), body)));
+            }
+            let _ = send.send(Heard::Open);
+            for line in BufReader::new(r.into_body().into_reader()).lines() {
+                let heard = line.map_or_else(|e| Heard::Broke(e.to_string()), Heard::Line);
+                let over = matches!(heard, Heard::Broke(_));
+                if send.send(heard).is_err() || over {
+                    return;
+                }
+            }
+        });
+        heard
+    }
+    fn next(&self, from: &Receiver<Heard>) -> Result<Option<Heard>, Trouble> {
+        // One on this computer may have to read the model in first.
+        let limit = if self.server.is_here() { THINK * 3 } else { THINK };
+        match wait::next(from, limit, true) {
+            Ok(heard) => Ok(Some(heard)),
+            Err(Gone::Ended) => Ok(None),
+            Err(why) => Err(self.server.trouble(Kind::Slow, format!("{why:?}"))),
+        }
     }
 
     /// Servers differ in what they take. What one refuses is left out from then on.
-    fn open(&mut self, picture: bool) -> Result<http::Response<Body>, String> {
+    fn open(&mut self, picture: bool) -> Result<Receiver<Heard>, Trouble> {
         loop {
-            let mut r = self.post()?;
-            let status = r.status().as_u16();
-            if r.status().is_success() {
-                return Ok(r);
-            }
-            let body = r.body_mut().read_to_string().unwrap_or_default();
+            let from = self.post();
+            let (status, body) = match self.next(&from)? {
+                Some(Heard::Open) => return Ok(from),
+                Some(Heard::Refused(status, body)) => (status, body),
+                Some(Heard::Failed(e)) => return Err(self.server.unreachable(e)),
+                _ => return Err(self.server.trouble(Kind::Gone, "")),
+            };
             let low = body.to_lowercase();
             if self.effort.is_some() && (low.contains("reasoning") || low.contains("effort")) {
                 self.effort = None;
@@ -105,7 +155,7 @@ impl Api {
                 self.sees = false;
                 self.without_picture()
             } else {
-                return Err(explain(status, &body));
+                return Err(self.server.refused(status, &body));
             }
         }
     }
@@ -127,7 +177,7 @@ impl Api {
 const BLIND: &str = "You were not shown the picture: this model cannot see pictures. Go on with words if you can. If you cannot, tell the person with ask that this model cannot see pictures and that one that can is needed.";
 
 impl Brain for Api {
-    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String> {
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
         if picture.is_some() {
             self.forget_pictures()
         }
@@ -140,30 +190,40 @@ impl Brain for Api {
             None => json!(text),
         };
         self.said.push(json!({"role": "user", "content": content}));
-        let r = match self.open(picture.is_some()) {
-            Ok(r) => r,
-            Err(e) => {
-                self.said.pop();
-                return Err(e);
-            }
-        };
         let mut whole = String::new();
-        for line in BufReader::new(r.into_body().into_reader()).lines() {
-            let line = line.map_err(|e| format!("the connection broke: {e}"))?;
+        if let Err(t) = self.hear(picture.is_some(), &mut whole, on) {
+            // Only what was answered is part of the conversation.
+            self.said.pop();
+            return Err(t);
+        }
+        self.said.push(json!({"role": "assistant", "content": whole}));
+        Ok(())
+    }
+}
+
+impl Api {
+    fn hear(&mut self, picture: bool, whole: &mut String, on: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
+        let from = self.open(picture)?;
+        while let Some(heard) = self.next(&from)? {
+            let line = match heard {
+                Heard::Line(line) => line,
+                Heard::Broke(e) => return Err(self.server.trouble(Kind::Gone, e)),
+                _ => continue,
+            };
             let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
             if data == "[DONE]" {
                 break;
             }
             let v: Value = serde_json::from_str(data).unwrap_or_default();
-            if let Some(e) = v["error"]["message"].as_str() {
-                return Err(e.into());
+            if v["error"].is_object() {
+                let status = v["error"]["code"].as_u64().and_then(|c| u16::try_from(c).ok()).unwrap_or(500);
+                return Err(self.server.refused(status, &v["error"].to_string()));
             }
             if let Some(words) = v["choices"][0]["delta"]["content"].as_str() {
-                whole += words;
+                *whole += words;
                 on(words)
             }
         }
-        self.said.push(json!({"role": "assistant", "content": whole}));
         Ok(())
     }
 }
@@ -240,9 +300,28 @@ mod tests {
         assert!(asked[0].contains("reasoning_effort") && !asked[1].contains("reasoning_effort"));
     }
     #[test]
-    fn a_bad_key_is_said_plainly() {
-        let (s, _work) = server(vec![(401, "{}".into())]);
+    fn what_it_refuses_is_said_plainly() {
+        let told = |status, body: &str| {
+            let (s, _work) = server(vec![(status, body.into())]);
+            Api::start(&s, "m", "low", "rules").unwrap().ask("one", None, &mut |_| ()).unwrap_err().kind
+        };
+        assert_eq!(told(401, "{}"), Kind::BadKey);
+        assert_eq!(
+            told(400, r#"{"error":{"message":"API key not valid. Please pass a valid API key."}}"#),
+            Kind::BadKey
+        );
+        assert_eq!(told(429, r#"{"error":{"code":"insufficient_quota"}}"#), Kind::NoCredit);
+        assert_eq!(told(429, "{}"), Kind::Limit);
+        assert_eq!(told(403, "{}"), Kind::BadKey);
+        assert_eq!(told(403, r#"{"error":{"code":"unsupported_country_region_territory"}}"#), Kind::Other);
+        assert_eq!(told(503, "oops"), Kind::Busy);
+    }
+    #[test]
+    fn a_program_that_is_not_open_is_not_called_the_internet() {
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let s = Server { address: format!("http://{closed}/v1"), key: String::new() };
+        assert_eq!(models(&s).unwrap_err().kind, Kind::LocalOff);
         let e = Api::start(&s, "m", "low", "rules").unwrap().ask("one", None, &mut |_| ());
-        assert_eq!(e.unwrap_err(), "the key was not accepted");
+        assert_eq!(e.unwrap_err().kind, Kind::LocalOff);
     }
 }

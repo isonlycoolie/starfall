@@ -3,8 +3,10 @@ use super::TAKEN;
 use crate::machine::hooks::{self, now};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
-use std::sync::{Mutex, Once};
+use std::sync::Mutex;
 use std::time::Duration;
+
+const UNSEEN: &str = "starfall could not notice your own mouse and keyboard, so it does not move them. Restart the computer, then try again.";
 
 static ACTING: AtomicBool = AtomicBool::new(false);
 static TOUCHED: AtomicBool = AtomicBool::new(false);
@@ -123,10 +125,16 @@ pub(crate) fn changed(pid: u32) {
 }
 
 /// Starts watching, once. Without it starfall could not give way, so it must not drive.
-pub(super) fn watch() {
-    static STARTED: Once = Once::new();
-    STARTED.call_once(|| {
-        assert!(hooks::watch(), "cannot notice the person's hand, so not driving");
+pub(super) fn watch() -> Result<(), String> {
+    static WATCHES: Mutex<bool> = Mutex::new(false);
+    let mut watches = WATCHES.lock().unwrap_or_else(|e| e.into_inner());
+    if !*watches {
+        *watches = hooks::watch();
         LAST_TOUCH.store(now(), SeqCst); // begin only once they have let go
-    });
+    }
+    if *watches {
+        Ok(())
+    } else {
+        Err(UNSEEN.into())
+    }
 }

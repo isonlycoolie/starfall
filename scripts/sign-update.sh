@@ -9,8 +9,9 @@ cd "$(dirname "$0")/.."
 version="${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 voice=$(sed -n 's/^const VOICE: u64 = \(.*\);/\1/p' src/update.rs)
 # The key has to be the half of the one inside starfall, or nobody could update again.
+# The name is not PUBLIC, which Windows sets to C:\Users\Public.
 public=$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64)
-[ "$public" = "${PUBLIC:-$(tr -d '\r\n' < src/update.pub)}" ] || { echo "this is not the key starfall knows"; exit 1; }
+[ "$public" = "${STARFALL_PUBLIC:-$(tr -d '\r\n' < src/update.pub)}" ] || { echo "this is not the key starfall knows"; exit 1; }
 sign() { openssl pkeyutl -sign -rawin -inkey "$key" -in "$1" -out "$2"; }
 part() { # the system
   local file="starfall-$1-update.tar.gz"

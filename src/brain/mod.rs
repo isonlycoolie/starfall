@@ -5,18 +5,22 @@ mod chatgpt;
 mod claude;
 mod pipe;
 mod pool;
+pub mod program;
 mod service;
+pub mod trouble;
+mod wait;
 
 pub use account::{accounts, name as account_name, pick as pick_account};
 pub use pool::Pool;
 pub use service::{first_choice, service_at, SERVICES};
-
-use crate::machine::locate;
+pub use trouble::{Fix, Kind, Trouble};
 
 pub trait Brain: Send {
     /// Sends one message, with a PNG in base64 if there is something to see, and streams the reply to `on`.
     /// The conversation itself is the only memory.
-    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), String>;
+    fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), Trouble>;
+    /// From now on the person can end the wait for it.
+    fn heed(&mut self) {}
 }
 
 /// What does the thinking: a plan the person is signed in to on this computer, or a service they have a key for.
@@ -38,10 +42,20 @@ impl Server {
     /// However the person wrote it.
     fn base(&self) -> String {
         let a = self.address.trim().trim_end_matches('/').trim_end_matches("/chat/completions").trim_end_matches('/');
-        let here = a.starts_with("localhost") || a.starts_with("127.");
-        let whole = if a.contains("://") { a.into() } else { format!("http{}://{a}", if here { "" } else { "s" }) };
+        let whole =
+            if a.contains("://") { a.into() } else { format!("http{}://{a}", if self.is_here() { "" } else { "s" }) };
         // Windows takes two seconds to find out that nobody answers at the other address of localhost.
         whole.replacen("//localhost", "//127.0.0.1", 1)
+    }
+    /// It runs on this computer.
+    pub fn is_here(&self) -> bool {
+        let a = self.address.trim();
+        let host = a.split_once("://").map_or(a, |(_, rest)| rest);
+        ["localhost", "127.", "[::1]"].iter().any(|h| host.starts_with(h))
+    }
+    /// The service as the person knows it.
+    pub fn name(&self) -> String {
+        service_at(self.address.trim()).map_or("Your AI service", |i| SERVICES[i].name).into()
     }
 }
 
@@ -80,31 +94,50 @@ impl Choice {
         Choice { plan, account: String::new(), server: Server::default(), model: model.into(), effort: "low".into() }
     }
     /// Starts the AI and waits until it has answered once, so the first real question does not pay for the start.
-    pub fn start(&self, rules: &str) -> Result<Box<dyn Brain>, String> {
+    pub fn start(&self, rules: &str) -> Result<Box<dyn Brain>, Trouble> {
         if self.plan == Plan::Api {
-            return self.warm("", rules);
+            // Nothing has to start, so nothing is asked, or paid for, before the person asks.
+            return Ok(Box::new(api::Api::start(&self.server, &self.model, &self.effort, rules)?));
         }
+        loop {
+            match self.signed_in(rules) {
+                // Another copy on this computer may be able to.
+                Err(t) if t.kind == Kind::Broken && program::give_up_on(self.plan) => {}
+                done => return done,
+            }
+        }
+    }
+    fn signed_in(&self, rules: &str) -> Result<Box<dyn Brain>, Trouble> {
         let first = account::pick(self.plan, &self.account)?;
-        match self.warm(&first, rules) {
-            Err(_) if account::signed_in(self.plan, &first) == Some(false) => {}
+        let out = match self.warm(&first, rules) {
+            Err(t) if t.kind == Kind::SignedOut => t,
             done => return done,
-        }
+        };
         // Another one may still be signed in, if the person leaves the choice to us.
         account::forget(self.plan);
         let next = account::pick(self.plan, &self.account)?;
-        if next != first {
-            return self.warm(&next, rules);
+        if next == first {
+            return Err(out);
         }
-        Err(account::signed_out(self.plan, &first))
+        self.warm(&next, rules)
     }
-    fn warm(&self, account: &str, rules: &str) -> Result<Box<dyn Brain>, String> {
+    fn warm(&self, account: &str, rules: &str) -> Result<Box<dyn Brain>, Trouble> {
+        match self.warm_with(account, &self.model, rules) {
+            // Plans lose models and gain others. Its own first choice is better than nothing.
+            Err(t) if t.kind == Kind::NoModel && self.plan == Plan::ChatGpt => {
+                let usual = chatgpt::usual_model(account)?.filter(|m| *m != self.model);
+                self.warm_with(account, &usual.ok_or(t)?, rules)
+            }
+            done => done,
+        }
+    }
+    fn warm_with(&self, account: &str, model: &str, rules: &str) -> Result<Box<dyn Brain>, Trouble> {
         let mut brain: Box<dyn Brain> = match self.plan {
-            Plan::Claude => Box::new(claude::Claude::start(account, &self.model, &self.effort, rules)?),
-            Plan::ChatGpt => Box::new(chatgpt::ChatGpt::start(account, &self.model, &self.effort, rules)?),
-            // Nothing has to start, so nothing is asked, or paid for, before the person asks.
-            Plan::Api => return Ok(Box::new(api::Api::start(&self.server, &self.model, &self.effort, rules)?)),
+            Plan::Claude => Box::new(claude::Claude::start(account, model, &self.effort, rules)?),
+            _ => Box::new(chatgpt::ChatGpt::start(account, model, &self.effort, rules)?),
         };
         brain.ask("Reply with: look", None, &mut |_| ())?;
+        brain.heed();
         Ok(brain)
     }
 }
@@ -128,24 +161,43 @@ impl Choice {
         }
     }
     /// The models there are to choose from. Takes a moment.
-    pub fn models(&self) -> Result<Vec<String>, String> {
+    pub fn models(&self) -> Result<Vec<String>, Trouble> {
         match self.plan {
             Plan::Claude => Ok(self.usual_models()),
             Plan::ChatGpt => chatgpt::models(&account::pick(self.plan, &self.account)?),
             Plan::Api => api::models(&self.server),
         }
     }
-    /// Is everything there that it needs?
-    pub fn ready(&self) -> bool {
-        match self.plan {
-            Plan::Claude => locate::claude().is_some(),
-            Plan::ChatGpt => locate::codex().is_some(),
-            Plan::Api => !self.server.address.is_empty() && !self.model.is_empty(),
+    /// A service of the person's own, with all it needs.
+    pub fn is_filled(&self) -> bool {
+        !self.server.address.trim().is_empty() && !self.model.trim().is_empty()
+    }
+    /// Is everything there that it needs? Takes a moment.
+    pub fn check(&self) -> Result<(), Trouble> {
+        if self.plan != Plan::Api {
+            return program::check(self.plan, &self.account);
+        }
+        if !self.is_filled() {
+            return Err(Trouble::new(Kind::Unset, ""));
+        }
+        // One on this computer may simply not be open.
+        if self.server.is_here() {
+            api::models(&self.server).map(drop)
+        } else {
+            Ok(())
         }
     }
     /// One small question, to know that it really answers.
-    pub fn test(&self) -> Result<(), String> {
+    pub fn test(&self) -> Result<(), Trouble> {
         self.start("Reply with the one word you are asked for.")?.ask("Reply with: ready", None, &mut |_| ())
+    }
+    /// A model that runs on this computer right now, without a key.
+    pub fn find_local() -> Option<Choice> {
+        SERVICES.iter().filter(|s| s.keys.is_empty()).find_map(|s| {
+            let server = Server { address: s.address.into(), key: String::new() };
+            let model = first_choice(s.address, &api::models(&server).ok()?)?.clone();
+            Some(Choice { server, model, ..Choice::of(Plan::Api) })
+        })
     }
 }
 

@@ -68,5 +68,7 @@ impl Rect {
 }
 
 pub const NAME: &str = "macOS";
+/// Every Mac can draw. A question of the system's, like the one for the keychain, may stop the window for long.
+pub const DRIVERS_FAIL: bool = false;
 /// What the AI has to know about this system besides the rules.
 pub const RULES: &str = include_str!("rules.txt");

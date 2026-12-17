@@ -1,8 +1,8 @@
 //! The settings page: shows what is chosen and takes up changes at once.
+use super::connect::Health;
 use super::home::{on_window, Home};
-use super::own_key::describe;
 use super::settings::{Settings, API, PLANS};
-use super::{Connection, Item, Theme};
+use super::{Item, Theme};
 use crate::brain::{account_name, accounts, label, pick_account, service_at, Choice, Plan, SERVICES};
 use crate::sight;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -11,23 +11,10 @@ const EFFORTS: [&str; 3] = ["low", "medium", "high"];
 /// As many as a menu shows at a glance.
 const MODELS: usize = 5;
 
-fn connection(choice: &Choice) -> Connection {
-    let ready = choice.ready();
-    let (name, note) = match (choice.plan, ready) {
-        (Plan::Claude, true) => ("Claude".into(), "Through Claude Code on this computer".into()),
-        (Plan::Claude, false) => ("Claude".into(), "Install Claude Code and sign in to it first".into()),
-        (Plan::ChatGpt, true) => ("ChatGPT".into(), "Through Codex on this computer".into()),
-        (Plan::ChatGpt, false) => ("ChatGPT".into(), "Install Codex and sign in to it first".into()),
-        (Plan::Api, true) => describe(choice),
-        (Plan::Api, false) => ("Your own key".into(), "OpenAI, Google, OpenRouter, a local model and more".into()),
-    };
-    Connection { name: name.into(), note: note.into(), ready }
-}
-
 impl Home {
     pub fn connect_settings(&self) {
         let app = &self.app;
-        app.on_choose_plan(|i| on_window(move |h| h.change(|s| s.plan = i as usize % PLANS.len())));
+        app.on_choose_plan(|i| on_window(move |h| h.change(|s| (s.plan, s.picked) = (i as usize % PLANS.len(), true))));
         app.on_choose_model(|i| {
             on_window(move |h| {
                 let model = h.models.borrow().get(i as usize).cloned();
@@ -62,23 +49,21 @@ impl Home {
     pub fn change(&self, how: impl FnOnce(&mut Settings)) {
         how(&mut self.settings.borrow_mut());
         let now = self.settings.borrow().clone();
-        now.save();
+        self.save();
         self.star.show(now.star);
         sight::allow(now.pictures);
         self.engine.choose(now.choice().clone());
-        self.refresh_settings()
+        self.refresh_settings();
+        self.refresh_connections()
     }
 
     pub fn refresh_settings(&self) {
         let (s, app) = (self.settings.borrow().clone(), &self.app);
         let choice = s.choice().clone();
         app.set_plan(s.plan as i32);
-        let connections: Vec<Connection> = s.choices.iter().map(connection).collect();
-        app.set_ai(connections[s.plan].name.clone());
-        app.set_connections(ModelRc::new(VecModel::from(connections)));
         let api = &s.choices[API];
         let service = service_at(&api.server.address).unwrap_or(SERVICES.len());
-        app.set_connected(if api.ready() { service as i32 } else { -1 });
+        app.set_connected(if api.is_filled() { service as i32 } else { -1 });
         app.set_effort(EFFORTS.iter().position(|e| *e == choice.effort).unwrap_or(0) as i32);
         app.global::<Theme>().set_dark(s.dark);
         self.companion.global::<Theme>().set_dark(s.dark);
@@ -87,7 +72,7 @@ impl Home {
         app.set_ahead(s.ahead);
         self.show_accounts(&choice);
         self.show_models(choice.usual_models());
-        if choice.plan == Plan::Claude || !choice.ready() {
+        if choice.plan == Plan::Claude || self.health() != Health::Fine {
             return;
         }
         std::thread::spawn(move || {

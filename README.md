@@ -60,7 +60,7 @@ While it works, you can speak again to correct it, add to the job or stop it. Th
 - **Windows 11:** [download starfall-setup.exe](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-setup.exe) and open it. It needs no administrator. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
 - **Mac with Apple silicon, macOS 13 or later:** [download starfall-mac.dmg](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-mac.dmg) and drag starfall into Applications. After the first attempt to open it, choose **Open Anyway** in System Settings, under Privacy & Security. Then allow Accessibility when macOS asks. starfall needs it to read and use your apps. Microphone and Screen Recording are optional.
 
-Each download is about half a gigabyte, because the speech model is inside. After that starfall updates itself: it fetches only the program, about 9 MB, and asks before it starts the new version. If you prefer a folder to an installer, take [starfall-windows.zip](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-windows.zip) and extract all of it. Your computer warns you because starfall is not signed with a paid certificate yet. This is an early version, so watch it work and keep copies of what matters.
+Each download is about half a gigabyte, because the speech model is inside. After that starfall updates itself: it fetches only the program, less than 20 MB, and asks before it starts the new version. If you prefer a folder to an installer, take [starfall-windows.zip](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-windows.zip) and extract all of it. Your computer warns you because starfall is not signed with a paid certificate yet. This is an early version, so watch it work and keep copies of what matters.
 
 ### Build it on Windows
 
@@ -92,12 +92,12 @@ open target/package/starfall.app
 
 Choose one in Settings:
 
-- **Claude.** Install Claude Code and sign in to it once.
-- **ChatGPT.** Install Codex and sign in to it once.
+- **Claude.** Install Claude Code. starfall finds it and helps you sign in.
+- **ChatGPT.** Install Codex, or the Codex app. starfall finds it and helps you sign in.
 - **Your own key.** OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, or any address that speaks the OpenAI format.
 - **On your computer.** Ollama or LM Studio. No key is needed.
 
-If you have several Claude or Codex accounts, in folders like `.claude-work` or `.codex-work`, starfall uses one that is signed in. Settings lets you choose which.
+If you have several Claude or Codex accounts, in folders like `.claude-work` or `.codex-work`, starfall uses one that is signed in. Settings lets you choose which. If starfall does not find a program, “Choose the program” in Settings lets you show it where it is.
 
 starfall never sees your Claude or ChatGPT login. Your provider’s own limits and prices apply.
 

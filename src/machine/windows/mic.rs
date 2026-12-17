@@ -2,6 +2,7 @@
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
+use crate::brain::{Kind, Trouble};
 use crate::voice::{PIECE, RATE};
 
 const PIECES: usize = 24;
@@ -29,6 +30,7 @@ struct Header {
     reserved: usize,
 }
 
+windows::core::link!("winmm.dll" "system" fn waveInGetNumDevs() -> u32);
 windows::core::link!("winmm.dll" "system" fn waveInOpen(mic: *mut *mut c_void, device: u32, format: *const Format, call: usize, with: usize, flags: u32) -> u32);
 windows::core::link!("winmm.dll" "system" fn waveInPrepareHeader(mic: *mut c_void, header: *mut Header, size: u32) -> u32);
 windows::core::link!("winmm.dll" "system" fn waveInUnprepareHeader(mic: *mut c_void, header: *mut Header, size: u32) -> u32);
@@ -50,13 +52,17 @@ pub struct Mic {
 }
 
 impl Mic {
-    pub fn open() -> Result<Mic, String> {
+    pub fn open() -> Result<Mic, Trouble> {
+        if unsafe { waveInGetNumDevs() } == 0 {
+            return Err(Trouble::new(Kind::NoMicrophone, ""));
+        }
         let rate = RATE as u32;
         let format =
             Format { tag: 1, channels: 1, rate, bytes_a_second: rate * 2, bytes_a_sample: 2, bits: 16, extra: 0 };
         let mut mic = null_mut();
-        if unsafe { waveInOpen(&mut mic, ANY_DEVICE, &format, 0, 0, 0) } != 0 {
-            return Err("no microphone could be opened. Check that one is connected and that Windows lets desktop apps use it (Settings, Privacy, Microphone).".into());
+        let code = unsafe { waveInOpen(&mut mic, ANY_DEVICE, &format, 0, 0, 0) };
+        if code != 0 {
+            return Err(Trouble::new(Kind::Microphone, format!("waveInOpen {code}")));
         }
         let mut sound = vec![[0i16; PIECE]; PIECES].into_boxed_slice();
         let header = |s: &mut [i16; PIECE]| Header {

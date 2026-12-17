@@ -18,8 +18,8 @@ pub struct Hand {
 
 impl Hand {
     /// Takes hold of the pointer. `glide` is how long a move across the screen lasts.
-    pub fn new(glide: Duration) -> Hand {
-        person::watch();
-        Hand { glide, on_move: None }
+    pub fn new(glide: Duration) -> Result<Hand, String> {
+        person::watch()?;
+        Ok(Hand { glide, on_move: None })
     }
 }

@@ -9,7 +9,8 @@ use std::time::Instant;
 pub struct Session {
     team: Arc<Team>,
     worker: Worker,
-    brain: Box<dyn Brain>,
+    /// Taken only when it is needed: much can be done without one.
+    brain: Option<Box<dyn Brain>>,
     /// The last thing said to the person was a question.
     asked: bool,
 }
@@ -21,10 +22,9 @@ impl Session {
         mail: Arc<Mail>,
         tell: Box<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Session, String> {
-        let brain = pool.take()?;
         let team = Arc::new(Team::new(hand, programs(), pool, mail, tell));
         let worker = Worker::new(1, team.clone())?;
-        Ok(Session { team, worker, brain, asked: false })
+        Ok(Session { team, worker, brain: None, asked: false })
     }
     /// What is being said, as far as it is known. An answer is waited for; "" if nothing came of it.
     pub fn ahead(&mut self, words: &str) {
@@ -44,6 +44,16 @@ impl Session {
             *self.team.theirs.lock().unwrap() = theirs.collect()
         }
     }
+    fn think(&mut self, job: &str) -> Outcome {
+        if self.brain.is_none() {
+            match self.team.pool.take() {
+                Ok(brain) => self.brain = Some(brain),
+                Err(_) if person::gave_up() => return Outcome::Stopped,
+                Err(e) => return Outcome::Failed(e),
+            }
+        }
+        self.brain.as_mut().map_or(Outcome::Stopped, |b| self.worker.run(&mut **b, job))
+    }
     /// A job, or a reply to what the last one asked. `earlier` is what an AI that is new to it must know.
     pub fn ask(&mut self, text: &str, earlier: &str) -> (Outcome, Report) {
         self.look_around();
@@ -56,7 +66,7 @@ impl Session {
             self.team.consent.lock().unwrap().begin(text);
             self.worker.directly(text)
         };
-        let outcome = simple.unwrap_or_else(|| self.worker.run(&mut *self.brain, &format!("{text}{earlier}")));
+        let outcome = simple.unwrap_or_else(|| self.think(&format!("{text}{earlier}")));
         self.asked = matches!(outcome, Outcome::Asks(_));
         let (now, helped) = (self.worker.report, self.team.helpers_report());
         let polite = now.polite - before.polite;
