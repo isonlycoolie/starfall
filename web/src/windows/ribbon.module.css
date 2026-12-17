@@ -56,3 +56,54 @@
 .person + span {
   margin-left: 8px;
 }
+.tabs {
+  display: flex;
+  align-items: center;
+  height: 29px;
+  padding-inline: 20px 12px;
+  gap: 23px;
+  font-size: 12.800px;
+}
+.tabs span {
+  padding-block: 3px 2px;
+  border-bottom: 2px solid transparent;
+}
+.tabs span[data-on="true"] {
+  border-color: var(--app);
+  font-weight: 600;
+}
+.tabs b {
+  padding: 3px 12px;
+  border: 1px solid #b9b9b9;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 400;
+}
+.comments {
+  margin-left: auto;
+}
+.tabs .share {
+  margin-left: -14px;
+  border-color: var(--app);
+  background: var(--app);
+  color: #fff;
+}
+.ribbon {
+  display: flex;
+  height: 95px;
+  margin: 1px 8px 0;
+  padding-block: 5px 4px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+}
+.group {
+  position: relative;
+  flex: none;
+  border-right: 1px solid #dcdcdc;
+}
+.group:last-child {
+  border: 0;
+}
