@@ -14,7 +14,7 @@ export type Download = { icon: "windows" | "apple"; name: string; needs: string;
 /** Always the newest version. While an address is missing, its button leads to #get, which says so. */
 const newest = `${site.repo}/releases/latest/download`;
 export const downloads: Download[] = [
-  { icon: "windows", name: "Windows", needs: "Version 11", href: `${newest}/starfall-windows.zip` },
+  { icon: "windows", name: "Windows", needs: "Version 11", href: `${newest}/starfall-setup.exe` },
   { icon: "apple", name: "Mac", needs: "macOS 13 or later, Apple silicon", href: `${newest}/starfall-mac.dmg` },
 ];
 
