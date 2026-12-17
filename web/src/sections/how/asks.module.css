@@ -1,0 +1,43 @@
+.asks {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+}
+.form {
+  position: relative;
+  width: 420px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgb(80 0 110 / 0.2);
+  color: #1a1a1a;
+  font-family: "Segoe UI", var(--font-inter), sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.stay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.stay img {
+  border-radius: 8px;
+}
+.stay span {
+  flex: 1;
+  color: #595959;
+}
+.stay b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.stay span b {
+  display: block;
+  color: #006ce4;
+  line-height: 20px;
+}
