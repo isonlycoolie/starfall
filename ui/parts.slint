@@ -102,6 +102,19 @@ export component TextButton inherits Rectangle {
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// What helps, the best first.
+export component Fixes inherits HorizontalLayout {
+    in property <[string]> labels;
+    callback press(int);
+    alignment: start;
+    spacing: 8px;
+    for label[i] in root.labels: TextButton {
+        text: label;
+        strong: i == 0;
+        clicked => { root.press(i); }
+    }
+}
+
 // A few words that lead somewhere.
 export component Link inherits Words {
     callback clicked;
@@ -130,6 +143,37 @@ export component Arrive inherits Rectangle {
         padding-top: root.away;
         padding-bottom: -root.away;
         @children
+    }
+}
+
+// Something to know that belongs to no question. Over whatever is shown, until it is closed.
+export component Notice inherits Arrive {
+    in property <string> text;
+    in property <[string]> fixes;
+    callback press(int);
+    callback close;
+    Rectangle {
+        background: Theme.menu;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shade;
+        // Nothing behind it can be pressed.
+        TouchArea { }
+        HorizontalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Icon { source: Icons.alert; tint: Theme.wrong; } }
+            Words { text: root.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            Fixes { labels: root.fixes; press(i) => { root.press(i); } }
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.close; label: "Close this"; icon-size: 15px; clicked => { root.close(); } }
+            }
+        }
     }
 }
 
