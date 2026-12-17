@@ -42,6 +42,11 @@ picture after-job
 "$cli" state Untitled
 close_all
 
+echo "== without the AI"
+"$cli" go --at http://127.0.0.1:1234/v1 -m pretend "Wait, open Calculator, click 7, click Multiply, click 6 and then press enter."
+"$cli" state Calculator
+close_all
+
 echo "== the app, new"
 open "$app"; sleep 5
 picture app-new
