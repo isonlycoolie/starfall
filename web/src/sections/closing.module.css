@@ -1,0 +1,62 @@
+.get {
+  padding-bottom: clamp(64px, 8vw, 112px);
+}
+.card {
+  --mark: #fff;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: clamp(460px, 48vw, 600px);
+  padding: 48px 24px;
+  border-radius: calc(var(--radius-card) + 8px);
+  background: radial-gradient(45% 60% at 6% 4%, #ff9d78 0, transparent 70%), radial-gradient(50% 70% at 96% 6%, #c95cf0 0, transparent 70%), radial-gradient(80% 90% at 50% 110%, #123fdc 0, transparent 75%), #3c62f5;
+  color: #fff;
+  text-align: center;
+}
+.card h2 {
+  margin-top: 28px;
+}
+.card p {
+  text-wrap: balance;
+  max-width: 440px;
+  margin-block: 18px 30px;
+  font-size: 19px;
+  line-height: 1.4;
+}
+/* One for each system: its logo, its name and what it needs. */
+.systems {
+  display: flex;
+  justify-content: center;
+  gap: 24px 56px;
+}
+.systems li > * {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+}
+.systems a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.systems svg {
+  flex: none;
+}
+.systems b,
+.systems small {
+  display: block;
+  line-height: 1.35;
+}
+.systems b {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.systems small {
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .systems {
+    display: grid;
+  }
+}
