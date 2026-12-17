@@ -3,6 +3,7 @@ use super::companion::Spoken;
 use super::engine::{Engine, News};
 use super::listening::Listening;
 use super::own_key::OwnKey;
+use super::permissions::are_missing;
 use super::settings::Settings;
 use super::star::Star;
 use super::{App, Companion, Message, Page, Tray};
@@ -90,6 +91,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     home.connect();
     home.connect_companion();
     home.connect_settings();
+    home.connect_permissions();
     home.refresh_settings();
     tray.on_open(|| on_window(|h| h.open()));
     tray.on_quit(|| drop(slint::quit_event_loop()));
@@ -101,9 +103,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
             home.tick()
         }
     });
-    if !home.settings.borrow().agreed {
-        home.app.set_page(Page::Hello)
+    if !home.settings.borrow().agreed || are_missing() {
+        home.app.set_page(Page::Hello);
+        home.refresh_permissions()
     }
+    window::when_opened_again(|| on_window(|h| h.open()));
     home.open();
     slint::run_event_loop_until_quit()
 }
@@ -125,6 +129,7 @@ impl Home {
             on_window(|h| {
                 h.settings.borrow_mut().agreed = true;
                 h.settings.borrow().save();
+                h.begin_allowed();
                 h.app.set_page(Page::Home);
                 h.app.invoke_take_keyboard()
             })
@@ -252,6 +257,7 @@ impl Home {
         if let Some((_, began)) = *self.began.borrow() {
             self.set_time(format!("{} s", began.elapsed().as_secs()).into())
         }
+        self.refresh_permissions();
         self.follow_drag()
     }
 }

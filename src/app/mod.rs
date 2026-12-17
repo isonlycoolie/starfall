@@ -5,6 +5,7 @@ mod engine;
 mod home;
 mod listening;
 mod own_key;
+mod permissions;
 mod settings;
 pub(crate) mod star;
 
