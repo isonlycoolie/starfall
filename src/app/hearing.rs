@@ -85,3 +85,42 @@ impl Hearing {
         })
     }
 }
+
+impl Parts {
+    /// Puts right what is there already. How many words are still to come after it?
+    fn correct(&self, sentence: &str) -> usize {
+        let new: Vec<String> = sentence.split_whitespace().map(String::from).collect();
+        let old: Vec<String> = self.shown.iter().map(String::from).collect();
+        let kept = kept(&old, &new);
+        // Only the end may grow slowly. A gap in the middle would push the rest back and forth.
+        let end = kept.iter().rposition(Option::is_some).map_or(0, |last| last + 1);
+        let mut gone = 0;
+        for (at, (word, was)) in new.iter().zip(&kept).take(end).enumerate() {
+            let Some(was) = was else {
+                self.shown.insert(at, word.into());
+                continue;
+            };
+            // Whatever stood before it is not there any more.
+            (gone..*was).for_each(|_| drop(self.shown.remove(at)));
+            gone = was + 1;
+            if self.shown.row_data(at).is_some_and(|w| w != word.as_str()) {
+                self.shown.set_row_data(at, word.into())
+            }
+        }
+        while self.shown.row_count() > end {
+            self.shown.remove(end);
+        }
+        let waiting = new.len() - end;
+        *self.coming.borrow_mut() = new.into_iter().skip(end).collect();
+        waiting
+    }
+    /// Shows the next word. False if there is none after it.
+    fn one_more(&self) -> bool {
+        let mut coming = self.coming.borrow_mut();
+        if let Some(word) = coming.pop_front() {
+            self.shown.push(word.into())
+        }
+        !coming.is_empty()
+    }
+}
+
