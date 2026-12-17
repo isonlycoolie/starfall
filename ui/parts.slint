@@ -66,14 +66,16 @@ export component IconButton inherits Rectangle {
 export component TextButton inherits Rectangle {
     in property <string> text;
     in property <bool> strong;
+    in property <bool> enabled: true;
     callback clicked;
     height: 34px;
     border-radius: self.height / 2;
-    background: root.strong ? (touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.has-hover ? Theme.pressed : Theme.hover;
+    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.has-hover ? Theme.pressed : Theme.hover;
     animate background { duration: Motion.quick; }
     accessible-role: button;
     accessible-label: root.text;
-    accessible-action-default => { root.clicked(); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -86,7 +88,7 @@ export component TextButton inherits Rectangle {
             horizontal-alignment: center;
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // A few words that lead somewhere.

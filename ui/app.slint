@@ -2,12 +2,12 @@ import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
 import { Arrive, IconButton, Icons } from "parts.slint";
 import { Composer } from "composer.slint";
-import { Examples, Hello, Message, Talk, Welcome } from "talk.slint";
+import { Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
 import { Companion } from "companion.slint";
 import { Item } from "dropdown.slint";
 
-export { Companion, Connection, Item, Message, Mood, Theme }
+export { Companion, Connection, Item, Message, Mood, Theme, Wanted }
 
 export enum Page { home, settings, hello }
 
@@ -24,6 +24,8 @@ export component App inherits Window {
     in property <string> voice-note;
     in property <string> ai: "Claude";
     in property <string> shortcut;
+    in property <[Wanted]> wanted;
+    in property <bool> allowed: true;
 
     in property <int> plan;
     in property <[Connection]> connections;
@@ -52,6 +54,7 @@ export component App inherits Window {
     callback minimise;
     callback drag;
     callback agree;
+    callback allow(int);
     callback start-over;
     callback choose-plan(int);
     callback choose-model(int);
@@ -129,7 +132,10 @@ export component App inherits Window {
             y: 46px;
             height: parent.height - 80px;
             ai: root.ai;
+            wanted: root.wanted;
+            allowed: root.allowed;
             agree => { root.agree(); }
+            allow(i) => { root.allow(i); }
         }
         if root.page == Page.settings: Arrive {
             y: 46px;

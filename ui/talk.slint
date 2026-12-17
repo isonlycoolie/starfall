@@ -133,17 +133,53 @@ export component Talk inherits Flickable {
     }
 }
 
+// Something the person has to allow first.
+export struct Wanted {
+    name: string,
+    why: string,
+    needed: bool,
+    given: bool,
+}
+
+component Permission inherits HorizontalLayout {
+    in property <Wanted> wanted;
+    callback allow;
+    spacing: 14px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 1px;
+        Words { text: root.wanted.name + (root.wanted.needed ? "" : "  (you can do this later)"); font-weight: 500; }
+        Words { text: root.wanted.why; color: Theme.soft; font-size: Theme.small; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        if root.wanted.given: HorizontalLayout {
+            spacing: 5px;
+            Icon { source: Icons.check; }
+            Words { text: "Allowed"; color: Theme.soft; vertical-alignment: center; }
+        }
+        if !root.wanted.given: TextButton { text: "Allow"; min-width: 76px; clicked => { root.allow(); } }
+    }
+}
+
 // The first time: what it sends, and to whom.
 export component Hello inherits Rectangle {
     in property <string> ai;
+    in property <[Wanted]> wanted;
+    in property <bool> allowed: true;
     callback agree;
+    callback allow(int);
     VerticalLayout {
         alignment: center;
         padding-left: 90px;
         padding-right: 90px;
         spacing: 14px;
-        HorizontalLayout { alignment: start; Logo { width: 56px; height: 56px; mood: Mood.resting; } }
-        Rectangle { height: 4px; }
+        if root.wanted.length == 0: HorizontalLayout {
+            alignment: start;
+            Logo { width: 56px; height: 56px; mood: Mood.resting; }
+        }
+        if root.wanted.length == 0: Rectangle { height: 4px; }
         Words {
             text: "starfall uses your mouse and keyboard for you";
             font-size: Theme.title;
@@ -155,10 +191,11 @@ export component Hello inherits Rectangle {
             color: Theme.soft;
             wrap: word-wrap;
         }
+        for w[i] in root.wanted: Permission { wanted: w; allow => { root.allow(i); } }
         Rectangle { height: 4px; }
         HorizontalLayout {
             alignment: start;
-            TextButton { text: "Start"; strong: true; min-width: 92px; clicked => { root.agree(); } }
+            TextButton { text: "Start"; strong: true; enabled: root.allowed; min-width: 92px; clicked => { root.agree(); } }
         }
     }
 }
