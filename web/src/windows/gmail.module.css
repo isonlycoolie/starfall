@@ -506,3 +506,42 @@
 .composer .sending {
   padding: 0 14px 12px 16px;
 }
+.toast {
+  position: absolute;
+  left: 94px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 48px;
+  padding-inline: 18px 14px;
+  border-radius: 4px;
+  background: #303030;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.3);
+  color: #f2f2f2;
+}
+.toast b {
+  color: #a8c7fa;
+  font-weight: 500;
+}
+.toast svg {
+  color: #c4c7c5;
+}
+.panel {
+  position: absolute;
+  right: 20px;
+  top: 84px;
+  display: grid;
+  justify-items: center;
+  gap: 36px;
+  width: 20px;
+}
+.panel > svg {
+  width: 20px;
+}
+.panel hr {
+  width: 22px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #c4c7c5;
+}
