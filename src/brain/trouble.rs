@@ -86,3 +86,101 @@ pub struct Trouble {
     pub until: Option<u64>,
 }
 
+impl Trouble {
+    pub fn new(kind: Kind, detail: impl Into<String>) -> Trouble {
+        Trouble { kind, plan: None, service: String::new(), detail: detail.into(), until: None }
+    }
+    /// It did not say what we waited for.
+    pub fn gone(plan: Plan, why: Gone, detail: String) -> Trouble {
+        let kind = if why == Gone::Slow { Kind::Slow } else { Kind::Gone };
+        Trouble::of(plan, kind, if detail.is_empty() { format!("{why:?}") } else { detail })
+    }
+    pub fn of(plan: Plan, kind: Kind, detail: impl Into<String>) -> Trouble {
+        Trouble { plan: Some(plan), ..Trouble::new(kind, detail) }
+    }
+    fn who(&self) -> String {
+        match self.plan {
+            Some(Plan::Claude) => "Claude".into(),
+            Some(Plan::ChatGpt) => "ChatGPT".into(),
+            _ if !self.service.is_empty() => self.service.clone(),
+            _ => "The AI".into(),
+        }
+    }
+    fn program(&self) -> &'static str {
+        self.plan.map_or("Its program", program::name)
+    }
+
+    /// What happened, and what it means for them.
+    pub fn sentence(&self) -> String {
+        let (who, program) = (self.who(), self.program());
+        match self.kind {
+            Kind::Unset => "starfall has no AI to think with yet.".into(),
+            Kind::Missing => format!("{program} was not found on this computer."),
+            Kind::Broken => format!("{program} is on this computer, but it does not start. A new version may help."),
+            Kind::SignedOut => format!("You are signed out of {who}."),
+            Kind::NoModel => format!("{who} does not have this model. Choose another one."),
+            Kind::Limit => match self.until.and_then(from_now) {
+                Some(time) => format!("Your {who} limit is reached. You can go on in {time}."),
+                None => format!("Your {who} limit is reached. Try later, or use another AI."),
+            },
+            Kind::NoCredit => format!("{who} says that your account has no credit left."),
+            Kind::Busy => format!("{who} has a problem right now. Try again in a moment."),
+            Kind::Offline => format!("{who} could not be reached. Check your internet connection."),
+            Kind::LocalOff => format!("{who} does not answer. Open it on this computer, then try again."),
+            Kind::BadKey => format!("{who} did not accept your key. Check it, then paste it again."),
+            Kind::Long => "This conversation got too long. Trying again starts a new one.".into(),
+            Kind::Slow => format!("{who} did not answer in time."),
+            Kind::Gone => format!("{who} stopped in the middle of it. Trying again usually helps."),
+            Kind::Crashed => "Something went wrong in starfall. It is ready again.".into(),
+            Kind::NoMicrophone => "No microphone was found. Connect one, then try again.".into(),
+            Kind::Microphone => {
+                "The microphone could not be opened. Another program may use it, or it is blocked.".into()
+            }
+            Kind::Silent => "Nothing comes from your microphone. It may be off or blocked.".into(),
+            Kind::Stuck => "A program on your computer does not answer, so starfall still waits for it.".into(),
+            Kind::Voice => "The voice part is missing or damaged. Install starfall again to speak to it.".into(),
+            Kind::Unsaved => "Your settings could not be saved. They last until you close starfall.".into(),
+            Kind::Job => self.detail.clone(),
+            Kind::Other => format!("{who} could not answer."),
+        }
+    }
+
+    pub fn fixes(&self) -> &'static [Fix] {
+        use Fix::*;
+        match self.kind {
+            Kind::Unset | Kind::BadKey | Kind::NoModel => &[Settings],
+            Kind::Missing => &[Get, Choose, Settings],
+            Kind::Broken => &[Again, Get, Choose],
+            Kind::SignedOut => &[SignIn, Settings],
+            Kind::Limit | Kind::NoCredit | Kind::Offline | Kind::LocalOff | Kind::Busy => &[Again, Settings],
+            Kind::Long => &[Again],
+            Kind::Slow | Kind::Other => &[Again, Settings, Details],
+            Kind::Gone | Kind::Crashed => &[Again, Details],
+            Kind::NoMicrophone | Kind::Microphone | Kind::Silent => &[Microphone],
+            Kind::Stuck => &[Again, Restart],
+            Kind::Voice => &[Download],
+            Kind::Unsaved => &[Details],
+            Kind::Job => &[],
+        }
+    }
+    pub fn label(&self, fix: Fix) -> String {
+        match fix {
+            Fix::SignIn => format!("Sign in to {}", self.program()),
+            Fix::Get if self.kind == Kind::Broken => format!("Update {}", self.program()),
+            Fix::Get => format!("Get {}", self.program()),
+            Fix::Choose => "Choose the program".into(),
+            Fix::Again => "Try again".into(),
+            Fix::Settings => match self.kind {
+                Kind::Unset => "Connect an AI",
+                Kind::BadKey => "Paste the key",
+                Kind::NoModel => "Choose a model",
+                _ => "Use another AI",
+            }
+            .into(),
+            Fix::Microphone => "Microphone settings".into(),
+            Fix::Download => "Get starfall again".into(),
+            Fix::Restart => "Restart starfall".into(),
+            Fix::Details => "Copy details".into(),
+        }
+    }
+}
