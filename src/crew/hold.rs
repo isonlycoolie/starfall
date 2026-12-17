@@ -1,14 +1,10 @@
 //! Taking the hand for a burst of actions, and letting it go.
-use super::worker::{until, Worker};
-use crate::desktop::{exists, front, frozen, hwnd, open, pid, pops_from, Window};
+use super::worker::Worker;
 use crate::hand::{person, Hand};
+use crate::machine::desktop::{bring_forward, exists, front, frozen, open, pid, pops_from, Window, FROZEN};
 use std::time::{Duration, Instant};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 const BLOCKED: &str = "its window would not come to the front";
-pub(super) const FROZEN: &str = "this program is frozen: Windows says it is not responding";
 
 impl Worker {
     /// The hand, with this worker's window in front.
@@ -50,34 +46,9 @@ impl Worker {
         if frozen(w) {
             return Err(FROZEN.into());
         }
-        unsafe {
-            if IsIconic(hwnd(w)).as_bool() {
-                let _ = ShowWindowAsync(hwnd(w), SW_RESTORE);
-            }
-            // Windows lets a program change the front window only right after a key.
-            if let Some(hand) = &mut self.holding {
-                hand.tap(&[VK_MENU])?
-            }
-            let _ = SetForegroundWindow(hwnd(w));
-            if until(250, || front() == w) {
-                return Ok(());
-            }
-            if frozen(f) {
-                SwitchToThisWindow(hwnd(w), true); // what Alt+Tab does; it asks nothing of the frozen one
-                return if until(800, || front() == w) { Ok(()) } else { Err(BLOCKED.into()) };
-            }
-            // Or when it shares the keyboard with the window that is there now.
-            let (mine, theirs) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
-            let _ = AttachThreadInput(mine, theirs, true);
-            let _ = BringWindowToTop(hwnd(w));
-            let _ = SetForegroundWindow(hwnd(w));
-            let _ = AttachThreadInput(mine, theirs, false);
-        }
-        if until(400, || front() == w) {
-            Ok(())
-        } else {
-            Err(BLOCKED.into())
-        }
+        let mut holding = self.holding.as_mut();
+        let there = bring_forward(w, f, &mut |keys| holding.as_mut().map_or(Ok(()), |hand| hand.tap(keys)))?;
+        there.then_some(()).ok_or(BLOCKED.into())
     }
     pub(super) fn go_to(&mut self, w: Window) -> Result<(), String> {
         self.window = w;

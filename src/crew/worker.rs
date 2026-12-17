@@ -1,9 +1,11 @@
 //! One worker: its own conversation, its own window, its own eyes.
-use super::{action::Action, hold::FROZEN, pace::by_hand, team::*, words::in_words};
+use super::{action::Action, pace::by_hand, team::*, words::in_words};
 use crate::brain::Brain;
-use crate::desktop::{front, frozen, open, program_of, title, Window};
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
+use crate::machine::desktop::{front, frozen, open, program_of, title, Window, FROZEN};
+pub(super) use crate::machine::until;
+use crate::machine::NAME;
 use crate::sight::Sight;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -75,23 +77,9 @@ pub(super) fn nap(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms))
 }
 
-/// Waits for something to be so, up to `ms`.
-pub(super) fn until(ms: u64, mut so: impl FnMut() -> bool) -> bool {
-    let start = Instant::now();
-    loop {
-        if so() {
-            return true;
-        }
-        if start.elapsed() > Duration::from_millis(ms) {
-            return false;
-        }
-        nap(1)
-    }
-}
-
 impl Worker {
     pub fn new(id: usize, team: Arc<Team>) -> Result<Worker, String> {
-        let reader = Reader::new().map_err(|e| format!("Windows will not describe its controls: {e}"))?;
+        let reader = Reader::new().map_err(|e| format!("{NAME} will not describe its controls: {e}"))?;
         Ok(Worker {
             id,
             team,
