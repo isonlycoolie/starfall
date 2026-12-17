@@ -1,0 +1,29 @@
+import { Theme } from "theme.slint";
+import { Words } from "parts.slint";
+
+// A word lights up in the colour of the mark, then becomes writing like any other.
+component Word inherits Words {
+    property <bool> here;
+    // One clock for both: what cannot be seen yet would not begin to change its colour.
+    property <float> age: root.here ? 1 : 0;
+    animate age { duration: 900ms; }
+    opacity: min(1, root.age * 3);
+    color: Theme.ink.mix(Theme.mark, clamp((root.age - 0.45) / 0.55, 0, 1));
+    Timer {
+        interval: 1ms;
+        running: !root.here;
+        triggered => { root.here = true; }
+    }
+}
+
+// What the person is saying, word by word.
+export component Hearing inherits FlexboxLayout {
+    in property <[string]> words;
+    in property <length> font-size: Theme.text;
+    in property <bool> one-line;
+    flex-wrap: root.one-line ? no-wrap : wrap;
+    alignment: start;
+    // As wide as a space.
+    spacing-horizontal: root.font-size * 0.28;
+    for w in root.words: Word { text: w; font-size: root.font-size; }
+}
