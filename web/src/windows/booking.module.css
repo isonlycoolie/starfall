@@ -512,3 +512,81 @@
   font-style: normal;
   font-weight: 600;
 }
+.worth {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: #595959;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+}
+.worth > div {
+  display: flex;
+  gap: 8px;
+}
+.worth b {
+  display: block;
+  color: #1a1a1a;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.worth i {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px 6px 6px 0;
+  background: #003b95;
+  color: #fff;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+}
+.worth p {
+  margin-top: auto;
+}
+.worth p b {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.worth > strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  margin-top: 10px;
+  padding: 0 8px 0 14px;
+  border-radius: 4px;
+  background: #006ce4;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.waiting i,
+.waiting span {
+  position: absolute;
+  inset: 24px auto auto 250px;
+  width: 340px;
+  height: 18px;
+  border-radius: 6px;
+  background: #f0f0f0;
+}
+.waiting i {
+  inset: 16px auto auto 16px;
+  width: 216px;
+  height: 216px;
+}
+.waiting span + span {
+  top: 58px;
+  width: 240px;
+}
+.waiting span + span + span {
+  top: 196px;
+  left: auto;
+  right: 16px;
+  width: 150px;
+  height: 36px;
+}
