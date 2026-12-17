@@ -252,7 +252,7 @@ fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
     Some(Control {
         key: key(e),
         kind,
-        state: state(f, kind),
+        state: state(f, kind, role == "AXDisclosureTriangle" || role == "AXMenuButton"),
         value: value.chars().take(20_000).collect(),
         shortcut: shortcut(f),
         help: if help == name { String::new() } else { help },
@@ -265,10 +265,11 @@ fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
     })
 }
 
-fn state(f: &Facts, kind: Kind) -> &'static str {
+fn state(f: &Facts, kind: Kind, opens: bool) -> &'static str {
     match f.yes(EXPANDED) {
         Some(true) => return "open",
-        Some(false) if kind != Kind::Menu => return "closed",
+        // Some programs say this of everything, even of what cannot open.
+        Some(false) if matches!(kind, Kind::Combo | Kind::Tree | Kind::Row) || opens => return "closed",
         _ => {}
     }
     if kind == Kind::Menu && !f.text(MARK).is_empty() {
