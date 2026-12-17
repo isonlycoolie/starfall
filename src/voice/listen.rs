@@ -1,10 +1,12 @@
 //! From sound to sentences, while the person goes on speaking.
 use super::recogniser::Recogniser;
+use super::state::{State, Watch};
 use super::turns::Turns;
 use super::{Heard, PIECE, RATE};
 use crate::brain::{Kind, Trouble};
-use crate::machine::mic::Mic;
+use crate::machine::mic::{self, Mic};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Kept from before someone is noticed, so that the first sound of a sentence is not lost.
@@ -23,14 +25,21 @@ impl Ears {
         Ok(Ears { recogniser: Recogniser::start()?, sound: vec![], turns: Turns::default(), again: Instant::now() })
     }
 
+    /// The first sentence takes longer than the others, so it is one of silence, before anyone is told to speak.
+    fn try_out(&mut self) {
+        self.recogniser.words(&[0.0; RATE]);
+    }
+
     /// `behind`: more sound is waiting, so there is no time for a sentence that is not over.
-    pub fn hear(&mut self, piece: &[f32], behind: bool, tell: &dyn Fn(Heard)) {
+    pub fn hear(&mut self, piece: &[f32], behind: bool, watch: &mut Watch, tell: &dyn Fn(Heard)) {
         self.sound.extend_from_slice(piece);
         let speaking = self.recogniser.hear(piece);
         self.turns.sound(speaking, Instant::now(), tell);
+        watch.speaking(speaking);
         while let Some(sentence) = self.recogniser.sentence() {
             let said = self.recogniser.words(&sentence);
             self.sound.clear();
+            watch.understood(!said.is_empty(), sentence.len());
             self.turns.paused(said, Instant::now(), tell)
         }
         if !speaking {
@@ -53,35 +62,101 @@ fn loudness(piece: &[f32]) -> f32 {
 
 /// So many pieces, five seconds, without any sound since it was opened: it is not really open.
 const SILENT: usize = 5 * RATE / PIECE;
+/// A microphone gives a piece every 32 ms. One that gives none for so long was disconnected, or never worked.
+const STOPPED: Duration = Duration::from_secs(4);
+/// What is said while the model is read in is kept, but not more than half a minute of it.
+const KEPT: usize = 30 * RATE / PIECE;
+/// How often the system is asked about a microphone that is quiet.
+const ASK: Duration = Duration::from_secs(2);
 
-pub fn listen(on: &AtomicBool, tell: &dyn Fn(Heard)) -> Result<(), Trouble> {
-    let mut mic = Mic::open()?;
-    tell(Heard::Ready);
-    let mut waiting: Vec<[f32; PIECE]> = vec![];
-    // The model takes two seconds to read in. What is said meanwhile is kept.
-    let ears = std::thread::spawn(Ears::new);
+/// The model of a microphone that was closed before it was read in may still be loading. Two would not fit.
+static ONE: Mutex<()> = Mutex::new(());
+
+/// Reads in the model, which takes seconds to a minute, while the microphone is open already.
+fn load(on: &Arc<AtomicBool>, sound: &mut Sound, tell: &dyn Fn(Heard)) -> Result<Option<Ears>, Trouble> {
+    let (began, wanted) = (Instant::now(), on.clone());
+    let ears = std::thread::spawn(move || {
+        let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
+        if !wanted.load(SeqCst) {
+            return Ok(None);
+        }
+        let mut ears = Ears::new().map_err(|e| Trouble::new(Kind::Voice, e))?;
+        ears.try_out();
+        Ok(Some(ears))
+    });
+    let mut shown = None;
     while !ears.is_finished() {
-        waiting.extend(std::iter::from_fn(|| mic.read()));
+        if !on.load(SeqCst) {
+            return Ok(None);
+        }
+        let passed = began.elapsed().as_secs();
+        if shown.replace(passed) != Some(passed) {
+            tell(Heard::State(State::Loading(passed)))
+        }
+        sound.take(tell)?;
+        let extra = sound.waiting.len().saturating_sub(KEPT);
+        sound.waiting.drain(..extra);
         std::thread::sleep(Duration::from_millis(8));
     }
-    let broken = |e: String| Trouble::new(Kind::Voice, e);
-    let mut ears = ears.join().map_err(|_| broken("it broke".into()))?.map_err(broken)?;
-    // Even a quiet room is never exactly nothing.
-    let mut nothing = Some(0);
+    ears.join().map_err(|_| Trouble::new(Kind::Voice, "it broke"))?
+}
+
+/// What came from the microphone and was not looked at yet.
+struct Sound {
+    mic: Mic,
+    waiting: Vec<[f32; PIECE]>,
+    last: Instant,
+    /// So many pieces were exactly nothing, as long as all of them were. Even a quiet room never is.
+    nothing: Option<usize>,
+}
+
+impl Sound {
+    /// True if there is something new.
+    fn take(&mut self, tell: &dyn Fn(Heard)) -> Result<bool, Trouble> {
+        let before = self.waiting.len();
+        self.waiting.extend(std::iter::from_fn(|| self.mic.read()));
+        let new = &self.waiting[before..];
+        let Some(last) = new.last() else {
+            let stopped = self.last.elapsed() > STOPPED;
+            return if stopped { Err(Trouble::new(Kind::Silent, "it gives nothing")) } else { Ok(false) };
+        };
+        self.last = Instant::now();
+        tell(Heard::Level(loudness(last)));
+        self.nothing = self.nothing.filter(|_| new.iter().flatten().all(|s| *s == 0.0)).map(|n| n + new.len());
+        if self.nothing.is_some_and(|n| n > SILENT) {
+            return Err(Trouble::new(Kind::Silent, "all of it is zero"));
+        }
+        Ok(true)
+    }
+}
+
+pub fn listen(on: &Arc<AtomicBool>, tell: &dyn Fn(Heard)) -> Result<(), Trouble> {
+    super::check(false)?;
+    let mut sound = Sound { mic: Mic::open()?, waiting: vec![], last: Instant::now(), nothing: Some(0) };
+    tell(Heard::Open);
+    let Some(mut ears) = load(on, &mut sound, tell)? else { return Ok(()) };
+    let mut watch = Watch::new(Instant::now());
+    let (mut shown, mut ask) = (None, Instant::now());
     while on.load(SeqCst) {
-        waiting.extend(std::iter::from_fn(|| mic.read()));
-        let Some(last) = waiting.last() else {
+        if !sound.take(tell)? && sound.waiting.is_empty() {
             std::thread::sleep(Duration::from_millis(8));
             continue;
-        };
-        tell(Heard::Level(loudness(last)));
-        let count = waiting.len();
-        nothing = nothing.filter(|_| waiting.iter().all(|p| p.iter().all(|s| *s == 0.0))).map(|n| n + count);
-        if nothing.is_some_and(|n| n > SILENT) {
-            return Err(Trouble::new(Kind::Silent, ""));
         }
-        for (i, piece) in waiting.drain(..).enumerate() {
-            ears.hear(&piece, i + 1 < count, tell)
+        let count = sound.waiting.len();
+        for (i, piece) in sound.waiting.drain(..).enumerate() {
+            if !on.load(SeqCst) {
+                return Ok(());
+            }
+            if watch.sound(&piece, Instant::now()) && Instant::now() > ask {
+                let about = mic::about();
+                watch.quiet(about.muted, about.name);
+                ask = Instant::now() + ASK
+            }
+            ears.hear(&piece, i + 1 < count, &mut watch, tell);
+            if shown.as_ref() != Some(watch.state()) {
+                shown = Some(watch.state().clone());
+                tell(Heard::State(watch.state().clone()))
+            }
         }
     }
     Ok(())
@@ -102,7 +177,7 @@ mod tests {
     #[ignore]
     fn recordings_become_sentences() {
         let folder = std::env::var("STARFALL_WAVS").unwrap();
-        let mut ears = Ears::new().unwrap();
+        let (mut ears, mut watch) = (Ears::new().unwrap(), Watch::new(Instant::now()));
         let said = RefCell::new(vec![]);
         let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).collect();
         files.sort();
@@ -112,7 +187,7 @@ mod tests {
                 bytes[46..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
             sound.resize(sound.len() + RATE, 0.0);
             for piece in sound.chunks_exact(PIECE) {
-                ears.hear(piece, true, &|h| {
+                ears.hear(piece, true, &mut watch, &|h| {
                     if let Heard::Said(s) = h {
                         said.borrow_mut().push(s)
                     }
