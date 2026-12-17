@@ -1,0 +1,97 @@
+import { Motion, Theme } from "theme.slint";
+import { TextButton, Words } from "parts.slint";
+import { Logo, Mood } from "logo.slint";
+
+export struct News {
+    version: string,
+    lines: [string],
+    // What the person should know before.
+    note: string,
+    // It is fetched already, and takes a moment.
+    ready: bool,
+}
+
+// A new version, over everything else until the person decides.
+export component NewVersion inherits Rectangle {
+    in property <News> news;
+    in property <bool> busy;
+    in property <string> wrong;
+    callback take;
+    callback later;
+    property <bool> here;
+    background: root.here ? Theme.veil : transparent;
+    animate background { duration: Motion.smooth; easing: Motion.ease; }
+    Timer {
+        interval: 1ms;
+        running: !root.here;
+        triggered => { root.here = true; }
+    }
+    init => { keys.focus(); }
+    // Nothing behind it can be pressed.
+    TouchArea { }
+    keys := FocusScope {
+        // What is typed now must not reach what is behind it.
+        changed has-focus => { if !self.has-focus { self.focus(); } }
+        key-pressed(e) => {
+            if e.text == Key.Escape && !root.busy { root.later(); return accept; }
+            if e.text == Key.Return && !root.busy { root.take(); return accept; }
+            accept
+        }
+    }
+    card := Rectangle {
+        width: 372px;
+        height: inside.preferred-height;
+        y: (parent.height - self.height) / 2 + (root.here ? 0px : 10px);
+        opacity: root.here ? 1 : 0;
+        animate y, opacity { duration: Motion.smooth; easing: Motion.ease; }
+        background: Theme.canvas;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shade;
+        inside := VerticalLayout {
+            width: 100%;
+            padding: 24px;
+            spacing: 8px;
+            HorizontalLayout {
+                alignment: start;
+                Logo { width: 40px; height: 40px; mood: root.busy ? Mood.working : Mood.resting; }
+            }
+            Rectangle { height: 6px; }
+            Words {
+                text: "starfall " + root.news.version + " is " + (root.news.ready ? "ready" : "out");
+                font-size: 18px;
+                font-weight: 500;
+            }
+            for line in root.news.lines: HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    padding-top: 7px;
+                    alignment: start;
+                    Rectangle { width: 4px; height: 4px; border-radius: 2px; background: Theme.mark; }
+                }
+                Words { text: line; color: Theme.soft; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.wrong != "" || root.news.note != "": Words {
+                text: root.wrong != "" ? root.wrong : root.news.note;
+                color: root.wrong != "" ? Theme.wrong : Theme.faint;
+                font-size: Theme.small;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 8px; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                TextButton { text: "Later"; enabled: !root.busy; clicked => { root.later(); } }
+                TextButton {
+                    text: root.busy ? "Updating" : root.news.ready && root.wrong == "" ? "Update now" : "Download";
+                    strong: true;
+                    enabled: !root.busy;
+                    clicked => { root.take(); }
+                }
+            }
+        }
+    }
+}
