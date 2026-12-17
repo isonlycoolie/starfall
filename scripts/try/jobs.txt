@@ -1,0 +1,35 @@
+open "TextEdit"
+wait "TextEdit|Open|Untitled"
+look
+---
+key "cmd+n"
+wait "Untitled"
+type "Minutes of the meeting\nAsha, Juma & Neema: 12.500,- (50%) \"ok\"\n"
+look
+---
+press "Format"
+wait "Font"
+look
+---
+key "esc"
+key "cmd+a"
+key "cmd+b"
+see
+---
+open "Calculator"
+wait "Calculator"
+look
+---
+press "1"
+press "2"
+press "Multiply"
+press "3"
+key "enter"
+look
+---
+use "Untitled"
+key "cmd+down"
+type "Back again"
+look
+---
+done "That is all."
