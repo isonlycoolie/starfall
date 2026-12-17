@@ -13,7 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="#get-started">Get started</a> ·
+  <a href="https://theskyfall.site">Website</a> ·
+  <a href="#get-started">Download</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#control">Control</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -56,9 +57,12 @@ While it works, you can speak again to correct it, add to the job or stop it. Th
 
 ## Get started
 
-starfall is at version 0.1.0 and has no published release yet, so for now you build it from source. Downloads for Windows and Mac will appear on the [releases page](https://github.com/isonlycoolie/starfall/releases).
+- **Windows 11:** [download starfall-windows.zip](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-windows.zip), extract all of it and open `starfall.exe`. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+- **Mac with Apple silicon, macOS 13 or later:** [download starfall-mac.dmg](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-mac.dmg) and drag starfall into Applications. After the first attempt to open it, choose **Open Anyway** in System Settings, under Privacy & Security. Then allow Accessibility when macOS asks. starfall needs it to read and use your apps. Microphone and Screen Recording are optional.
 
-### Windows 11
+Each download is about half a gigabyte, because the speech model is inside. Your computer warns you because starfall is not signed with a paid certificate yet. This is an early version, so watch it work and keep copies of what matters.
+
+### Build it on Windows
 
 You need [Rust](https://rustup.rs) and [Zig](https://ziglang.org/download/). Visual Studio is not required.
 
@@ -73,9 +77,9 @@ target\release\starfall.exe
 
 `voice.ps1` downloads the speech model once, about half a gigabyte, and verifies every file. Leave it out if you only want to type.
 
-### Mac with Apple silicon
+### Build it on a Mac
 
-You need macOS 13 or later, Rust 1.95 or later and the Xcode command line tools.
+You need Rust 1.95 or later and the Xcode command line tools.
 
 ```bash
 git clone https://github.com/isonlycoolie/starfall
@@ -83,8 +87,6 @@ cd starfall
 bash scripts/package.sh
 open target/package/starfall.app
 ```
-
-On first start, allow Accessibility when macOS asks. starfall needs it to read and use your apps. Microphone and Screen Recording are optional.
 
 ### Connect your AI
 
@@ -136,7 +138,7 @@ starfall has no server and no account, and it collects no usage data.
 
 ## Contributing
 
-Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and propose a change. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and propose a change. Pull requests go into `dev`; `main` holds the released version. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
