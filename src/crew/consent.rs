@@ -169,3 +169,70 @@ impl Consent {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(words: &str) -> Consent {
+        let mut c = Consent::default();
+        c.begin(words);
+        c
+    }
+
+    #[test]
+    fn buttons_are_known_by_how_they_begin() {
+        assert_eq!(risk_of("Send"), Some(Send));
+        assert_eq!(risk_of("Send message (Ctrl+Enter)"), Some(Send));
+        assert_eq!(risk_of("Submit order"), Some(Pay));
+        assert_eq!(risk_of("Pay $20.00"), Some(Pay));
+        assert_eq!(risk_of("Don’t Save"), Some(Delete));
+        for harmless in ["Sender", "Payment methods", "Posts", "Deleted items", "Save", "Resend code", "", "Format"] {
+            assert_eq!(risk_of(harmless), None, "{harmless}");
+        }
+    }
+    #[test]
+    fn asking_for_it_is_enough_to_send_or_delete() {
+        assert!(job("Write to Asha that I am late and send it").allows(Send));
+        assert!(job("delete the second file").allows(Delete));
+        assert!(!job("Write a mail to Asha").allows(Send));
+        assert!(!job("delete the second file").allows(Send));
+    }
+    #[test]
+    fn being_told_not_to_is_not_asking_for_it() {
+        assert!(!job("Write a mail but don't send it").allows(Send));
+        assert!(!job("Show me the mail before you send it").allows(Send));
+        assert!(!job("Send it to Asha. Do not send it to Juma").allows(Send));
+    }
+    #[test]
+    fn money_needs_a_yes_every_time() {
+        let mut c = job("buy the blue one and pay");
+        assert!(!c.allows(Pay));
+        c.ask_about(Pay);
+        c.answer("Yes, go ahead.");
+        assert!(c.allows(Pay));
+        c.used(Pay);
+        assert!(!c.allows(Pay));
+    }
+    #[test]
+    fn a_yes_counts_for_what_was_asked() {
+        let mut c = job("write to Asha");
+        c.question("Shall I send this to Asha?");
+        c.answer("yes please");
+        assert!(c.allows(Send) && !c.allows(Delete) && !c.allows(Pay));
+    }
+    #[test]
+    fn half_a_yes_is_none() {
+        for reply in ["No", "yes but change the title first", "not yet", "who is it for?", "ok wait", "go back"] {
+            let mut c = job("write to Asha");
+            c.ask_about(Send);
+            c.answer(reply);
+            assert!(!c.allows(Send), "{reply}");
+        }
+    }
+    #[test]
+    fn a_new_job_starts_without_any_consent() {
+        let mut c = job("send it");
+        c.begin("write another one");
+        assert!(!c.allows(Send));
+    }
+}
