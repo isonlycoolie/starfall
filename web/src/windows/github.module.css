@@ -68,3 +68,65 @@
   background: #1f883d;
   color: #fff;
 }
+.files {
+  margin-block: 14px 18px;
+  border: 1px solid #d1d9e0;
+  border-radius: 6px;
+}
+.files li {
+  display: grid;
+  grid-template-columns: 16px minmax(84px, 150px) 1fr;
+  align-items: center;
+  gap: 12px;
+  height: 37px;
+  padding-inline: 16px;
+}
+.files li + li {
+  border-top: 1px solid #d1d9e0;
+}
+.files svg {
+  color: #59636e;
+}
+.files [data-folder="true"] svg {
+  color: #54aeff;
+}
+.files span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #59636e;
+}
+.bar {
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 6px;
+}
+.bar i {
+  flex-basis: 0;
+}
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  color: #59636e;
+  font-size: 12px;
+}
+.languages i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+}
+.languages b {
+  color: #1f2328;
+  font-weight: 600;
+}
+/* The whole window, smaller, rather than a part of it. */
+@media (max-width: 560px) {
+  .window {
+    zoom: 0.76;
+  }
+}
