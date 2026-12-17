@@ -67,3 +67,57 @@ fn number(version: &str) -> Option<[u64; 3]> {
     parts?.try_into().ok()
 }
 
+impl Update {
+    /// It can be put in place from here.
+    pub fn is_ours_to_do(&self) -> bool {
+        self.part.is_some()
+    }
+    fn kept(&self) -> Result<PathBuf, String> {
+        Ok(keeps().ok_or("there is no place to keep it")?.join("starfall").join("update").join(&self.version))
+    }
+    /// Fetches it, unless that was done before.
+    pub fn prepare(&self) -> Result<(), String> {
+        let Some(part) = &self.part else { return Ok(()) };
+        if self.prepared().is_ok() {
+            return Ok(());
+        }
+        let package = fetch(&part.file, LARGEST)?;
+        check(KEY, &package, &part.signature)?;
+        let kept = self.kept()?;
+        let folder = kept.parent().ok_or("there is no place to keep it")?;
+        // An older one was never put in place, and never will be.
+        let _ = std::fs::remove_dir_all(folder);
+        std::fs::create_dir_all(folder).and_then(|_| std::fs::write(&kept, package)).map_err(|e| e.to_string())
+    }
+    /// As it was signed, whatever happened to the file since.
+    fn prepared(&self) -> Result<Vec<u8>, String> {
+        let part = self.part.as_ref().ok_or("it has to be installed by hand")?;
+        let package = std::fs::read(self.kept()?).map_err(|e| e.to_string())?;
+        check(KEY, &package, &part.signature).map(|_| package)
+    }
+    /// From the next start on this is the program.
+    pub fn install(&self) -> Result<(), String> {
+        replace::replace(&self.prepared()?, &self.version)?;
+        let _ = std::fs::remove_file(self.kept()?);
+        Ok(())
+    }
+}
+
+fn fetch(file: &str, most: u64) -> Result<Vec<u8>, String> {
+    let wait = Some(Duration::from_secs(600));
+    let answer = crate::net::agent().get(format!("{PLACE}/{file}")).config().timeout_global(wait).build().call();
+    let mut answer = answer.map_err(|e| e.to_string())?;
+    if answer.status() != 200 {
+        return Err(format!("{file}: {}", answer.status()));
+    }
+    answer.body_mut().with_config().limit(most).read_to_vec().map_err(|e| e.to_string())
+}
+
+fn check(key: &str, what: &[u8], signature: &[u8]) -> Result<(), String> {
+    let key = BASE64_STANDARD.decode(key.trim()).ok().and_then(|k| PublicKey::from_slice(&k).ok());
+    let (Some(key), Ok(signature)) = (key, Signature::from_slice(signature)) else {
+        return Err("it is not signed".into());
+    };
+    key.verify(what, &signature).map_err(|_| "it is not signed by starfall".into())
+}
+
