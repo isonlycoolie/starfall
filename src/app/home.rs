@@ -1,13 +1,17 @@
 //! Puts the parts together: what the person does, and what they see.
 use super::companion::Spoken;
+use super::connect::{Connecting, Health};
+use super::drawing;
 use super::engine::{Engine, News};
+use super::helping::Helping;
 use super::listening::Listening;
 use super::own_key::OwnKey;
 use super::permissions::are_missing;
-use super::settings::Settings;
+use super::settings::{Settings, PLANS};
 use super::star::Star;
 use super::updating::Updating;
 use super::{App, Companion, Message, Page, Tray};
+use crate::brain::{program, Kind, Trouble};
 use crate::crew::{Outcome, Report};
 use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
@@ -23,6 +27,11 @@ use std::time::{Duration, Instant};
 pub(super) static OURS: [AtomicIsize; 2] = [AtomicIsize::new(0), AtomicIsize::new(0)];
 /// The card in app.slint and the room for its shadow.
 const SIZE: (f32, f32) = (748.0, 588.0);
+const THINKING: &str = "Thinking";
+/// Longer than this and the person wonders.
+const LONG: Duration = Duration::from_secs(40);
+/// The last job should have let go by now.
+const STUCK: Duration = Duration::from_secs(25);
 
 /// The two places one can write in.
 #[derive(Clone, Copy, PartialEq)]
@@ -42,9 +51,15 @@ pub(super) struct Home {
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
-    said: Rc<VecModel<Message>>,
+    pub connecting: Connecting,
+    pub helping: Helping,
+    pub said: Rc<VecModel<Message>>,
+    /// What they asked last.
+    asking: RefCell<String>,
     /// The question being worked on: its number and when it began.
     began: RefCell<Option<(usize, Instant)>>,
+    /// The work on it has begun.
+    taken: Cell<bool>,
     asked: Cell<usize>,
     seen: Cell<bool>,
 }
@@ -63,11 +78,31 @@ pub(super) fn on_window(act: impl FnOnce(&Rc<Home>) + Send + 'static) {
     });
 }
 
-pub fn run() -> Result<(), slint::PlatformError> {
+/// One starfall at a time, and with a window on every computer.
+pub fn start() {
+    if window::is_open_already(std::env::args().any(|a| a == replace::AGAIN)) {
+        return;
+    }
+    drawing::prepare();
+    match run() {
+        Ok(()) => drawing::works(),
+        Err(e) => {
+            eprintln!("starfall could not open its window: {e}");
+            if let (true, Ok(program)) = (drawing::failed(), std::env::current_exe()) {
+                replace::start_again(&program)
+            }
+        }
+    }
+}
+
+fn run() -> Result<(), slint::PlatformError> {
     use_real_pixels();
     let program = std::env::current_exe();
     let (app, companion, tray, settings) = (App::new()?, Companion::new()?, Tray::new()?, Settings::load());
     crate::sight::allow(settings.pictures);
+    for (plan, path) in PLANS.iter().zip(&settings.programs) {
+        program::use_chosen(*plan, path)
+    }
     let star = Star::start(settings.star);
     let falls = star.clone();
     let tell = Arc::new(|news: News| on_window(|h| h.hear(news)));
@@ -89,8 +124,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
         own_key: Default::default(),
         listening,
         updating: Default::default(),
+        connecting: Default::default(),
+        helping: Default::default(),
         said,
         began: Default::default(),
+        taken: Default::default(),
+        asking: Default::default(),
         asked: Default::default(),
         seen: Default::default(),
     });
@@ -100,7 +139,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     home.connect_settings();
     home.connect_permissions();
     home.connect_updates();
+    home.connect_helping();
     home.refresh_settings();
+    home.connect_connecting();
     tray.on_open(|| on_window(|h| h.open()));
     tray.on_quit(|| drop(slint::quit_event_loop()));
     shortcut::listen(|| on_window(|h| h.toggle()));
@@ -115,6 +156,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         home.app.set_page(Page::Hello);
         home.refresh_permissions()
     }
+    drawing::watch();
     window::when_opened_again(|| on_window(|h| h.open()));
     home.open();
     let ended = slint::run_event_loop_until_quit();
@@ -141,7 +183,7 @@ impl Home {
         app.on_agree(|| {
             on_window(|h| {
                 h.settings.borrow_mut().agreed = true;
-                h.settings.borrow().save();
+                h.save();
                 h.begin_allowed();
                 h.app.set_page(Page::Home);
                 h.app.invoke_take_keyboard()
@@ -152,6 +194,7 @@ impl Home {
                 h.stop();
                 h.engine.start_over();
                 h.said.clear();
+                h.forget_trouble();
                 h.hide_companion();
                 h.app.invoke_take_keyboard()
             })
@@ -163,6 +206,16 @@ impl Home {
             Spot::Window => window::handle(self.app.window()),
             Spot::Companion => window::handle(self.companion.window()),
         }
+    }
+    /// Tells the person if their choices do not last.
+    pub fn save(&self) {
+        if let Err(e) = self.settings.borrow().save() {
+            self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
+        }
+    }
+    pub fn restart(&self) {
+        self.updating.again.set(true);
+        let _ = slint::quit_event_loop();
     }
     pub fn open(&self) {
         self.app.window().set_minimized(false);
