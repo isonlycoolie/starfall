@@ -35,6 +35,12 @@ pub(super) fn kind(id: UIA_CONTROLTYPE_ID) -> Option<Kind> {
     })
 }
 
+/// Text with plain line ends. Rich fields break lines with a lone return, and always end with one nobody typed.
+pub(super) fn plain(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    text.strip_suffix('\r').unwrap_or(&text).replace('\r', "\n")
+}
+
 impl Element {
     fn its_value(&self) -> Result<IUIAutomationValuePattern> {
         unsafe { self.0.GetCurrentPatternAs(UIA_ValuePatternId) }
@@ -58,7 +64,7 @@ impl Element {
     }
     pub fn value(&self) -> String {
         let v = self.its_value().and_then(|p| unsafe { p.CurrentValue() }).unwrap_or_default();
-        v.to_string().replace("\r\n", "\n")
+        plain(&v.to_string())
     }
     pub fn writable(&self) -> bool {
         self.its_value().and_then(|p| unsafe { p.CurrentIsReadOnly() }).map_or(true, |r| !r.as_bool())
@@ -87,5 +93,19 @@ impl Element {
     /// Every word in a page, in view or not.
     pub fn all_text(&self) -> String {
         self.whole().and_then(|r| unsafe { r.GetText(-1) }).unwrap_or_default().to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn line_ends_read_the_way_they_were_typed() {
+        assert_eq!(plain("Back again é\r"), "Back again é");
+        assert_eq!(plain("one\rtwo\r"), "one\ntwo");
+        assert_eq!(plain("one\r\ntwo\r\n"), "one\ntwo\n");
+        assert_eq!(plain("\r"), "");
+        assert_eq!(plain("as it is"), "as it is");
     }
 }

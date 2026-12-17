@@ -1,5 +1,5 @@
 //! Reads a window in one round trip.
-use super::element::{kind, Element};
+use super::element::{kind, plain, Element};
 use crate::feed::{middle, worth_telling, Control, Kind};
 use crate::machine::desktop::{family, hwnd, Window};
 use crate::machine::Point;
@@ -168,12 +168,12 @@ unsafe fn value(el: &IUIAutomationElement, kind: Kind, out_of_view: bool, focuse
         return p.and_then(|p| p.CachedValue()).map(|v| v.to_string()).unwrap_or_default();
     }
     let p = el.GetCachedPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId);
-    let value = p.and_then(|p| p.CachedValue()).unwrap_or_default().to_string();
+    let value = plain(&p.and_then(|p| p.CachedValue()).unwrap_or_default().to_string());
     // Some places keep their words in a text layer instead of a value.
     let layered = kind == Kind::Doc || (kind == Kind::Field && focused);
     if value.is_empty() && layered && !out_of_view {
         let p = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
-        return p.and_then(|p| p.DocumentRange()?.GetText(1500)).unwrap_or_default().to_string();
+        return plain(&p.and_then(|p| p.DocumentRange()?.GetText(1500)).unwrap_or_default().to_string());
     }
     value
 }
