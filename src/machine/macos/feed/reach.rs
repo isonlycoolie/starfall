@@ -1,6 +1,6 @@
 //! Is a control really what lies under a point, or is something over it?
 use super::Reader;
-use crate::feed::Control;
+use crate::feed::{middle, Control};
 use crate::machine::system::{ax::Ax, Point};
 
 const MOST_STEPS: usize = 40;
@@ -25,6 +25,12 @@ fn name(e: &Ax) -> String {
 impl Reader {
     /// The name of whatever covers the control at this point. None if it can be pressed there.
     pub fn covering(&self, c: &Control, at: Point) -> Option<String> {
+        let over = self.over(c, at)?;
+        // Menus move while they open: what was aimed at may be somewhere else by now.
+        let now = c.el.0.rect().map(middle).filter(|now| *now != at);
+        now.map_or(Some(over), |now| self.over(c, now))
+    }
+    fn over(&self, c: &Control, at: Point) -> Option<String> {
         let us = std::process::id();
         // Our own mark lets clicks through while the hand works, but still answers for its place.
         let there = Ax::everything().at(at).filter(|e| e.pid() != us).or_else(|| Ax::program(c.el.0.pid()).at(at))?;
