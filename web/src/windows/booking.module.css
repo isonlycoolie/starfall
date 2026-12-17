@@ -225,3 +225,73 @@
   top: 65px;
   right: 27px;
 }
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, 40px);
+  align-content: start;
+  text-align: center;
+}
+.month h5 {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.month small {
+  padding-top: 21px;
+  color: #474747;
+  font-size: 14px;
+}
+.month span {
+  height: 40px;
+  margin-top: 8px;
+  line-height: 40px;
+}
+.month [data-day="past"] {
+  color: #a2a2a2;
+}
+.month [data-day="today"] {
+  color: #006ce4;
+  font-weight: 700;
+}
+.month [data-day="end"] {
+  border-radius: 4px;
+  background: #006ce4;
+  color: #fff;
+  font-weight: 600;
+}
+.month [data-day="between"] {
+  background: #e4ecfb;
+}
+
+.browse {
+  padding: 35px 86px;
+}
+.browse > p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.browse > h4 {
+  margin: 30px 0 14px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+}
+.browse > div {
+  display: flex;
+  gap: 16px;
+}
+.browse span {
+  font-size: 16px;
+  font-weight: 600;
+}
+.browse img {
+  display: block;
+  width: 265px;
+  height: 199px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
