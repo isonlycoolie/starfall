@@ -4,7 +4,7 @@ use super::words::{is_frame, is_list, is_nothing, kind, window_button};
 use crate::feed::{middle, worth_telling, Control, Kind};
 use crate::machine::desktop::{element, family, frame, pid, Window};
 use crate::machine::system::{ax::*, Point, Rect};
-use crate::machine::{hooks, until};
+use crate::machine::{hooks, keys, until};
 use objc2_application_services::AXUIElement;
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType, Type};
 use std::collections::HashSet;
@@ -119,6 +119,13 @@ impl Reader {
     pub(crate) fn option_at(&self, c: &Control, option: &str) -> Option<Point> {
         let popped = family(c.window).into_iter().filter(|w| *w != c.window).filter_map(root);
         std::iter::once(c.el.0.clone()).chain(popped).find_map(|e| named(&e, option, 6)).map(|e| {
+            // A long menu reaches beyond its window, and jumps to what someone types.
+            let popups: Vec<Window> = family(c.window).into_iter().filter(|w| *w != c.window).collect();
+            let hidden = || !e.rect().is_some_and(|r| popups.iter().any(|w| frame(*w).holds(middle(r))));
+            if e.role() == "AXMenuItem" && !popups.is_empty() && hidden() {
+                let _ = option.encode_utf16().try_for_each(keys::write);
+                until(300, || !hidden());
+            }
             if Element(e.clone()).scroll_into_view() {
                 until(60, || false);
             }
