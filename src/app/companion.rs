@@ -110,7 +110,7 @@ impl Home {
         let c = &self.companion;
         c.set_mood(match () {
             _ if c.get_listening() => Mood::Listening,
-            _ if self.busy() && c.get_step() == "Thinking" => Mood::Thinking,
+            _ if self.busy() && c.get_step().ends_with("hinking") => Mood::Thinking,
             _ if self.busy() => Mood::Working,
             _ => Mood::Still,
         })
@@ -161,7 +161,7 @@ impl Home {
             Spot::Companion => {
                 self.companion.window().dispatch_event(up);
                 self.settings.borrow_mut().place = Some(window::corner(w));
-                self.settings.borrow().save()
+                self.save()
             }
         }
     }

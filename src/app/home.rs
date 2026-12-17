@@ -270,23 +270,36 @@ impl Home {
         self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
         self.app.set_words("".into());
         self.companion.set_words("".into());
-        self.set_step("Thinking".into());
+        self.begin(words)
+    }
+    pub fn begin(&self, words: &str) {
+        self.set_step(THINKING.into());
         if self.busy() {
             self.engine.add(words.into())
         } else {
             self.asked.set(self.asked.get() + 1);
+            self.forget_trouble();
             self.engine.ask(self.asked.get(), words.into());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
+            *self.asking.borrow_mut() = words.into();
+            self.taken.set(false);
             self.set_time("".into());
             self.set_busy(true)
         }
-        // Out of the way: the person watches the work itself.
+        // Without an AI they will have to do something here. Simple things still work, and then it goes.
+        if !self.is_unconnected() {
+            self.step_aside()
+        }
+    }
+    /// Out of the way: the person watches the work itself.
+    fn step_aside(&self) {
         let _ = self.app.hide();
         self.show_companion()
     }
     pub fn stop(&self) {
         if self.busy() {
             person::stop();
+            self.engine.forget();
             self.ended(Outcome::Stopped, Report::default())
         }
     }
@@ -294,7 +307,13 @@ impl Home {
         // Word of a question that was stopped may still come while the next one runs.
         let now = self.began.borrow().map(|b| b.0);
         match news {
-            News::Step(of, words) if now == Some(of) => self.set_step(words.into()),
+            News::Begun(of) if now == Some(of) => self.taken.set(true),
+            News::Step(of, words) if now == Some(of) => {
+                if self.app.window().is_visible() && !self.companion.window().is_visible() {
+                    self.step_aside()
+                }
+                self.set_step(words.into())
+            }
             News::Ended(of, outcome, report) if now == Some(of) => self.ended(outcome, report),
             _ => {}
         }
@@ -302,27 +321,67 @@ impl Home {
     fn ended(&self, outcome: Outcome, report: Report) {
         // Stop was pressed: the person has already seen the end.
         let Some((_, began)) = self.began.borrow_mut().take() else { return };
-        let (asks, failed) = (matches!(outcome, Outcome::Asks(_)), matches!(outcome, Outcome::Failed(_)));
-        let text = match outcome {
-            Outcome::Done(x) | Outcome::Asks(x) | Outcome::Failed(x) => x,
-            Outcome::Stopped => "Stopped.".into(),
-        };
+        let asks = matches!(outcome, Outcome::Asks(_));
+        if report.turns > 0 && !matches!(outcome, Outcome::Failed(_)) {
+            self.learned(Health::Fine)
+        }
         let spent = if report.seconds > 0.0 { report.seconds } else { began.elapsed().as_secs_f64() };
         self.set_busy(false);
         self.set_step("".into());
+        let text = match outcome {
+            Outcome::Done(x) | Outcome::Asks(x) => x,
+            Outcome::Stopped => "Stopped.".into(),
+            Outcome::Failed(t) => return self.failed(t, if spent < 1.0 { "".into() } else { seconds(spent) }),
+        };
         if text.is_empty() {
             // Words that were not meant for us.
             return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
         }
-        self.said.push(Message { mine: false, failed, text: text.clone().into(), note: seconds(spent) });
+        self.said.push(Message { text: text.clone().into(), note: seconds(spent), ..Default::default() });
         self.tuck_away(text.chars().count());
         self.say(text, asks)
     }
 
-    fn tick(&self) {
-        if let Some((_, began)) = *self.began.borrow() {
-            self.set_time(format!("{} s", began.elapsed().as_secs()).into())
+    fn failed(&self, t: Trouble, spent: SharedString) {
+        if matches!(t.kind, Kind::Missing | Kind::Broken | Kind::SignedOut | Kind::Unset | Kind::LocalOff) {
+            self.learned(Health::Wrong(t.clone()))
         }
+        // They never chose this one, so it is not what they miss.
+        let t = if t.kind == Kind::Missing && !self.settings.borrow().picked {
+            Trouble::new(Kind::Unset, t.detail)
+        } else {
+            t
+        };
+        let (text, helps) = (t.sentence(), !t.fixes().is_empty());
+        self.show_trouble(t, self.asking.borrow().clone(), spent);
+        if !helps {
+            self.tuck_away(text.chars().count());
+            return self.say(text, false);
+        }
+        // The buttons that help are in the window.
+        if !self.is_listening() {
+            let _ = self.companion.hide();
+        }
+        if self.app.get_page() != Page::Hello {
+            self.app.set_page(Page::Home)
+        }
+        self.open()
+    }
+
+    fn tick(&self) {
+        let began = self.began.borrow().map(|b| b.1.elapsed());
+        if let Some(time) = began {
+            self.set_time(format!("{} s", time.as_secs()).into());
+            if time > LONG && self.app.get_step() == THINKING {
+                self.set_step("Still thinking".into())
+            }
+            if time > STUCK && !self.taken.get() {
+                // The one before is still being ended. This one must not begin later, when nobody expects it.
+                self.engine.forget();
+                self.ended(Outcome::Failed(Trouble::new(Kind::Stuck, "")), Report::default())
+            }
+        }
+        self.look_from_time_to_time();
         self.refresh_permissions();
         self.follow_drag()
     }
