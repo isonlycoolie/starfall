@@ -1,6 +1,6 @@
 //! Reads a window, with one question for each control in it.
 use super::element::Element;
-use super::words::{is_frame, is_list, is_nothing, kind};
+use super::words::{is_frame, is_list, is_nothing, kind, window_button};
 use crate::feed::{middle, worth_telling, Control, Kind};
 use crate::machine::desktop::{element, family, frame, pid, Window};
 use crate::machine::system::{ax::*, Point, Rect};
@@ -34,6 +34,9 @@ const CHILDREN: usize = 12;
 const HINT: usize = 13;
 const ADDRESS: usize = 14;
 const LABEL: usize = 15;
+const MARK: usize = 16;
+const LETTER: usize = 17;
+const HELD: usize = 18;
 static WANTED: LazyLock<Names> = LazyLock::new(|| {
     Names::new(&[
         "AXRole",
@@ -52,6 +55,9 @@ static WANTED: LazyLock<Names> = LazyLock::new(|| {
         "AXPlaceholderValue",
         "AXURL",
         "AXTitleUIElement",
+        "AXMenuItemMarkChar",
+        "AXMenuItemCmdChar",
+        "AXMenuItemCmdModifiers",
     ])
 });
 
@@ -68,7 +74,7 @@ impl Reader {
         if !allowed() {
             return Err("starfall is not allowed to use this Mac yet. Open System Settings, Privacy & Security, Accessibility, and turn starfall on".into());
         }
-        if !hooks::are_set() {
+        if !(hooks::watch() && hooks::are_set()) {
             return Err("it cannot notice your hand, so it will not drive. Start starfall again".into());
         }
         Ax::everything();
@@ -233,13 +239,22 @@ fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
     if name.is_empty() {
         name = f.text(HINT)
     }
-    let help = f.text(HELP);
+    let help = match window_button(&subrole) {
+        Some(called) => {
+            name = called.into();
+            String::new()
+        }
+        None => f.text(HELP),
+    };
+    if kind == Kind::Menu && name.is_empty() {
+        return None; // the line between two groups
+    }
     Some(Control {
         key: key(e),
         kind,
         state: state(f, kind),
         value: value.chars().take(20_000).collect(),
-        shortcut: String::new(),
+        shortcut: shortcut(f),
         help: if help == name { String::new() } else { help },
         name,
         out_of_view,
@@ -253,8 +268,11 @@ fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
 fn state(f: &Facts, kind: Kind) -> &'static str {
     match f.yes(EXPANDED) {
         Some(true) => return "open",
-        Some(false) => return "closed",
-        None => {}
+        Some(false) if kind != Kind::Menu => return "closed",
+        _ => {}
+    }
+    if kind == Kind::Menu && !f.text(MARK).is_empty() {
+        return "on";
     }
     let on = f.yes(VALUE) == Some(true);
     if kind == Kind::Check {
@@ -269,6 +287,17 @@ fn state(f: &Facts, kind: Kind) -> &'static str {
     } else {
         ""
     }
+}
+
+/// What a menu says one can press instead.
+fn shortcut(f: &Facts) -> String {
+    let letter = f.text(LETTER).to_lowercase();
+    if letter.trim().is_empty() {
+        return String::new();
+    }
+    let held = f.text(HELD).parse().unwrap_or(0);
+    let keys = [(8, 0, "cmd+"), (4, 4, "ctrl+"), (2, 2, "option+"), (1, 1, "shift+")];
+    keys.iter().filter(|(bit, set, _)| held & bit == *set).map(|k| k.2).chain([letter.as_str()]).collect()
 }
 
 /// The system's own identity for it, kept for as long as it exists.

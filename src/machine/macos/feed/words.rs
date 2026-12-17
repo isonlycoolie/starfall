@@ -38,3 +38,13 @@ pub fn is_nothing(role: &str) -> bool {
 pub fn is_frame(role: &str) -> bool {
     matches!(role, "AXScrollArea" | "AXWebArea" | "AXWindow")
 }
+
+/// The round buttons of a window carry no name.
+pub fn window_button(subrole: &str) -> Option<&'static str> {
+    Some(match subrole {
+        "AXCloseButton" => "Close",
+        "AXMinimizeButton" => "Minimise",
+        "AXZoomButton" | "AXFullScreenButton" => "Zoom",
+        _ => return None,
+    })
+}
