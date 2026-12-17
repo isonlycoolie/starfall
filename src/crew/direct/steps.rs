@@ -151,3 +151,68 @@ fn go(said: &str, around: &Around) -> Option<Action> {
     (around.program)(rest).map(Action::Open)
 }
 
+/// What something is called, if these words are a name at all and do not only point at it.
+fn name(said: &str) -> Option<String> {
+    let said = said.trim();
+    if let Some(quoted) = said.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+        return (!quoted.trim().is_empty() && !quoted.contains('"')).then(|| quoted.trim().into());
+    }
+    let said = after(said, &["the"]).unwrap_or(said);
+    let first = said.split_whitespace().next()?.to_lowercase();
+    let points = [
+        "it",
+        "this",
+        "that",
+        "these",
+        "those",
+        "there",
+        "here",
+        "them",
+        "him",
+        "her",
+        "first",
+        "second",
+        "third",
+        "last",
+        "another",
+        "any",
+        "each",
+        "every",
+        "both",
+        "my",
+        "your",
+        "his",
+        "their",
+        "our",
+        "what",
+        "whatever",
+        "where",
+        "something",
+        "everything",
+        "a",
+        "an",
+        "some",
+        "one",
+    ];
+    let is_name = !points.contains(&first.as_str()) && said.split_whitespace().count() <= 6 && !said.contains('"');
+    is_name.then(|| said.into())
+}
+
+/// The one among these that is meant: called exactly that, or the only one with those words in it.
+pub(super) fn one_of(all: impl Iterator<Item = String>, said: &str) -> Option<String> {
+    let low = said.to_lowercase();
+    let mut all: Vec<String> = all.collect();
+    if let Some(exact) = all.iter().find(|a| a.to_lowercase() == low) {
+        return Some(exact.clone());
+    }
+    let apart =
+        |a: &str| format!(" {} ", a.to_lowercase().split(|c: char| !c.is_alphanumeric()).collect::<Vec<_>>().join(" "));
+    all.retain(|a| apart(a).contains(&format!(" {low} ")));
+    all.sort();
+    all.dedup();
+    if all.len() == 1 {
+        all.pop()
+    } else {
+        None
+    }
+}
