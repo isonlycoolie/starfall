@@ -20,7 +20,7 @@ export component App inherits Window {
     in property <string> time;
     in property <bool> listening;
     in property <float> voice;
-    in property <string> hearing;
+    in property <[string]> hearing;
     in property <string> voice-note;
     in property <string> ai: "Claude";
     in property <string> shortcut;
@@ -211,6 +211,7 @@ export component App inherits Window {
                 hint: home.quiet ? "Do anything" : "Tell it more";
                 listening: root.listening;
                 hearing: root.hearing;
+                voice: root.voice;
                 voice-note: root.voice-note;
                 busy: root.busy;
                 model-name: root.model-name;

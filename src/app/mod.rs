@@ -2,6 +2,7 @@
 mod choices;
 mod companion;
 mod engine;
+mod hearing;
 mod home;
 mod listening;
 mod own_key;

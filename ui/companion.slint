@@ -2,6 +2,7 @@ import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
 import { IconButton, Icons, Words } from "parts.slint";
 import { Field } from "field.slint";
+import { Hearing } from "hearing.slint";
 
 // What stays on the screen while starfall works or listens: the mark, breathing. It opens to say something, to ask,
 // or to be written to, and can be put anywhere.
@@ -11,7 +12,7 @@ export component Companion inherits Window {
     // What it is doing, in a few words.
     in property <string> step;
     // What the person is saying right now.
-    in property <string> hearing;
+    in property <[string]> hearing;
     in property <string> time;
     // What it has to say: an answer or a question. The program writes it out bit by bit.
     in property <string> said;
@@ -36,8 +37,9 @@ export component Companion inherits Window {
 
     property <bool> speaks: root.said != "";
     property <bool> opened: root.speaks || root.writing;
-    property <string> telling: root.hearing != "" ? root.hearing : root.busy ? root.step : root.listening ? "Listening" : "";
-    property <bool> tells: root.telling != "" && !root.opened;
+    property <bool> hears: root.hearing.length > 0;
+    property <string> telling: root.busy ? root.step : root.listening ? "Listening" : "";
+    property <bool> tells: (root.hears || root.telling != "") && !root.opened;
     // It keeps its width while words come and go: only opening and closing move it.
     property <length> wide: root.opened ? 420px : root.tells ? 340px : 56px;
     property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + root.bar : 56px;
@@ -120,17 +122,35 @@ export component Companion inherits Window {
                 width: max(0px, parent.width - (root.busy ? clock.preferred-width + 12px + 54px : 22px));
                 height: 100%;
                 clip: true;
-                // Of a long sentence, the newest words are the ones to see.
-                doing := Words {
-                    property <length> over: root.hearing == "" ? 0px : max(0px, self.preferred-width - parent.width);
-                    x: -self.over;
-                    width: parent.width + self.over;
+                Words {
+                    visible: !root.hears;
+                    width: 100%;
                     height: 100%;
                     text: root.telling;
                     font-size: 13px;
                     vertical-alignment: center;
                     overflow: elide;
+                }
+                // Of a long sentence, the newest words are the ones to see. The older ones fade out at the edge.
+                spoken := Hearing {
+                    property <length> over: max(0px, self.preferred-width - parent.width);
+                    x: -self.over;
+                    y: (parent.height - self.height) / 2;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    words: root.hearing;
+                    font-size: 13px;
+                    one-line: true;
                     animate x { duration: Motion.smooth; easing: Motion.ease; }
+                }
+                Rectangle {
+                    visible: root.hears;
+                    x: 0;
+                    width: 28px;
+                    height: parent.height - 2px;
+                    opacity: spoken.over > 0px ? 1 : 0;
+                    background: @linear-gradient(90deg, Theme.raised 0%, Theme.raised.with-alpha(0) 100%);
+                    animate opacity { duration: Motion.smooth; }
                 }
             }
             clock := Words {
@@ -153,7 +173,8 @@ export component Companion inherits Window {
             lines: 5;
             font-size: Theme.text;
             label: "Tell it more";
-            hint: root.hearing != "" ? root.hearing : root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
+            hearing: root.hearing;
+            hint: root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
             send(words) => { root.send(words); }
             leave => { root.writing = false; }
         }
@@ -172,6 +193,8 @@ export component Companion inherits Window {
             icon: Icons.mic;
             label: root.listening ? "Stop listening" : "Speak";
             tint: root.listening ? Theme.mark : Theme.soft;
+            open: root.listening;
+            voice: root.voice;
             clicked => { root.listen(); }
         }
         if root.busy && (root.opened || root.tells): IconButton {

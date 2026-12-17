@@ -72,6 +72,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let said = Rc::new(VecModel::default());
     app.set_messages(ModelRc::from(said.clone()));
     app.set_shortcut(shortcut::NAME.into());
+    let listening = Listening::default();
+    app.set_hearing(listening.hearing.model());
+    companion.set_hearing(listening.hearing.model());
     let home = Rc::new(Home {
         app,
         companion,
@@ -81,7 +84,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         models: Default::default(),
         spoken: Default::default(),
         own_key: Default::default(),
-        listening: Default::default(),
+        listening,
         said,
         began: Default::default(),
         asked: Default::default(),

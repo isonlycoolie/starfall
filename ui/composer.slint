@@ -38,7 +38,8 @@ export component Composer inherits Rectangle {
     in property <string> hint;
     in property <bool> listening;
     // What is being said right now, and anything about the voice itself.
-    in property <string> hearing;
+    in property <[string]> hearing;
+    in property <float> voice;
     in property <string> voice-note;
     in property <bool> busy;
     in property <string> model-name;
@@ -69,9 +70,8 @@ export component Composer inherits Rectangle {
             vertical-stretch: 1;
             min-height: self.wanted;
             label: "What should we do?";
-            hint: root.hearing != "" ? root.hearing : root.voice-note != "" ? root.voice-note
-                : root.listening ? "Listening" : root.hint;
-            hint-color: root.hearing != "" ? Theme.ink : Theme.faint;
+            hint: root.voice-note != "" ? root.voice-note : root.listening ? "Listening" : root.hint;
+            hearing: root.hearing;
             send(words) => { root.send(words); }
             leave => { root.leave(); }
         }
@@ -130,6 +130,8 @@ export component Composer inherits Rectangle {
                 icon: Icons.mic;
                 label: root.listening ? "Stop listening" : "Speak";
                 tint: root.listening ? Theme.mark : Theme.soft;
+                open: root.listening;
+                voice: root.voice;
                 clicked => { input.take-keyboard(); root.listen(); }
             }
             if !root.busy: IconButton {

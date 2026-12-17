@@ -1,14 +1,21 @@
 //! One long conversation by voice: the microphone stays open, and every sentence goes where it belongs.
+use super::hearing::Hearing;
 use super::home::{on_window, Home};
 use crate::hand::person;
 use crate::voice::{Heard, Voice};
 use slint::{Timer, TimerMode};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
+
+/// So many levels make one movement: about 100 ms. Something that gets a new goal with every picture never gets there.
+const LEVELS: u8 = 3;
 
 #[derive(Default)]
 pub struct Listening {
     voice: RefCell<Option<Voice>>,
+    pub hearing: Hearing,
+    /// The loudest since the last time it was shown, and how often it was heard since.
+    loudest: Cell<(f32, u8)>,
     tuck: Timer,
 }
 
@@ -37,7 +44,7 @@ impl Home {
         person::speaks(false);
         self.show_listening(false);
         self.note("");
-        self.hearing("")
+        self.listening.hearing.show("")
     }
     fn show_listening(&self, on: bool) {
         self.app.set_listening(on);
@@ -49,10 +56,6 @@ impl Home {
     /// Something about the voice itself, where one would write.
     fn note(&self, words: &str) {
         self.app.set_voice_note(words.into())
-    }
-    fn hearing(&self, words: &str) {
-        self.app.set_hearing(words.into());
-        self.companion.set_hearing(words.into())
     }
 
     fn heard(&self, heard: Heard) {
@@ -66,18 +69,24 @@ impl Home {
                 self.show_listening(true)
             }
             Heard::Level(l) => {
-                self.app.set_voice(l);
-                self.companion.set_voice(l)
+                let (loudest, times) = self.listening.loudest.get();
+                let (loudest, times) = (loudest.max(l), times + 1);
+                self.listening.loudest.set((loudest, times));
+                if times >= LEVELS {
+                    self.listening.loudest.take();
+                    self.app.set_voice(loudest);
+                    self.companion.set_voice(loudest)
+                }
             }
             Heard::Speaking(on) => person::speaks(on),
             Heard::Saying(words) => {
-                self.hearing(&words);
+                self.listening.hearing.show(&words);
                 if self.settings.borrow().ahead && !self.busy() {
                     self.engine.ahead(words)
                 }
             }
             Heard::Said(words) => {
-                self.hearing("");
+                self.listening.hearing.finish(&words);
                 if means_stop(&words) {
                     self.stop()
                 } else {

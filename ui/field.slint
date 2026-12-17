@@ -1,5 +1,6 @@
-import { Theme } from "theme.slint";
+import { Motion, Theme } from "theme.slint";
 import { Words } from "parts.slint";
+import { Hearing } from "hearing.slint";
 
 // Where one writes. Long text goes on below, the field grows by a few lines, then it scrolls and keeps the place
 // being written in view. Enter sends, Shift+Enter starts a new line.
@@ -7,7 +8,8 @@ export component Field inherits Rectangle {
     in-out property <string> text <=> input.text;
     // What stands there while nothing is written.
     in property <string> hint;
-    in property <color> hint-color: Theme.faint;
+    // What is being said right now takes its place.
+    in property <[string]> hearing;
     in property <string> label;
     in property <length> font-size: 15px;
     // It grows up to this many lines.
@@ -16,12 +18,13 @@ export component Field inherits Rectangle {
     out property <bool> has-focus: input.has-focus;
     out property <length> line: root.font-size * 1.21;
     // How tall it would like to be.
-    out property <length> wanted: clamp(root.written ? input.preferred-height : hint.preferred-height, root.line, root.line * root.lines);
+    out property <length> wanted: clamp(root.written ? input.preferred-height : root.hears ? hearing.preferred-height : hint.preferred-height, root.line, root.line * root.lines);
     callback send(string);
     callback leave;
     public function take-keyboard() { input.focus(); }
 
     property <bool> written: input.text != "" || input.preedit-text != "";
+    property <bool> hears: root.hearing.length > 0;
     property <length> whole: max(root.height, input.preferred-height);
     property <length> cursor;
     function follow() {
@@ -33,15 +36,25 @@ export component Field inherits Rectangle {
     clip: true;
 
     hint := Words {
-        visible: !root.written;
+        visible: !root.written && !root.hears;
         x: 0;
-        // The newest words of something spoken stay in view.
-        y: min(0px, root.height - self.preferred-height);
+        y: 0;
         width: root.width - 8px;
         text: root.hint;
-        color: root.hint-color;
+        color: Theme.faint;
         wrap: word-wrap;
         font-size: root.font-size;
+    }
+    hearing := Hearing {
+        visible: !root.written;
+        x: 0;
+        // The newest words stay in view.
+        y: min(0px, root.height - self.preferred-height);
+        width: root.width - 8px;
+        height: self.preferred-height;
+        words: root.hearing;
+        font-size: root.font-size;
+        animate y { duration: Motion.smooth; easing: Motion.ease; }
     }
     area := Flickable {
         width: 100%;
