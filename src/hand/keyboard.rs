@@ -4,6 +4,18 @@ use crate::machine::desktop::{front, pid, Window};
 use crate::machine::keys::{named, press, write, Key, WHOLE_FIELD};
 use std::time::{Duration, Instant};
 
+/// From one letter to the next.
+const BEAT: Duration = Duration::from_millis(3);
+/// After a new line programs have more to do.
+const LINE: Duration = Duration::from_millis(12);
+/// So many letters may follow at once when the system let us sleep too long.
+const CATCH_UP: u32 = 4;
+
+/// When the next letter is due. Counted from when this one was, so that sleeping too long does not add up.
+fn due(last: Instant, now: Instant) -> Instant {
+    (last + BEAT).max(now - BEAT * CATCH_UP)
+}
+
 impl Hand {
     pub(crate) fn tap(&mut self, keys: &[Key]) -> Result<(), String> {
         still_ours()?;
@@ -37,11 +49,31 @@ impl Hand {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+        let mut next = Instant::now();
         for u in text.encode_utf16() {
             still_ours()?;
             write(u)?;
-            std::thread::sleep(Duration::from_millis(if u == b'\n' as u16 { 12 } else { 3 }));
+            let now = Instant::now();
+            next = if u == b'\n' as u16 { now + LINE } else { due(next, now) };
+            std::thread::sleep(next.saturating_duration_since(now));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sleeping_too_long_does_not_slow_typing() {
+        let start = Instant::now();
+        assert_eq!(due(start, start), start + BEAT);
+        // Two letters late: the next is due at once, and the one after it still keeps the beat.
+        let late = start + BEAT * 3;
+        assert_eq!(due(start, late), start + BEAT);
+        // After a long stop it does not send everything in one go.
+        let stopped = start + Duration::from_secs(5);
+        assert_eq!(due(start, stopped), stopped - BEAT * CATCH_UP);
     }
 }
