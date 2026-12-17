@@ -109,3 +109,39 @@ export function Excel({ title = "Book1", cells, selected, formula, bold, filled,
         </Group>
       </Ribbon>
 
+      <div className={styles.formula}>
+        <span className={styles.ref}>{letters[column]}{row + 1}<Down /></span>
+        <span className={styles.fx}><i>fx</i></span>
+        <span className={styles.value}>{formula}</span>
+      </div>
+
+      <div className={styles.sheet}>
+        <div className={styles.columns}>
+          {letters.map((letter, i) => (
+            <span key={letter} style={{ width: widths[i] }} data-on={within(i, column, columns)}>{letter}</span>
+          ))}
+        </div>
+        <div className={styles.rows}>
+          {Array.from({ length: ROWS }, (_, i) => (
+            <span key={i} data-on={within(i, row, rows)}>{i + 1}</span>
+          ))}
+        </div>
+        <div className={styles.grid}>
+          {letters.map((letter, i) => <i key={letter} style={{ left: left(i + 1) - 1 }} />)}
+          {filled.map((r) => <b key={r} style={{ top: r * ROW, width: left(cells[0]?.length ?? 4) - 1 }} />)}
+          {cells.map((line, r) =>
+            line.map((cell, c) => (
+              <span key={`${r}-${c}`} data-number={cell.number} data-bold={bold.includes(r)} style={{ left: left(c), top: r * ROW, width: widths[c] }}>
+                {cell.text}
+              </span>
+            )),
+          )}
+          <em style={{ left: left(column) - 1, top: row * ROW - 1, width: widths.slice(column, column + columns).reduce((a, b) => a + b, 0) + 1, height: rows * ROW + 1 }} />
+        </div>
+      </div>
+
+      <div className={styles.sheets}><b>Sheet1</b><span>+</span></div>
+      <div className={styles.status}><span>Ready</span><span>Accessibility: Good to go</span><span className={styles.zoom}>140%</span></div>
+    </Frame>
+  );
+}
