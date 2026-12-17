@@ -108,6 +108,7 @@ export component Settings inherits Rectangle {
     in property <int> effort;
     in property <bool> star;
     in property <bool> pictures;
+    in property <bool> ahead;
     in property <string> shortcut;
     in-out property <string> address;
     in-out property <string> key;
@@ -131,6 +132,7 @@ export component Settings inherits Rectangle {
     callback connect(string, string, string);
     callback flip-star;
     callback flip-pictures;
+    callback flip-ahead;
     callback choose-look(int);
 
     property <bool> custom: root.service == Services.all.length - 1;
@@ -249,6 +251,12 @@ export component Settings inherits Rectangle {
                         chosen: root.effort;
                         choose(i) => { root.choose-effort(i); }
                     }
+                }
+                Line { }
+                Row {
+                    name: "Head start";
+                    note: "Opens and scrolls while you still speak";
+                    Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
                 }
                 Line { }
                 Row {
