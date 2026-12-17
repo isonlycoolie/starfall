@@ -1,5 +1,5 @@
 //! One worker: its own conversation, its own window, its own eyes.
-use super::{action::Action, pace::by_hand, team::*, words::in_words};
+use super::{action::Action, direct::Early, pace::by_hand, team::*, words::in_words};
 use crate::brain::Brain;
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
@@ -34,6 +34,8 @@ pub struct Worker {
     pub(super) lent: HashSet<Window>,
     /// Doing what the person said word for word, without the AI.
     pub(super) direct: bool,
+    /// What was begun while they still speak.
+    pub(super) early: Early,
     /// The last thing done that way, to do it again.
     pub(super) last: Option<Action>,
     /// What the AI has to hear first when it is asked next.
@@ -105,6 +107,7 @@ impl Worker {
             coming: None,
             lent: HashSet::new(),
             direct: false,
+            early: Early::default(),
             last: None,
             meanwhile: String::new(),
             needs_yes: None,
@@ -310,7 +313,9 @@ impl Worker {
             self.team.start_helper(job.clone());
             return Ok(());
         }
-        self.hear_out();
+        if !self.early.now {
+            self.hear_out()
+        }
         if person::stopped() {
             return Err("stopped".into());
         }

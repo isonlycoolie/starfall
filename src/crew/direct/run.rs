@@ -1,5 +1,5 @@
 //! Doing it: with the same hand and the same care as for the AI, in the window the person has in front.
-use super::{read, steps::one_of, Around};
+use super::{early::beginning, read, steps::one_of, Around};
 use crate::crew::action::{Action, Target};
 use crate::crew::team::{Event, Outcome};
 use crate::crew::words::in_words;
@@ -35,17 +35,24 @@ fn only<'r>(r: &'r Reading, name: &str) -> Option<&'r Control> {
 impl Worker {
     /// Does what needs no thinking. The outcome if that was all of it; None if the AI has to go on from there.
     pub(in crate::crew) fn directly(&mut self, words: &str) -> Option<Outcome> {
-        let programs = |said: &str| one_of(self.team.programs.iter().map(|p| p.name.clone()), said);
-        let windows = |said: &str| one_of(open().into_iter().map(title), said);
-        let said = read(words, self.last.as_ref(), &Around { program: &programs, window: &windows });
+        let said = self.with_around(|last, around| read(words, last, around));
+        // In the end they may have wanted something else than it sounded like.
+        if !said.steps.starts_with(&self.early.done) {
+            self.forget_early()
+        }
+        let mut done = std::mem::take(&mut self.early).done.len();
         if said.steps.is_empty() {
             return None;
         }
         let names: Vec<String> = said.steps.iter().map(|a| in_words(a, &self.known)).collect();
+        names[..done].iter().for_each(|name| self.tell_step(name));
+        if let Some(step) = said.steps[..done].last() {
+            self.last = Some(step.clone())
+        }
         (self.direct, self.typed) = (true, Typed::default());
-        let (mut done, mut failed) = (0, None);
-        for (step, name) in said.steps.iter().zip(&names) {
-            (self.team.tell)(Event::Step { worker: self.id, line: name.clone(), words: name.clone() });
+        let mut failed = None;
+        for (step, name) in said.steps.iter().zip(&names).skip(done) {
+            self.tell_step(name);
             let first = said.steps[..done].iter().all(|a| matches!(a, Action::Pause(_)));
             if let Err(e) = self.take_step(step, first) {
                 failed = Some(e);
@@ -72,6 +79,40 @@ impl Worker {
             return None;
         }
         said.all.then(|| Outcome::Done("Done.".into()))
+    }
+
+    /// They still speak: begins with what is safe. What is left is done once the sentence is over.
+    pub(in crate::crew) fn ahead(&mut self, words: &str) {
+        let now = self.with_around(|last, around| beginning(words, last, around));
+        for step in self.early.next(now) {
+            (self.direct, self.early.now) = (true, true);
+            let done = self.take_step(&step, self.early.done.is_empty());
+            (self.direct, self.early.now) = (false, false);
+            if done.is_err() {
+                self.early.off = true;
+                break;
+            }
+            self.early.done.push(step)
+        }
+        self.release()
+    }
+    /// It came to nothing, but it was done.
+    pub(in crate::crew) fn forget_early(&mut self) {
+        let done = std::mem::take(&mut self.early).done;
+        if !done.is_empty() {
+            let names: Vec<String> = done.iter().map(|a| in_words(a, &self.known)).collect();
+            let names = names.join("; ");
+            self.meanwhile += &format!("DONE while they were still speaking, maybe not what they want: {names}\n")
+        }
+    }
+
+    fn tell_step(&self, name: &str) {
+        (self.team.tell)(Event::Step { worker: self.id, line: name.into(), words: name.into() })
+    }
+    fn with_around<T>(&self, read: impl FnOnce(Option<&Action>, &Around) -> T) -> T {
+        let programs = |said: &str| one_of(self.team.programs.iter().map(|p| p.name.clone()), said);
+        let windows = |said: &str| one_of(open().into_iter().map(title), said);
+        read(self.last.as_ref(), &Around { program: &programs, window: &windows })
     }
 
     fn take_step(&mut self, step: &Action, first: bool) -> Result<(), String> {

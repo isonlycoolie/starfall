@@ -1,5 +1,6 @@
 //! Simple things someone asks for, done at once and without the AI: "scroll down", "click Save, then press enter".
 //! All of it has to be clear. Of a longer wish only a harmless beginning is done ahead, while the AI gets the whole.
+mod early;
 mod pieces;
 mod run;
 mod steps;
@@ -7,6 +8,7 @@ mod steps;
 mod tests;
 
 use super::action::Action;
+pub(super) use early::Early;
 use pieces::{bare, pieces, Joint};
 
 /// What there is to open and to go to: the full name for what someone called it.
@@ -31,6 +33,11 @@ const DOUBTS: [&str; 18] = [
 fn in_doubt(words: &str) -> bool {
     let low = words.to_lowercase().replace('’', "'");
     low.split(|c: char| !c.is_alphanumeric() && c != '\'').any(|w| DOUBTS.contains(&w))
+}
+
+/// Doing it and then wanting something else costs them nothing.
+fn harmless(a: &Action) -> bool {
+    matches!(a, Action::Open(_) | Action::Scroll(_))
 }
 
 /// Was something called by a name, which may go on after an "and"?
@@ -60,7 +67,6 @@ fn read(words: &str, last: Option<&Action>, around: &Around) -> Said {
         }
     }
     if !all {
-        let harmless = |a: &Action| matches!(a, Action::Open(_) | Action::Scroll(_));
         let ahead = if in_doubt(&words) { 0 } else { steps.iter().take_while(|a| harmless(a)).count() };
         steps.truncate(ahead)
     }
