@@ -168,3 +168,100 @@ impl Home {
         }
     }
 
+    pub fn refresh_connections(&self) {
+        let (health, s) = (self.connecting.health.borrow().clone(), self.settings.borrow().clone());
+        let signing = self.connecting.signing.borrow().as_ref().map(|(i, _)| *i);
+        let rows: Vec<Connection> = (0..3).map(|i| connection(&s, i, &health[i], signing == Some(i))).collect();
+        let now = &health[s.plan];
+        let app = &self.app;
+        app.set_ai(if *now == Health::Fine { rows[s.plan].name.clone() } else { "".into() });
+        app.set_ai_note(match now {
+            Health::Looking => "Looking for your AI".into(),
+            Health::Fine => format!("{} is ready. {}", rows[s.plan].name, rows[s.plan].note).into(),
+            Health::Wrong(_) => "No AI is connected yet. You can do that next.".into(),
+        });
+        app.set_connections(ModelRc::new(VecModel::from(rows)));
+        app.set_unconnected(self.is_unconnected());
+        if *now == Health::Fine {
+            self.offer_again()
+        }
+    }
+
+    fn connection_action(&self, i: usize, n: usize) {
+        if self.connecting.signing.borrow().as_ref().is_some_and(|(s, _)| *s == i) {
+            return self.stop_signing();
+        }
+        let Health::Wrong(t) = self.connecting.health.borrow()[i.min(API)].clone() else { return };
+        match actions(&t).get(n) {
+            Some(Fix::Again) => self.look_for_ai(true),
+            Some(fix) => self.help(*fix, &t),
+            None => {}
+        }
+    }
+    /// The settings, with this AI unfolded.
+    pub fn show_settings(&self, i: usize) {
+        if i < PLANS.len() && i != self.settings.borrow().plan {
+            self.change(|s| (s.plan, s.picked) = (i, true))
+        }
+        self.app.invoke_show_settings()
+    }
+
+    /// Its own program opens the page to sign in. We only wait.
+    pub fn sign_in(&self, plan: Plan) {
+        self.stop_signing();
+        let (i, waits) = (place(plan), Arc::new(AtomicBool::new(true)));
+        let wanted = self.settings.borrow().choices[i].account.clone();
+        *self.connecting.signing.borrow_mut() = Some((i, waits.clone()));
+        self.show_settings(i);
+        self.refresh_connections();
+        std::thread::spawn(move || {
+            let began = Instant::now();
+            if let Ok(mut child) = program::sign_in(plan, &wanted) {
+                while waits.load(SeqCst) && began.elapsed() < SIGNING && matches!(child.try_wait(), Ok(None)) {
+                    std::thread::sleep(Duration::from_millis(250))
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            // Another one may have begun meanwhile.
+            if waits.load(SeqCst) {
+                on_window(|h| {
+                    *h.connecting.signing.borrow_mut() = None;
+                    h.look_for_ai(true)
+                })
+            }
+        });
+    }
+    fn stop_signing(&self) {
+        if let Some((_, waits)) = self.connecting.signing.borrow_mut().take() {
+            waits.store(false, SeqCst)
+        }
+        self.refresh_connections()
+    }
+
+    /// The person knows where it is. The program itself has to say that it is one of the two.
+    pub fn choose_program(&self) {
+        if self.connecting.choosing.replace(true) {
+            return;
+        }
+        self.close_notice();
+        std::thread::spawn(|| {
+            let chosen = choose_program("Choose Claude Code or Codex").map(|p| program::choose(&p));
+            on_window(move |h| {
+                h.connecting.choosing.set(false);
+                match chosen {
+                    Some(Ok((plan, program))) => {
+                        let i = place(plan);
+                        h.change(|s| {
+                            s.programs[i] = program.to_string_lossy().into();
+                            (s.plan, s.picked) = (i, true)
+                        });
+                        h.engine.renew(h.settings.borrow().choice().clone());
+                        h.look_for_ai(true)
+                    }
+                    Some(Err(e)) => h.notice(Trouble { detail: format!("{NEITHER}\n{e}"), ..NEITHER.into() }),
+                    None => {}
+                }
+            })
+        });
+    }
