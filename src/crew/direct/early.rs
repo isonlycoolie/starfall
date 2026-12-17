@@ -51,3 +51,59 @@ impl Early {
 }
 
 #[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crew::action::Action::*;
+    use crate::crew::direct::steps::one_of;
+
+    /// Plays a sentence the way it is heard, and tells what was begun after each reading.
+    fn begun(heard: &[&str]) -> Vec<Vec<Action>> {
+        let programs = ["Word", "Paint", "Paint 3D"];
+        let find = |said: &str| one_of(programs.iter().map(|p| p.to_string()), said);
+        let around = Around { program: &find, window: &|_| None };
+        let mut early = Early::default();
+        let each = heard.iter().map(|words| {
+            let new = early.next(beginning(words, None, &around));
+            early.done.extend(new.clone());
+            new
+        });
+        each.collect()
+    }
+    fn open(name: &str) -> Vec<Action> {
+        vec![Open(name.into())]
+    }
+
+    #[test]
+    fn it_begins_once_they_went_on_and_only_once() {
+        let heard = [
+            "Open",
+            "Open Word.",
+            "Open Word and write",
+            "Open Word and write a letter",
+            "Open Word and write a letter to",
+        ];
+        assert_eq!(begun(&heard), [vec![], vec![], vec![], vec![], open("Word")]);
+        let longer = ["Open Word and write a", "Open Word and write a letter", "Open Word and write a letter to Amina"];
+        assert_eq!(begun(&longer), [vec![], open("Word"), vec![]]);
+    }
+    #[test]
+    fn a_name_that_grows_is_waited_for() {
+        let heard = ["Open Paint", "Open Paint", "Open Paint 3D and draw a", "Open Paint 3D and draw a house"];
+        assert_eq!(begun(&heard), [vec![], vec![], vec![], open("Paint 3D")]);
+    }
+    #[test]
+    fn words_that_change_begin_nothing() {
+        assert!(begun(&["Open Word and write a", "Open Paint and draw a"]).concat().is_empty());
+        assert!(begun(&["Open Word, no, open Paint", "Open Word, no, open Paint instead"]).concat().is_empty());
+    }
+    #[test]
+    fn what_cannot_be_taken_back_waits_for_the_end() {
+        for words in
+            ["Click Save and then scroll down", "Press enter and then scroll down", "Type hello and scroll down"]
+        {
+            assert!(begun(&[words, words]).concat().is_empty(), "{words}");
+        }
+        let heard = ["Scroll down, then click Save and", "Scroll down, then click Save and scroll up"];
+        assert_eq!(begun(&heard), [vec![], vec![Scroll(-5)]]);
+    }
+}
