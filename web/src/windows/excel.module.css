@@ -1,0 +1,76 @@
+.formula {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 40px;
+  padding-inline: 8px;
+  background: linear-gradient(100deg, #eceef0, #e2efec 55%, #eceaf0);
+  font-size: 12.800px;
+}
+.formula span {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding-inline: 8px;
+  border-radius: 4px;
+  background: #fff;
+}
+.ref {
+  justify-content: space-between;
+  width: 98px;
+}
+.fx {
+  width: 66px;
+  justify-content: flex-end;
+  font-family: Georgia, serif;
+}
+.value {
+  flex: 1;
+}
+.sheet {
+  --head: #f0f0f0;
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #fff;
+  font-size: 15.500px;
+}
+.columns {
+  position: absolute;
+  inset: 0 0 auto 44px;
+  display: flex;
+  height: 26px;
+  background: var(--head);
+  border-bottom: 1px solid #bdbdbd;
+}
+.columns span {
+  flex: none;
+  border-right: 1px solid #c8c8c8;
+  text-align: center;
+  line-height: 25px;
+}
+.rows {
+  position: absolute;
+  inset: 26px auto 0 0;
+  width: 44px;
+  background: var(--head);
+  border-right: 1px solid #bdbdbd;
+}
+.rows span {
+  display: block;
+  height: 28px;
+  border-bottom: 1px solid #d0d0d0;
+  text-align: center;
+  line-height: 28px;
+}
+.columns [data-on="true"] {
+  background: #d3d3d3;
+  box-shadow: inset 0 -2px #107c41;
+  color: #0c5c31;
+}
+.rows [data-on="true"] {
+  background: #d3d3d3;
+  box-shadow: inset -2px 0 #107c41;
+  color: #0c5c31;
+}
