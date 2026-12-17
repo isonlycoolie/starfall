@@ -64,8 +64,10 @@ impl Worker {
             let in_value = !matches!(c.kind, Kind::Link | Kind::Doc);
             !ours && wanted.iter().any(|w| name.contains(w) || (in_value && value.contains(w)))
         };
+        // What has the keyboard may be what we just wrote. In a window that only now came, nobody wrote anything yet.
         let new = |c: &Control| {
-            !c.focused && was.get(c.key.as_slice()).is_none_or(|w| w.name != c.name || w.value != c.value)
+            (!c.focused || was.is_empty())
+                && was.get(c.key.as_slice()).is_none_or(|w| w.name != c.name || w.value != c.value)
         };
         let (start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
         while start.elapsed() < ms(12000) && !person::stopped() {
