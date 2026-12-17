@@ -295,3 +295,87 @@
   object-fit: cover;
 }
 
+.results {
+  display: grid;
+  grid-template-columns: 273px 1fr;
+  gap: 0 16px;
+  padding: 46px 86px 0;
+}
+.crumbs {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin-bottom: 18px;
+  color: #006ce4;
+  font-size: 12px;
+}
+.crumbs svg,
+.crumbs span {
+  color: #1a1a1a;
+}
+.map {
+  position: relative;
+  height: 150px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.map b {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding-inline: 12px;
+  translate: -50% 0;
+  border-radius: 4px;
+  background: #006ce4;
+  color: #fff;
+  font-weight: 600;
+}
+.filters {
+  margin-top: 10px;
+  padding: 0 16px 16px;
+  border: 1px solid #e7e7e7;
+  border-radius: 8px;
+}
+.filters h5 {
+  border-bottom: 1px solid #e7e7e7;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 50px;
+}
+.filters > h6 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.filters p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+}
+.filters em {
+  margin-left: auto;
+  color: #595959;
+  font-size: 12px;
+  font-style: normal;
+}
+.filters i,
+.browse i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #868686;
+  border-radius: 4px;
+  color: #fff;
+}
+.filters i[data-on="true"] {
+  border-color: #006ce4;
+  background: #006ce4;
+}
