@@ -1,6 +1,7 @@
 //! The keyboard, through the system's own event stream.
 use super::ax::Ax;
 use super::pointer::{post, source};
+use crate::hand::person::quiet;
 use crate::machine::until;
 use objc2_core_graphics::*;
 use std::collections::HashMap;
@@ -139,6 +140,8 @@ fn taken_in() -> Result<(), String> {
     if !all && !holds.is_empty() && written.starts_with(&holds) {
         return Err(format!("the field only took {holds:?} of what was typed"));
     }
+    // Its suggestions are for the first letters until it has gone quiet, and enter would choose one of those.
+    until(1200, || quiet(field.pid()) > 150);
     Ok(())
 }
 
