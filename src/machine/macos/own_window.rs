@@ -194,3 +194,45 @@ fn follow_pointer() {
         let (at, f) = (NSEvent::mouseLocation(), w.frame());
         if let Some((x, y)) = m.grip.get() {
             return w.setFrameOrigin(CGPoint::new(at.x - x, at.y - y));
+        }
+        let inside = Point { x: (at.x - f.origin.x) as i32, y: (f.origin.y + f.size.height - at.y) as i32 };
+        let takes = m.part.get().holds(inside) && !THROUGH.load(SeqCst);
+        if w.ignoresMouseEvents() == takes {
+            w.setIgnoresMouseEvents(!takes)
+        }
+    })
+}
+
+fn watch_pointer() {
+    MARK.with(|m| {
+        let mut watching = m.watching.borrow_mut();
+        if !watching.is_empty() {
+            return;
+        }
+        let moves = NSEventMask::MouseMoved | NSEventMask::LeftMouseDragged;
+        // One hears of it while the pointer is over others, the other while it is over us.
+        let outside = RcBlock::new(|_: NonNull<NSEvent>| follow_pointer());
+        let inside = RcBlock::new(|e: NonNull<NSEvent>| {
+            follow_pointer();
+            e.as_ptr()
+        });
+        watching.extend(NSEvent::addGlobalMonitorForEventsMatchingMask_handler(moves, &outside));
+        watching.extend(unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(moves, &inside) });
+    })
+}
+
+/// Stays above everything on every desktop, and never takes the keyboard by appearing.
+pub fn be_a_tool(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let Some(w) = ours(w, here) else { return };
+    w.setLevel(NSStatusWindowLevel);
+    w.setHidesOnDeactivate(false);
+    w.setHasShadow(false);
+    w.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    );
+    let _: () = unsafe { msg_send![&w, setAcceptsMouseMovedEvents: true] };
+}
