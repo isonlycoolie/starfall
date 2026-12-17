@@ -146,3 +146,82 @@ const Kinds = () => (
   </div>
 );
 
+const popular = [["Breakfast included", "1,046"], ["Free cancellation", "2,310"], ["Very good: 8+", "1,875"], ["4 stars", "412"], ["Swimming pool", "268"], ["Double bed", "3,094"], ["Private bathroom", "2,762"]];
+const scores = [["Superb: 9+", "604"], ["Very good: 8+", "1,875"], ["Good: 7+", "2,640"]];
+
+function Results({ waiting, breakfast, chosen }: { waiting: boolean; breakfast: boolean; chosen: string }) {
+  return (
+    <div className={styles.results}>
+      <p className={styles.crumbs}>Home <Symbol name="chevron_right" size={16} /> Portugal <Symbol name="chevron_right" size={16} /> Lisbon <Symbol name="chevron_right" size={16} /> <span>Search results</span></p>
+      <div>
+        <div className={styles.map}><Map /><b><Symbol name="location_on_fill" size={18} />Show on map</b></div>
+        <div className={styles.filters}>
+          <h5>Filter by:</h5>
+          <h6>Popular filters</h6>
+          {popular.map(([name, count], i) => (
+            <p key={name}><i data-on={i === 0 && breakfast}>{i === 0 && breakfast && <Symbol name="check" size={18} />}</i>{name}<em>{count}</em></p>
+          ))}
+          <h6>Review score</h6>
+          {scores.map(([name, count]) => <p key={name}><i />{name}<em>{count}</em></p>)}
+        </div>
+      </div>
+      <div>
+        <h4 className={styles.count}>Lisbon: {breakfast ? "1,046" : "3,418"} properties found<span><b>List</b>Grid</span></h4>
+        <p className={styles.sort}><Symbol name="swap_vert" size={18} />Sort by: Our top picks<Symbol name="keyboard_arrow_down" size={18} /></p>
+        {waiting
+          ? [0, 1, 2].map((i) => <div key={i} className={styles.waiting}><i /><span /><span /><span /></div>)
+          : hotels.filter((h) => !breakfast || h.breakfast).map((h) => <Card key={h.name} {...h} chosen={chosen === h.name} />)}
+      </div>
+    </div>
+  );
+}
+
+function Card({ name, photo, stars, place, far, room, beds, breakfast, deal, score, word, reviews, total, chosen }: Hotel & { chosen: boolean }) {
+  return (
+    <div className={styles.card}>
+      <div className={styles.photo}><img src={`/hotels/${photo}.webp`} alt="" /><i><Symbol name="favorite" size={20} /></i></div>
+      <div className={styles.about}>
+        <h5 data-on={chosen}>{name}<span>{Array.from({ length: stars }, (_, i) => <Symbol key={i} name="star_fill" size={15} />)}</span></h5>
+        <p><u>{place}</u><u>Show on map</u>{far}</p>
+        {deal && <mark>{deal}</mark>}
+        <div className={styles.room}>
+          <b>{room}</b>
+          <span>{beds}</span>
+          {breakfast && <em>Breakfast included</em>}
+          <em><Symbol name="check" size={16} />Free cancellation</em>
+        </div>
+      </div>
+      <div className={styles.worth}>
+        <div><span><b>{word}</b>{reviews}</span><i>{score}</i></div>
+        <p>2 nights, 2 adults<b>US${total}</b>Includes taxes and fees</p>
+        <strong>See availability<Symbol name="chevron_right" size={18} /></strong>
+      </div>
+    </div>
+  );
+}
+
+/** The flag of the language the page is in. */
+const Flag = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24">
+    <clipPath id="booking-flag"><circle cx="12" cy="12" r="12" /></clipPath>
+    <g clipPath="url(#booking-flag)">
+      <path fill="#012169" d="M0 0h24v24H0z" />
+      <path d="m0 0 24 24M24 0 0 24" stroke="#fff" strokeWidth="5" />
+      <path d="m0 0 24 24M24 0 0 24" stroke="#c8102e" strokeWidth="2" />
+      <path d="M12 0v24M0 12h24" stroke="#fff" strokeWidth="7.500" />
+      <path d="M12 0v24M0 12h24" stroke="#c8102e" strokeWidth="4.500" />
+    </g>
+  </svg>
+);
+
+/** Streets that lead nowhere in particular. */
+const Map = () => (
+  <svg width="273" height="150" viewBox="0 0 273 150">
+    <path fill="#e8eaed" d="M0 0h273v150H0z" />
+    <path fill="#c9e7cb" d="m96 0 34 62-22 16L70 0ZM18 96l40-14 12 34-44 16ZM210 12h44v30h-44zM150 110l46-8 6 48h-48z" />
+    <path fill="#a9d3f2" d="M0 136c60-12 120 10 180 2s70-10 93-8v20H0Z" />
+    <path d="M-4 40 280 14M-4 88 280 66M60-4l40 160M160-4l-18 160M226-4l16 160" fill="none" stroke="#fff" strokeWidth="5" />
+    <path d="M-4 64 280 40M-4 112l284-18M24-4l30 160M118-4l-2 160M194-4v160M256-4l10 160" fill="none" stroke="#fff" strokeWidth="2.500" />
+    <path d="M-4 20C60 40 120 90 280 108" fill="none" stroke="#fbd476" strokeWidth="5" />
+  </svg>
+);
