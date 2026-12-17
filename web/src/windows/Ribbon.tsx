@@ -37,3 +37,79 @@ export function Ribbon({ title, tabs, colour, children }: HeadProps) {
   );
 }
 
+export function Group({ name, width, children }: { name: string; width: number; children: ReactNode }) {
+  return (
+    <div className={styles.group} style={{ width }}>
+      <div className={styles.tools}>{children}</div>
+      <span className={styles.name}>{name}</span>
+    </div>
+  );
+}
+
+export function Glyph({ d, dim, fill }: { d: string; dim?: boolean; fill?: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill={fill ?? "none"} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" opacity={dim ? 0.45 : 1}>
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** A small tool that can be on. */
+export function Tool({ at, on, wide, children }: { at: [number, number]; on?: boolean; wide?: number; children: ReactNode }) {
+  return (
+    <span className={styles.tool} data-on={on} style={{ left: at[0], top: at[1], width: wide }}>
+      {children}
+    </span>
+  );
+}
+
+export function Combo({ at, width, children }: { at: [number, number]; width: number; children: ReactNode }) {
+  return (
+    <span className={styles.combo} style={{ left: at[0], top: at[1], width }}>
+      {children}
+      <Down />
+    </span>
+  );
+}
+
+export const Down = () => (
+  <svg className={styles.down} width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor">
+    <path d="m1 2.500 3 3 3-3" />
+  </svg>
+);
+
+/** Letters with a bar of colour under them. */
+export function Coloured({ colour, children }: { colour: string; children: ReactNode }) {
+  return (
+    <span className={styles.coloured} style={{ borderColor: colour }}>
+      {children}
+    </span>
+  );
+}
+
+/** Lines of text, set to one side or the middle. */
+export function Lines({ to }: { to: "left" | "middle" | "right" | "full" }) {
+  const short = { left: "M2 6h8M2 12h8", middle: "M4 6h8M4 12h8", right: "M6 6h8M6 12h8", full: "M2 6h12M2 12h12" }[to];
+  return <Glyph d={`M2 3h12M2 9h12${short}`} />;
+}
+
+export function Clipboard() {
+  return (
+    <Group name="Clipboard" width={110}>
+      <Tool at={[14, 2]} wide={40}>
+        <span className={styles.big}>
+          <svg width="28" height="30" viewBox="0 0 28 30" fill="none">
+            <rect x="3" y="4" width="19" height="23" rx="1.500" fill="#fff" stroke="#c98a2b" strokeWidth="2" />
+            <rect x="8" y="1.500" width="9" height="5" rx="1.500" fill="#fff" stroke="#555" />
+            <path d="M12 11h13v17H12z" fill="#fff" stroke="#444" />
+          </svg>
+          Paste
+          <Down />
+        </span>
+      </Tool>
+      <Tool at={[66, 2]}><Glyph d="m4 2 6 9M11 2 5 11M4 14a1.800 1.800 0 1 0 0-3.600A1.800 1.800 0 0 0 4 14ZM11 14a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600Z" /></Tool>
+      <Tool at={[66, 26]}><Glyph d="M3 2h6v9H3zM6 5h6.500v9H6z" fill="#fff" /></Tool>
+      <Tool at={[66, 50]}><Glyph d="m9 2 5 4-2 2-5-4zM7 5l-5 6 4 3 4-6" fill="#ffd79b" /></Tool>
+    </Group>
+  );
+}
