@@ -36,7 +36,7 @@ jobs:
         run: bash scripts/try/mac.sh tried
       - if: always() && inputs.try
         uses: actions/upload-artifact@v4
-        with: { name: tried, path: tried, retention-days: 5 }
+        with: { name: tried, path: tried, retention-days: 3 }
       - uses: ./.github/actions/keep
         with: { file: target/package/starfall-mac.dmg, token: "${{ github.token }}" }
 
