@@ -1,14 +1,14 @@
 //! Finding what an action is about.
 use super::{action::Target, worker::*};
-use crate::desktop::{family, frame, pid, Window};
 use crate::feed::{Control, Kind};
 use crate::hand::person::{self, quiet};
+use crate::machine::desktop::{family, frame, pid, Window};
+use crate::machine::Point;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::POINT;
 
 pub(super) enum Aim {
     Control(Box<Control>),
-    Point(POINT),
+    Point(Point),
 }
 
 /// The best control whose name begins with this: exact first, then in view.
@@ -40,9 +40,9 @@ impl Worker {
         }
     }
     /// From the window's corner to the screen.
-    pub(super) fn point(&self, (x, y): (i32, i32)) -> POINT {
+    pub(super) fn point(&self, (x, y): (i32, i32)) -> Point {
         let f = frame(self.window);
-        POINT { x: f.left + x, y: f.top + y }
+        Point { x: f.left + x, y: f.top + y }
     }
     /// From the state we hold, or as soon as it appears.
     fn named(&mut self, name: &str) -> Result<Control, String> {
@@ -84,7 +84,7 @@ impl Worker {
     }
 
     /// Where to press it, once nothing else lies over it.
-    pub(super) fn spot(&self, c: &Control) -> Result<POINT, String> {
+    pub(super) fn spot(&self, c: &Control) -> Result<Point, String> {
         let at = c.place()?;
         let mut over = None;
         until(500, || {

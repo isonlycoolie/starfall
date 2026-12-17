@@ -1,8 +1,8 @@
 //! What the workers of one conversation share.
 use super::worker::Worker;
 use crate::brain::Pool;
-use crate::desktop::{Program, Window};
 use crate::hand::{person, Hand};
+use crate::machine::desktop::{Program, Window};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex};

@@ -1,8 +1,8 @@
 //! One conversation with the person, like a chat. What it knows ends with it.
 use super::{team::*, worker::Worker};
 use crate::brain::{Brain, Pool};
-use crate::desktop::{programs, visible};
 use crate::hand::{person, Hand};
+use crate::machine::desktop::{programs, visible};
 use std::sync::Arc;
 use std::time::Instant;
 

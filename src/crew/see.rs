@@ -1,9 +1,9 @@
 //! Looking at a picture, when words were not enough.
 use super::{action::*, worker::*};
-use crate::desktop::frame;
 use crate::feed::{Control, Kind};
+use crate::machine::desktop::frame;
+use crate::machine::{Point, Rect};
 use crate::sight::Sight;
-use windows::Win32::Foundation::{POINT, RECT};
 
 impl Worker {
     /// Takes the picture and says how to act on it.
@@ -30,7 +30,7 @@ impl Worker {
             Part::Whole => (None, None),
             Part::Box(a, b) => {
                 let (a, b) = (self.place(a)?, self.place(b)?);
-                let area = RECT { left: a.x.min(b.x), top: a.y.min(b.y), right: a.x.max(b.x), bottom: a.y.max(b.y) };
+                let area = Rect { left: a.x.min(b.x), top: a.y.min(b.y), right: a.x.max(b.x), bottom: a.y.max(b.y) };
                 (Some(area), None)
             }
             Part::Of(t) => {
@@ -48,7 +48,7 @@ impl Worker {
     }
 
     /// A point of the window or of the last picture, on the screen.
-    pub(super) fn place(&self, t: &Target) -> Result<POINT, String> {
+    pub(super) fn place(&self, t: &Target) -> Result<Point, String> {
         match t {
             Target::At(x, y) => Ok(self.point((*x, *y))),
             Target::Seen(x, y) => {

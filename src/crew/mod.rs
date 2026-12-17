@@ -13,8 +13,11 @@ mod wait;
 mod words;
 mod worker;
 
+use crate::machine;
+use std::sync::LazyLock;
+
 pub use session::Session;
 pub use team::{Event, Mail, Outcome, Report};
 
 /// What the AI is told about the bridge. No program is named in it.
-pub const RULES: &str = include_str!("rules.txt");
+pub static RULES: LazyLock<String> = LazyLock::new(|| format!("{}{}", include_str!("rules.txt"), machine::RULES));

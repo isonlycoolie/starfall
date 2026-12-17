@@ -1,10 +1,10 @@
 //! Carrying out one action.
 use super::{action::*, aim::Aim, worker::*};
-use crate::desktop::{self, frame, front, launch, open, pid, title, visible};
 use crate::feed::{is_surface, middle, Control, Kind};
 use crate::hand::person::{self, quiet};
+use crate::machine::desktop::{self, frame, front, launch, open, pid, title, visible};
+use crate::machine::{keys::for_the_system, Point};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::POINT;
 
 impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
@@ -22,7 +22,7 @@ impl Worker {
             _ => {}
         }
         // Without a window, keys would land in whatever the person has in front. Only the system's own are safe.
-        let system = matches!(a, Action::Key(k) if k.to_lowercase().starts_with("win"));
+        let system = matches!(a, Action::Key(k) if for_the_system(&k.to_lowercase()));
         if self.window == 0 && !system {
             return Err("you have no window yet: open a program or use an open window first".into());
         }
@@ -150,9 +150,9 @@ impl Worker {
     }
 
     fn drag(&mut self, points: &[Target]) -> Result<(), String> {
-        let path: Vec<POINT> = points.iter().map(|p| self.place(p)).collect::<Result<_, _>>()?;
+        let path: Vec<Point> = points.iter().map(|p| self.place(p)).collect::<Result<_, _>>()?;
         // Dragging from its edge resizes a drawing area instead of drawing on it. Say so at once.
-        let holds = |c: &Control, p: &POINT| {
+        let holds = |c: &Control, p: &Point| {
             p.x >= c.rect.left - 8 && p.x <= c.rect.right + 8 && p.y >= c.rect.top - 8 && p.y <= c.rect.bottom + 8
         };
         let size = |c: &Control| c.rect_now().map(|r| (r.right - r.left, r.bottom - r.top)).unwrap_or_default();

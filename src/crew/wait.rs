@@ -1,8 +1,8 @@
 //! Waiting for a program: until it settles, or until something in particular comes.
 use super::worker::*;
-use crate::desktop::{pid, title};
 use crate::feed::{alternatives, Control, Kind, Reading};
 use crate::hand::person::{self, quiet};
+use crate::machine::desktop::{pid, title};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
