@@ -44,6 +44,7 @@ define_class!(
 pub fn is_open_already(_follows: bool) -> bool {
     false
 }
+pub fn answer_opened() {}
 
 /// Opening an app that already runs, or pressing it in the Dock, only tells it so.
 pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {

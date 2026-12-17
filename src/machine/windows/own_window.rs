@@ -22,21 +22,42 @@ fn bell() -> HSTRING {
     let program = std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase();
     HSTRING::from(format!(r"Local\starfall {}", program.replace('\\', "/")))
 }
+/// And a voice, to say that its window is there.
+fn voice() -> HSTRING {
+    HSTRING::from(format!("{} answers", bell()))
+}
 
 /// Is it open already? Then that one comes forward, and this one is not needed. `follows`: the one before is ending.
 pub fn is_open_already(follows: bool) -> bool {
     unsafe {
         let there = || OpenEventW(EVENT_MODIFY_STATE, false, &bell());
+        let is_gone = || there().map(|bell| CloseHandle(bell)).is_err();
         if follows {
-            until(10_000, || there().map(|bell| CloseHandle(bell)).is_err());
-            return false;
+            until(10_000, is_gone);
         }
+        let Ok(voice) = CreateEventW(None, false, false, &voice()) else { return false };
         let Ok(bell) = there() else { return false };
         // Only the one that was just opened may bring a window to the front, and it passes that on.
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        let rung = SetEvent(bell).is_ok();
+        let _ = SetEvent(bell);
         let _ = CloseHandle(bell);
-        rung
+        // One that is just ending, or frozen, does not answer. Then this one is needed after all.
+        let mut answers = false;
+        until(5_000, || {
+            answers = WaitForSingleObject(voice, 50) == WAIT_OBJECT_0;
+            answers || is_gone()
+        });
+        let _ = CloseHandle(voice);
+        answers
+    }
+}
+/// Said by the window itself, so it is known to live.
+pub fn answer_opened() {
+    unsafe {
+        if let Ok(voice) = OpenEventW(EVENT_MODIFY_STATE, false, &voice()) {
+            let _ = SetEvent(voice);
+            let _ = CloseHandle(voice);
+        }
     }
 }
 /// Starting the program again rings the bell of the one that runs.

@@ -157,7 +157,12 @@ fn run() -> Result<(), slint::PlatformError> {
         home.refresh_permissions()
     }
     drawing::watch();
-    window::when_opened_again(|| on_window(|h| h.open()));
+    window::when_opened_again(|| {
+        on_window(|h| {
+            h.open();
+            window::answer_opened()
+        })
+    });
     home.open();
     let ended = slint::run_event_loop_until_quit();
     // Last of all, so that only one of us is there.
