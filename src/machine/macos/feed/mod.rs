@@ -1,0 +1,11 @@
+//! What a window is made of, as a Mac describes it: the same words for every program.
+mod element;
+mod reach;
+mod read;
+mod words;
+
+pub(crate) use element::Element;
+pub use read::Reader;
+
+/// Programs announce most changes here, not all. So a reading counts for a moment only.
+pub(crate) const TRUST: std::time::Duration = std::time::Duration::from_millis(250);
