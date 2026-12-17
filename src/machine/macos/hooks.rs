@@ -96,3 +96,59 @@ pub fn watch() -> bool {
             std::thread::sleep(Duration::from_millis(300))
         }
         CFRunLoop::run()
+    });
+    until(600, || !allowed() || are_set());
+    true
+}
+
+/// Is the person's hand being noticed?
+pub fn are_set() -> bool {
+    LOOP.get().is_some()
+}
+
+unsafe extern "C-unwind" fn on_change(
+    _: NonNull<AXObserver>,
+    _: NonNull<AXUIElement>,
+    _: NonNull<CFString>,
+    of: *mut c_void,
+) {
+    person::changed(of as usize as u32)
+}
+
+const CHANGES: [&str; 14] = [
+    "AXValueChanged",
+    "AXUIElementDestroyed",
+    "AXCreated",
+    "AXFocusedUIElementChanged",
+    "AXFocusedWindowChanged",
+    "AXWindowCreated",
+    "AXMenuOpened",
+    "AXMenuClosed",
+    "AXTitleChanged",
+    "AXLayoutChanged",
+    "AXRowCountChanged",
+    "AXSelectedRowsChanged",
+    "AXSelectedChildrenChanged",
+    "AXLoadComplete",
+];
+
+/// A program only tells of its changes to those who asked it to.
+pub fn follow(pid: u32) {
+    static FOLLOWED: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
+    let Some(here) = LOOP.get().filter(|_| pid != 0) else { return };
+    if !FOLLOWED.lock().unwrap().get_or_insert_default().insert(pid) {
+        return;
+    }
+    let mut observer: *mut AXObserver = null_mut();
+    unsafe {
+        let e = AXObserver::create(pid as i32, Some(on_change), NonNull::from(&mut observer));
+        let Some(observer) = NonNull::new(observer).filter(|_| e == AXError::Success) else { return };
+        // Kept for as long as we run.
+        let observer = observer.as_ref();
+        let program = Ax::program(pid);
+        for change in CHANGES {
+            observer.add_notification(&program.0, &CFString::from_static_str(change), pid as usize as *mut c_void);
+        }
+        here.0.add_source(Some(&observer.run_loop_source()), kCFRunLoopCommonModes)
+    }
+}
