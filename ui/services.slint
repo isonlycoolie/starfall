@@ -1,0 +1,20 @@
+import { Item } from "dropdown.slint";
+
+// The real marks of what starfall can connect to, in the order of brain/service.rs.
+export global Services {
+    out property <image> claude: @image-url("../assets/services/claude.svg");
+    out property <image> chatgpt: @image-url("../assets/services/openai.svg");
+    out property <[Item]> all: [
+        { name: "OpenAI", icon: @image-url("../assets/services/openai.svg"), plain: true },
+        { name: "Anthropic", icon: @image-url("../assets/services/anthropic.svg"), plain: true },
+        { name: "Google Gemini", icon: @image-url("../assets/services/gemini.svg") },
+        { name: "OpenRouter", icon: @image-url("../assets/services/openrouter.svg"), plain: true },
+        { name: "Groq", icon: @image-url("../assets/services/groq.svg"), plain: true },
+        { name: "DeepSeek", icon: @image-url("../assets/services/deepseek.svg") },
+        { name: "Mistral", icon: @image-url("../assets/services/mistral.svg") },
+        { name: "xAI", icon: @image-url("../assets/services/xai.svg"), plain: true },
+        { name: "Ollama, on this computer", icon: @image-url("../assets/services/ollama.svg"), plain: true },
+        { name: "LM Studio, on this computer", icon: @image-url("../assets/services/lmstudio.svg"), plain: true },
+        { name: "Custom", icon: @image-url("../assets/icons/plug.svg"), plain: true },
+    ];
+}

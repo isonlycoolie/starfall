@@ -1,0 +1,61 @@
+open "TextEdit"
+wait "TextEdit|Open|Untitled"
+look
+---
+key "cmd+n"
+wait "Untitled"
+type "Minutes of the meeting\nAsha, Juma & Neema: 12.500,- (50%) \"ok\" é\n"
+press "Format"
+wait "Font"
+look
+---
+key "esc"
+key "cmd+a"
+key "cmd+b"
+look
+---
+expect "bold" on
+expect "style" "Bold"
+pick "typeface" "Georgia"
+see
+---
+press "Format"
+wait "Make Plain Text"
+press "Font"
+wait "Show Fonts"
+look
+---
+key "esc"
+key "esc"
+open "Calculator"
+wait "Calculator"
+press "1"
+press "2"
+press "Multiply"
+press "3"
+key "enter"
+look
+---
+press "View"
+press "Scientific"
+look
+---
+press "View"
+press "Basic"
+open "Safari"
+wait "Safari|Start Page|Favourites|Favorites"
+key "cmd+l"
+type "https://example.com\n"
+wait "Example Domain"
+look
+---
+press "Learn more"
+wait "Example Domains|IANA"
+look
+---
+use "Untitled"
+key "cmd+down"
+type "Back again"
+look
+---
+done "That is all."

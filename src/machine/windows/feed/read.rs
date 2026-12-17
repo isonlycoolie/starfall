@@ -1,0 +1,212 @@
+//! Reads a window in one round trip.
+use super::element::{kind, plain, Element};
+use crate::feed::{middle, worth_telling, Control, Kind};
+use crate::machine::desktop::{family, hwnd, Window};
+use crate::machine::Point;
+use windows::core::{Interface, Result, BSTR};
+use windows::Win32::System::{Com::*, Ole::*, Variant::VARIANT};
+use windows::Win32::UI::Accessibility::*;
+
+pub struct Reader {
+    pub(super) uia: IUIAutomation,
+    wanted: IUIAutomationCacheRequest,
+    any: IUIAutomationCondition,
+}
+
+const PROPERTIES: [UIA_PROPERTY_ID; 15] = [
+    UIA_NamePropertyId,
+    UIA_ControlTypePropertyId,
+    UIA_IsEnabledPropertyId,
+    UIA_IsOffscreenPropertyId,
+    UIA_IsPasswordPropertyId,
+    UIA_ValueValuePropertyId,
+    UIA_ToggleToggleStatePropertyId,
+    UIA_SelectionItemIsSelectedPropertyId,
+    UIA_BoundingRectanglePropertyId,
+    UIA_RuntimeIdPropertyId,
+    UIA_AcceleratorKeyPropertyId,
+    UIA_HelpTextPropertyId,
+    UIA_HasKeyboardFocusPropertyId,
+    UIA_ExpandCollapseExpandCollapseStatePropertyId,
+    UIA_RangeValueValuePropertyId,
+];
+const PATTERNS: [UIA_PATTERN_ID; 5] = [
+    UIA_RangeValuePatternId,
+    UIA_ValuePatternId,
+    UIA_TogglePatternId,
+    UIA_SelectionItemPatternId,
+    UIA_ExpandCollapsePatternId,
+];
+
+impl Reader {
+    pub fn new() -> Result<Reader> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let uia: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL)?;
+            // A program that does not answer must not hold us up.
+            let patience: IUIAutomation2 = uia.cast()?;
+            patience.SetConnectionTimeout(2000)?;
+            patience.SetTransactionTimeout(6000)?;
+            let wanted = uia.CreateCacheRequest()?;
+            PROPERTIES.iter().try_for_each(|p| wanted.AddProperty(*p))?;
+            PATTERNS.iter().try_for_each(|p| wanted.AddPattern(*p))?;
+            let any = uia.ControlViewCondition()?;
+            Ok(Reader { uia, wanted, any })
+        }
+    }
+    /// Everything in a window, and whether it looks like a page that is still arriving.
+    pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool)> {
+        let mut found = vec![];
+        self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, w, false, &mut found)?;
+        Ok(worth_telling(found))
+    }
+    /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is
+    /// in view is walked; the rest is there as text (see `page`).
+    fn walk(&self, from: &IUIAutomationElement, w: Window, in_page: bool, found: &mut Vec<Control>) -> Result<()> {
+        unsafe {
+            let all = from.FindAllBuildCache(TreeScope_Children, &self.any, &self.wanted)?;
+            for i in 0..all.Length()? {
+                let el = all.GetElement(i)?;
+                let (out_of_view, c) = (el.CachedIsOffscreen()?.as_bool(), control(el.clone(), w)?);
+                // What is inside these only repeats their name.
+                let whole = c.as_ref().is_some_and(|c| !c.name.is_empty() && c.kind.is_single());
+                let page = in_page || c.as_ref().is_some_and(|c| c.kind == Kind::Doc);
+                found.extend(c);
+                if !whole && !(in_page && out_of_view) {
+                    let _ = self.walk(&el, w, page, found); // a part may vanish while it is read
+                }
+            }
+        }
+        Ok(())
+    }
+    /// Only what carries exactly this name. Much faster than everything.
+    pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
+        self.find(w, &self.name_is(name)?)
+    }
+    fn name_is(&self, name: &str) -> Result<IUIAutomationCondition> {
+        unsafe { self.uia.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(BSTR::from(name))) }
+    }
+    fn find(&self, w: Window, which: &IUIAutomationCondition) -> Result<Vec<Control>> {
+        unsafe {
+            let root = self.uia.ElementFromHandle(hwnd(w))?;
+            let all = root.FindAllBuildCache(TreeScope_Subtree, which, &self.wanted)?;
+            let each = (0..all.Length()?).map(|i| control(all.GetElement(i)?, w));
+            Ok(each.collect::<Result<Vec<_>>>()?.into_iter().flatten().collect())
+        }
+    }
+    /// Something on a page that carries these words and can be used.
+    pub(crate) fn usable_at(&self, page: &Control, words: &str) -> Option<Control> {
+        self.find_text(page, words).ok().flatten()
+    }
+    fn find_text(&self, page: &Control, words: &str) -> Result<Option<Control>> {
+        unsafe {
+            let mut el = page.el.whole()?.FindText(&BSTR::from(words), false, true)?.GetEnclosingElement()?;
+            let up = self.uia.ControlViewWalker()?;
+            // The words are inside the link or button, a few steps down.
+            for _ in 0..5 {
+                let c = control(el.BuildUpdatedCache(&self.wanted)?, page.window)?;
+                if let Some(c) = c.filter(|c| !c.kind.is_label() && c.kind != Kind::Image) {
+                    return Ok(Some(c));
+                }
+                el = up.GetParentElement(&el)?
+            }
+            Ok(None)
+        }
+    }
+    /// Where a choice of an open list is. The list may open inside the control or in a window of its own.
+    pub(crate) fn option_at(&self, c: &Control, option: &str) -> Option<Point> {
+        let named = self.name_is(option).ok()?;
+        let windows = family(c.window).into_iter();
+        let mut roots = vec![c.el.0.clone()];
+        roots.extend(windows.filter_map(|w| unsafe { self.uia.ElementFromHandle(hwnd(w)) }.ok()));
+        roots.iter().find_map(|root| unsafe {
+            let item = root.FindFirst(TreeScope_Descendants, &named).ok()?;
+            let kind = item.CurrentControlType().ok()?;
+            if kind != UIA_ListItemControlTypeId && kind != UIA_MenuItemControlTypeId {
+                return None;
+            }
+            if item.CurrentIsOffscreen().is_ok_and(|b| b.as_bool()) {
+                let p = item.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+                let _ = p.and_then(|p| p.ScrollIntoView());
+                std::thread::sleep(std::time::Duration::from_millis(60))
+            }
+            item.CurrentBoundingRectangle().ok().filter(|r| r.right > r.left).map(middle)
+        })
+    }
+}
+
+unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {
+    let Some(kind) = kind(el.CachedControlType()?) else { return Ok(None) };
+    let (out_of_view, rect) = (el.CachedIsOffscreen()?.as_bool(), el.CachedBoundingRectangle()?);
+    if !out_of_view && rect.right <= rect.left {
+        return Ok(None);
+    }
+    let focused = el.CachedHasKeyboardFocus()?.as_bool();
+    let name = el.CachedName().unwrap_or_default().to_string();
+    let help = el.CachedHelpText().unwrap_or_default().to_string();
+    // What is in a password field is never read.
+    let value = if el.CachedIsPassword()?.as_bool() { String::new() } else { value(&el, kind, out_of_view, focused) };
+    Ok(Some(Control {
+        key: key(&el),
+        kind,
+        state: state(&el)?,
+        value,
+        shortcut: el.CachedAcceleratorKey().unwrap_or_default().to_string(),
+        help: if help == name { String::new() } else { help },
+        name,
+        out_of_view,
+        focused,
+        rect,
+        window,
+        el: Element(el),
+    }))
+}
+
+unsafe fn value(el: &IUIAutomationElement, kind: Kind, out_of_view: bool, focused: bool) -> String {
+    if kind == Kind::Slider {
+        let p = el.GetCachedPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId);
+        return p.and_then(|p| p.CachedValue()).map(|v| v.to_string()).unwrap_or_default();
+    }
+    let p = el.GetCachedPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId);
+    let value = plain(&p.and_then(|p| p.CachedValue()).unwrap_or_default().to_string());
+    // Some places keep their words in a text layer instead of a value.
+    let layered = kind == Kind::Doc || (kind == Kind::Field && focused);
+    if value.is_empty() && layered && !out_of_view {
+        let p = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
+        return plain(&p.and_then(|p| p.DocumentRange()?.GetText(1500)).unwrap_or_default().to_string());
+    }
+    value
+}
+
+unsafe fn state(el: &IUIAutomationElement) -> Result<&'static str> {
+    if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId) {
+        match p.CachedExpandCollapseState()? {
+            ExpandCollapseState_Collapsed => return Ok("closed"),
+            ExpandCollapseState_Expanded => return Ok("open"),
+            _ => {}
+        }
+    }
+    if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
+        return Ok(if p.CachedToggleState()? == ToggleState_On { "on" } else { "off" });
+    }
+    if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
+        if p.CachedIsSelected()?.as_bool() {
+            return Ok("selected");
+        }
+    }
+    Ok(if el.CachedIsEnabled()?.as_bool() { "" } else { "disabled" })
+}
+
+unsafe fn key(el: &IUIAutomationElement) -> Vec<i32> {
+    let Ok(v) = el.GetCachedPropertyValue(UIA_RuntimeIdPropertyId) else { return vec![] };
+    let array = v.Anonymous.Anonymous.Anonymous.parray;
+    if array.is_null() {
+        return vec![];
+    }
+    let part = |i: i32| {
+        let mut x = 0i32;
+        let _ = SafeArrayGetElement(array, &i, &mut x as *mut _ as *mut _);
+        x
+    };
+    (0..=SafeArrayGetUBound(array, 1).unwrap_or(-1)).map(part).collect()
+}

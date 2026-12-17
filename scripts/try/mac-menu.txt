@@ -1,0 +1,13 @@
+open "TextEdit"
+wait "Untitled"
+type "Bold words"
+key "cmd+a"
+key "cmd+b"
+see
+---
+check "italic" on
+see
+---
+press "Format"
+wait "Font"
+done "The menu is open."

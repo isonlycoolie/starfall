@@ -1,0 +1,115 @@
+//! A thread that only keeps the newest reading of one window, so nobody waits for one that could already exist.
+use super::{Control, Reader};
+use crate::hand::person::quiet;
+use crate::machine::desktop::{family, pid, Window};
+use crate::machine::feed::TRUST;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// One reading of a window and everything that popped out of it.
+pub struct Reading {
+    pub at: Instant,
+    pub window: Window,
+    pub controls: Vec<Control>,
+    /// A page with nothing in it yet.
+    pub arriving: bool,
+    pub popups: usize,
+    pub took: Duration,
+    pub(super) text: OnceLock<String>,
+}
+
+impl Reading {
+    /// The system has announced no change since this was read.
+    pub fn still_true(&self) -> bool {
+        self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
+    }
+    /// Nothing in it differs from this other one.
+    pub fn says_the_same(&self, other: &Reading) -> bool {
+        let same = |(a, b): (&Control, &Control)| {
+            (&a.key, &a.name, &a.value, a.state, a.focused) == (&b.key, &b.name, &b.value, b.state, b.focused)
+        };
+        self.window == other.window
+            && self.controls.len() == other.controls.len()
+            && self.controls.iter().zip(&other.controls).all(same)
+    }
+}
+
+struct Eye {
+    window: Window,
+    wanted_at: Instant,
+    newest: Option<Arc<Reading>>,
+    over: bool,
+}
+
+/// Ends its thread when dropped.
+pub struct Watch(Arc<(Mutex<Eye>, Condvar)>);
+
+impl Watch {
+    pub fn start() -> Watch {
+        let eye = Eye { window: 0, wanted_at: Instant::now(), newest: None, over: false };
+        let shared = Arc::new((Mutex::new(eye), Condvar::new()));
+        let mine = shared.clone();
+        std::thread::spawn(move || keep_reading(&mine));
+        Watch(shared)
+    }
+    pub fn latest(&self) -> Option<Arc<Reading>> {
+        self.0 .0.lock().unwrap().newest.clone()
+    }
+    /// The window as read at or after `moment`, waiting for that reading if needed.
+    pub fn since(&self, window: Window, moment: Instant) -> Option<Arc<Reading>> {
+        let (eye, bell) = &*self.0;
+        let mut e = eye.lock().unwrap();
+        e.window = window;
+        e.wanted_at = e.wanted_at.max(moment);
+        bell.notify_all();
+        let start = Instant::now();
+        loop {
+            let newest = e.newest.clone().filter(|r| r.window == window);
+            if newest.as_ref().is_some_and(|r| r.at >= moment) || start.elapsed() > Duration::from_secs(8) {
+                return newest;
+            }
+            e = bell.wait_timeout(e, Duration::from_millis(20)).unwrap().0;
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.0 .0.lock().unwrap().over = true;
+        self.0 .1.notify_all();
+    }
+}
+
+fn keep_reading((eye, bell): &(Mutex<Eye>, Condvar)) {
+    let Ok(reader) = Reader::new() else { return };
+    let mut rest = Duration::ZERO;
+    loop {
+        let window = {
+            let mut e = eye.lock().unwrap();
+            loop {
+                if e.over {
+                    return;
+                }
+                let wanted = e.newest.as_ref().is_none_or(|r| r.window != e.window || r.at < e.wanted_at);
+                let moved = e.newest.as_ref().is_some_and(|r| r.at.elapsed() > rest && !r.still_true());
+                if e.window != 0 && (wanted || moved) {
+                    break e.window;
+                }
+                e = bell.wait_timeout(e, Duration::from_millis(30)).unwrap().0;
+            }
+        };
+        let at = Instant::now();
+        let windows = family(window);
+        let (mut controls, mut arriving) = (vec![], false);
+        for (found, empty) in windows.iter().filter_map(|w| reader.read(*w).ok()) {
+            controls.extend(found);
+            arriving |= empty;
+        }
+        let took = at.elapsed();
+        rest = took * 3; // reading costs the program time too
+        let reading =
+            Reading { at, window, controls, arriving, popups: windows.len() - 1, took, text: OnceLock::new() };
+        eye.lock().unwrap().newest = Some(Arc::new(reading));
+        bell.notify_all();
+    }
+}

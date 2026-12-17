@@ -1,0 +1,387 @@
+//! One worker: its own conversation, its own window, its own eyes.
+use super::{action::Action, direct::Early, pace::by_hand, team::*, words::in_words};
+use crate::brain::Brain;
+use crate::feed::{cut, Known, Reader, Reading, Watch};
+use crate::hand::{person, Hand, TAKEN};
+use crate::machine::desktop::{exists, front, frozen, open, program_of, title, Window, FROZEN};
+pub(super) use crate::machine::until;
+use crate::machine::NAME;
+use crate::sight::Sight;
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const MOST_TURNS: usize = 30;
+
+pub struct Worker {
+    pub(super) id: usize,
+    pub(super) team: Arc<Team>,
+    pub(super) reader: Reader,
+    pub(super) eye: Watch,
+    pub(super) known: Known,
+    pub(super) window: Window,
+    pub(super) holding: Option<Hand>,
+    /// When the last action ended, and the window as it was before it.
+    pub(super) acted: Instant,
+    pub(super) before: Option<Arc<Reading>>,
+    pub(super) typed: Typed,
+    /// The last picture it was shown.
+    pub(super) sight: Option<Sight>,
+    pub(super) unsent: bool,
+    /// Windows there were when a program was asked for that has not shown one yet.
+    pub(super) coming: Option<Vec<Window>>,
+    /// Windows of the person's it was sent to. What they do there later is read only when the AI asks.
+    pub(super) lent: HashSet<Window>,
+    /// Doing what the person said word for word, without the AI.
+    pub(super) direct: bool,
+    /// What was begun while they still speak.
+    pub(super) early: Early,
+    /// The last thing done that way, to do it again.
+    pub(super) last: Option<Action>,
+    /// What the AI has to hear first when it is asked next.
+    pub(super) meanwhile: String,
+    /// A press waits for the person's yes. This is the question.
+    pub(super) needs_yes: Option<String>,
+    helpers: usize,
+    /// Replies in a row without a single action.
+    idle: usize,
+    /// It has been told once that it can act.
+    tried: bool,
+    pub report: Report,
+}
+
+#[derive(Default)]
+pub(super) struct Typed {
+    pub last: String,
+    /// It ended with Enter, so something should come of it.
+    pub sent: bool,
+    /// Typed since the last reading, and not yet seen in any control.
+    pub unseen: Vec<String>,
+}
+
+/// What came of one reply of the AI.
+#[derive(Default)]
+struct Turn {
+    heard: String,
+    /// What it said besides actions.
+    prose: String,
+    acted: bool,
+    /// The last line that was carried out, and those the person's words came before.
+    last: String,
+    undone: Vec<String>,
+    end: Option<Action>,
+    failed: Option<String>,
+}
+
+/// What the person said in the middle of it, and where that left the work.
+fn interrupted(said: &[String], turn: &Turn) -> String {
+    let mut told: String = said.iter().map(|w| format!("THE PERSON SAYS NOW {w}\n")).collect();
+    if !turn.last.is_empty() {
+        told += &format!("LAST DONE {}\n", cut(&turn.last, 120))
+    }
+    if !turn.undone.is_empty() {
+        let lines: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
+        told += &format!("LEFT UNDONE\n{}\n", lines.join("\n"))
+    }
+    told
+}
+
+pub(super) fn nap(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms))
+}
+
+impl Worker {
+    pub fn new(id: usize, team: Arc<Team>) -> Result<Worker, String> {
+        let reader = Reader::new().map_err(|e| format!("{NAME} will not describe its controls: {e}"))?;
+        Ok(Worker {
+            id,
+            team,
+            reader,
+            eye: Watch::start(),
+            known: Known::default(),
+            window: 0,
+            holding: None,
+            acted: Instant::now(),
+            before: None,
+            typed: Typed::default(),
+            coming: None,
+            lent: HashSet::new(),
+            direct: false,
+            early: Early::default(),
+            last: None,
+            meanwhile: String::new(),
+            needs_yes: None,
+            helpers: 0,
+            idle: 0,
+            sight: None,
+            unsent: false,
+            tried: false,
+            report: Report::default(),
+        })
+    }
+    pub(super) fn note(&self, text: String) {
+        (self.team.tell)(Event::Note { worker: self.id, text })
+    }
+
+    /// Works on a job, or goes on with the conversation, until there is an answer.
+    pub fn run(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
+        let outcome = self.converse(brain, job);
+        self.release();
+        outcome
+    }
+
+    fn converse(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
+        let mut text = self.brief(job);
+        self.last = None; // "again" would now mean what the AI does
+        for _ in 0..MOST_TURNS {
+            let (start, mut first) = (Instant::now(), None);
+            let mut turn = Turn::default();
+            let unsent = std::mem::take(&mut self.unsent);
+            let picture = self.sight.as_ref().filter(|_| unsent).map(|s| s.png.clone());
+            let said = brain.ask(&text, picture.as_deref(), &mut |words| {
+                first.get_or_insert_with(|| start.elapsed());
+                turn.hear(words, self)
+            });
+            turn.hear("\n", self);
+            self.report.turns += 1;
+            if person::gave_up() {
+                return Outcome::Stopped;
+            }
+            if let Err(e) = said {
+                return Outcome::Failed(format!("the AI stopped: {e}"));
+            }
+            let reading = Instant::now();
+            text = match self.after(turn) {
+                Ok(next) => next,
+                Err(outcome) => return outcome,
+            };
+            let thought = first.unwrap_or_default();
+            let told = text.clone();
+            (self.team.tell)(Event::Turn { worker: self.id, told, thought, read: reading.elapsed() });
+        }
+        Outcome::Failed("it took too many turns".into())
+    }
+
+    fn brief(&mut self, job: &str) -> String {
+        let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
+        let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
+        let done = std::mem::take(&mut self.meanwhile);
+        // A program that was opened ahead of the AI. It is as new to the person.
+        let opened = !done.is_empty() && !self.team.theirs.lock().unwrap().contains(&self.window);
+        let state = self.news(opened);
+        if self.report.turns > 0 {
+            return format!("OPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
+        }
+        let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
+        format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{state}{done}JOB {job}")
+    }
+
+    /// What changed in its window since it last looked costs a few words, and a whole turn if it has to ask.
+    fn news(&mut self, opened: bool) -> String {
+        let w = self.window;
+        if opened && w == 0 && self.coming.is_some() {
+            return self.state(None, false);
+        }
+        let ours = (opened || self.known.has_met(w)) && !self.lent.contains(&w);
+        if w != 0 && ours && exists(w) && !frozen(w) {
+            self.state(None, false)
+        } else {
+            String::new()
+        }
+    }
+
+    /// What to tell the AI next, or how it ended.
+    fn after(&mut self, mut turn: Turn) -> Result<String, Outcome> {
+        // What the person says meanwhile comes before anything the AI meant to do.
+        let said = if self.id == 1 { self.team.mail.take() } else { vec![] };
+        if !said.is_empty() {
+            (turn.end, turn.failed, self.needs_yes) = (None, None, None);
+            self.team.consent.lock().unwrap().hear(&said.join("\n"));
+            return Ok(interrupted(&said, &turn) + &self.state(None, false));
+        }
+        if let Some(question) = self.needs_yes.take() {
+            let left: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
+            self.meanwhile = format!(
+                "STOPPED before a press that needs their yes. They were asked: {question}\nLEFT UNDONE\n{}\n",
+                left.join("\n")
+            );
+            return Err(Outcome::Asks(question));
+        }
+        // Some give up before they have tried anything. Once, they are told that they can.
+        let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x)) if !x.is_empty());
+        if gave_up && !self.tried && self.report.actions == 0 {
+            self.tried = true;
+            return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
+        }
+        let silent = !turn.acted && turn.end.is_none() && turn.failed.is_none();
+        self.idle = if silent { self.idle + 1 } else { 0 };
+        if self.idle > 2 {
+            return Err(Outcome::Failed(format!("the AI did not act. It said: {}", cut(&turn.prose, 300))));
+        }
+        if silent {
+            return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
+        }
+        let (mut join, mut find, mut see) = (false, None, None);
+        match turn.end {
+            Some(Action::Ask(question)) => {
+                self.team.consent.lock().unwrap().question(&question);
+                return Err(Outcome::Asks(question));
+            }
+            // "Done" counts only if everything before it held and what was typed is really there.
+            Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
+                if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
+                    return Err(Outcome::Done(answer));
+                }
+            }
+            Some(Action::Done(_) | Action::Join) => join = true,
+            Some(Action::Find(words)) => find = Some(words),
+            Some(Action::See(part)) => see = Some(part),
+            _ => {}
+        }
+        let mut text = self.state(find.as_deref(), join);
+        if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
+            text += &self.see(&part)
+        }
+        if join {
+            self.release();
+            text += &self.team.answers(std::mem::take(&mut self.helpers))
+        }
+        if let Some(why) = turn.failed {
+            text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.")
+        }
+        Ok(text)
+    }
+
+    fn state(&mut self, find: Option<&str>, join: bool) -> String {
+        if self.window == 0 && self.coming.is_some() {
+            until(8000, || {
+                self.follow();
+                self.window != 0 || person::stopped()
+            });
+        }
+        if self.window == 0 {
+            return "You have no window. Open a program or use an open window.\n".into();
+        }
+        // A frozen program cannot be read. Give it a moment, then say so instead of repeating what it last showed.
+        until(4000, || !frozen(self.window) || person::stopped());
+        if frozen(self.window) {
+            self.release();
+            return format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
+        }
+        let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
+        let mut notes = self.led_elsewhere();
+        // An open menu closes if another window comes forward, so keep the hand until it is used.
+        if r.popups == 0 || join {
+            self.release()
+        }
+        if self.team.belongs_to_another(r.window, self.id) {
+            notes += "THIS WINDOW BELONGS TO ANOTHER WORKER. Do nothing in it except make a new window of your own from it (the program's new-window command), then go on there.\n"
+        } else if !self.known.has_met(r.window) && self.team.theirs.lock().unwrap().contains(&r.window) {
+            self.lent.insert(r.window);
+            notes += "This window was open before the job and may hold the person's own work: do not change that unless the job is about it. open \"App\" gives a fresh window.\n"
+        }
+        let lost = self.lost(&r);
+        notes + &self.known.state(&r, find) + &lost
+    }
+
+    /// An action may bring forward a window the person already had open. Its content is not read unasked.
+    fn led_elsewhere(&self) -> String {
+        let f = front();
+        if self.holding.is_none() || f == 0 || f == self.window || !self.team.theirs.lock().unwrap().contains(&f) {
+            return String::new();
+        }
+        format!("{:?}, open since before the job, came to the front. If the job goes on there: use it.\n", title(f))
+    }
+
+    /// Between two actions nothing is half done, so this is where to wait while the person speaks.
+    fn hear_out(&mut self) {
+        let start = Instant::now();
+        while person::is_speaking() && start.elapsed() < Duration::from_secs(30) {
+            self.release();
+            nap(15)
+        }
+        self.report.polite += start.elapsed().as_secs_f64()
+    }
+
+    /// Does one action, giving way to the person as often as they need.
+    pub(super) fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
+        if let Action::Also(job) = a {
+            if self.id != 1 {
+                return Err("only the first worker can start others".into());
+            }
+            self.helpers += 1;
+            self.team.start_helper(job.clone());
+            return Ok(());
+        }
+        if !self.early.now {
+            self.hear_out()
+        }
+        if person::stopped() {
+            return Err("stopped".into());
+        }
+        self.report.by_hand += by_hand(a);
+        self.report.actions += 1;
+        for _ in 0..5 {
+            match self.act(a) {
+                Err(e) if e == TAKEN && !person::stopped() && !matches!(a, Action::Drag(_)) => {
+                    self.note(format!("{line}: waiting while you use the mouse"));
+                    self.release()
+                }
+                done => return done,
+            }
+        }
+        Err(TAKEN.into())
+    }
+}
+
+impl Turn {
+    /// Runs each line the moment it is complete.
+    fn hear(&mut self, words: &str, w: &mut Worker) {
+        self.heard += words;
+        while let Some(end) = self.heard.find('\n') {
+            let line: String = self.heard.drain(..=end).collect();
+            self.line(line.trim(), w)
+        }
+    }
+    fn line(&mut self, line: &str, w: &mut Worker) {
+        // An answer may run over several lines.
+        if let Some(Action::Done(x) | Action::Ask(x)) = &mut self.end {
+            *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
+            return;
+        }
+        if line.is_empty() || line.starts_with("```") || self.end.is_some() || self.failed.is_some() {
+            return;
+        }
+        if person::stopped() || w.needs_yes.is_some() {
+            return self.undone.push(line.into());
+        }
+        let result = match Action::read(line) {
+            Ok(None) => return self.prose += line,
+            Ok(Some(a)) => {
+                (w.team.tell)(Event::Step { worker: w.id, line: line.into(), words: in_words(&a, &w.known) });
+                if a.ends_turn() {
+                    self.end = Some(a);
+                    return;
+                }
+                self.acted = true;
+                let done = w.perform(line, &a);
+                if done.is_err() && (person::stopped() || w.needs_yes.is_some()) {
+                    return self.undone.push(line.into());
+                }
+                self.last = line.into();
+                done
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = result {
+            w.note(format!("stopped: {e}"));
+            self.failed = Some(format!("{line}: {e}"))
+        }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.release()
+    }
+}

@@ -1,0 +1,75 @@
+.footer {
+  padding-block: clamp(56px, 7vw, 88px) 40px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 44px 24px;
+}
+.columns h2 {
+  margin-bottom: 14px;
+  color: var(--faint);
+  font-size: 15px;
+  font-weight: 400;
+}
+.columns a {
+  display: inline-block;
+  padding-block: 5px;
+}
+.columns a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.end {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px 64px;
+  margin-top: clamp(56px, 7vw, 96px);
+  color: var(--faint);
+  font-size: 13px;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  align-self: start;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+.end p {
+  max-width: 640px;
+}
+.code {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  align-self: start;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+.code:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1000px) {
+  .columns {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 680px) {
+  .columns {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .columns a {
+    padding-block: 8px;
+  }
+  .end {
+    flex-direction: column;
+  }
+}

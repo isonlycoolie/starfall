@@ -1,0 +1,15 @@
+open "Character Map"
+wait "Character Map"
+look
+---
+check "Advanced view" on
+set "Characters to copy :" "Asha & Juma: 12.500,- (50%) ok"
+look
+---
+pick "Font :" "Georgia"
+set "Characters to copy :" "Back again é"
+expect "Characters to copy :" "Back again é"
+check "Advanced view" off
+see
+---
+done "That is all."

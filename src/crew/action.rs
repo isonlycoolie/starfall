@@ -1,0 +1,198 @@
+//! The words the AI acts with.
+use serde_json::Deserializer;
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum Target {
+    Name(String),
+    Id(usize),
+    /// Counted from the window's corner.
+    At(i32, i32),
+    /// A spot in the last picture, written @x,y.
+    Seen(i32, i32),
+}
+
+/// What to take a picture of.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Part {
+    Whole,
+    Of(Target),
+    /// Two corners.
+    Box(Target, Target),
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum Action {
+    Open(String),
+    Use(String),
+    Press(Target),
+    Double(Target),
+    Right(Target),
+    Hover(Target),
+    Set(Target, String),
+    Check(Target, bool),
+    Pick(Target, String),
+    Type(String),
+    Key(String),
+    Drag(Vec<Target>),
+    Scroll(i32),
+    Pause(u64),
+    Wait(String),
+    /// The control, and what must be true of it. Nothing means it must be there.
+    Expect(Target, Option<String>),
+    Find(String),
+    Look,
+    See(Part),
+    Also(String),
+    Join,
+    Ask(String),
+    Done(String),
+}
+
+/// Reads a leading "quoted" string and returns it with the rest.
+fn quoted(s: &str) -> Option<(String, &str)> {
+    let s = s.trim_start();
+    if !s.starts_with('"') {
+        return None;
+    }
+    let mut words = Deserializer::from_str(s).into_iter::<String>();
+    match words.next() {
+        Some(Ok(w)) => Some((w, s[words.byte_offset()..].trim())),
+        _ => Some((s.trim_matches('"').into(), "")),
+    }
+}
+
+fn text(s: &str) -> String {
+    quoted(s).map(|q| q.0).unwrap_or_else(|| s.trim().into())
+}
+
+/// An answer in full, whatever quotes it has inside.
+fn whole(s: &str) -> String {
+    let s = s.trim();
+    let s = s.strip_prefix('"').unwrap_or(s);
+    s.strip_suffix('"').unwrap_or(s).replace("\\n", "\n").replace("\\\"", "\"")
+}
+
+fn point(s: &str) -> Result<Target, String> {
+    let number = |v: &str| v.trim().parse::<f64>().map(|v| v as i32).map_err(|_| format!("{s:?} is not a point"));
+    let (x, y) = s.trim_start_matches('@').split_once(',').ok_or(format!("{s:?} is not a point"))?;
+    let make = if s.starts_with('@') { Target::Seen } else { Target::At };
+    Ok(make(number(x)?, number(y)?))
+}
+
+fn part(s: &str) -> Result<Part, String> {
+    if s.trim().is_empty() {
+        return Ok(Part::Whole);
+    }
+    Ok(match target(s)? {
+        (a @ (Target::At(..) | Target::Seen(..)), more) => Part::Box(a, point(more)?),
+        (one, _) => Part::Of(one),
+    })
+}
+
+fn target(s: &str) -> Result<(Target, &str), String> {
+    if let Some((name, rest)) = quoted(s) {
+        return Ok((Target::Name(name), rest));
+    }
+    let (first, rest) = s.trim().split_once(' ').unwrap_or((s.trim(), ""));
+    if first.contains(',') {
+        return Ok((point(first)?, rest.trim()));
+    }
+    match first.parse() {
+        Ok(id) => Ok((Target::Id(id), rest.trim())),
+        // A name that lost its quotes.
+        Err(_) if !s.trim().is_empty() => Ok((Target::Name(s.trim().into()), "")),
+        Err(_) => Err("this needs a name, an id or x,y".into()),
+    }
+}
+
+impl Action {
+    /// None for a stray thought.
+    pub fn read(line: &str) -> Result<Option<Action>, String> {
+        let (verb, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
+        let on = |make: fn(Target) -> Action| target(rest).map(|t| make(t.0));
+        let with = |make: fn(Target, String) -> Action| target(rest).map(|(t, more)| make(t, text(more)));
+        Ok(Some(match verb {
+            "open" => Action::Open(text(rest)),
+            "use" => Action::Use(text(rest)),
+            "press" => on(Action::Press)?,
+            "double" => on(Action::Double)?,
+            "right" => on(Action::Right)?,
+            "hover" => on(Action::Hover)?,
+            "set" => with(Action::Set)?,
+            "pick" => with(Action::Pick)?,
+            "check" => target(rest).map(|(t, more)| Action::Check(t, text(more) == "on"))?,
+            "type" => Action::Type(text(rest)),
+            "key" => Action::Key(text(rest)),
+            "drag" => Action::Drag(rest.split_whitespace().map(point).collect::<Result<_, _>>()?),
+            "scroll" => {
+                let lines = rest.split_whitespace().next().and_then(|n| n.parse().ok());
+                Action::Scroll(lines.ok_or("scroll needs a number of lines")?)
+            }
+            "wait" => rest.trim().parse().map(Action::Pause).unwrap_or_else(|_| Action::Wait(text(rest))),
+            "expect" => {
+                let (t, more) = target(rest)?;
+                Action::Expect(t, (!more.is_empty()).then(|| text(more.trim_start_matches(['=', ' ']))))
+            }
+            "find" => Action::Find(text(rest)),
+            "look" => Action::Look,
+            "see" => Action::See(part(rest)?),
+            "also" => Action::Also(text(rest)),
+            "join" => Action::Join,
+            "ask" => Action::Ask(whole(rest)),
+            "done" => Action::Done(whole(rest)),
+            _ => return Ok(None),
+        }))
+    }
+    /// Does it end the AI's turn?
+    pub fn ends_turn(&self) -> bool {
+        use Action::*;
+        matches!(self, Find(_) | Look | See(_) | Join | Ask(_) | Done(_))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action::*, Target::*, *};
+
+    fn read(s: &str) -> Action {
+        Action::read(s).unwrap().unwrap()
+    }
+
+    #[test]
+    fn targets_are_names_ids_or_points() {
+        assert_eq!(read(r#"press "Save as""#), Press(Name("Save as".into())));
+        assert_eq!(read("press 12"), Press(Id(12)));
+        assert_eq!(read("double 10,20.6"), Double(At(10, 20)));
+        assert_eq!(read("press A1"), Press(Name("A1".into())));
+        assert!(Action::read("press").is_err());
+    }
+    #[test]
+    fn seeing_takes_a_part_a_box_or_nothing() {
+        assert_eq!(read("see"), See(Part::Whole));
+        assert_eq!(read(r#"see "Seat map""#), See(Part::Of(Name("Seat map".into()))));
+        assert_eq!(read("see 10,20 300,400"), See(Part::Box(At(10, 20), At(300, 400))));
+        assert_eq!(read("press @12,34"), Press(Seen(12, 34)));
+        assert_eq!(read("drag @1,2 3,4"), Drag(vec![Seen(1, 2), At(3, 4)]));
+    }
+    #[test]
+    fn text_keeps_its_quotes_and_lines() {
+        assert_eq!(read(r#"type "a \"b\"\nc""#), Type("a \"b\"\nc".into()));
+        assert_eq!(read(r#"set 4 "new name""#), Set(Id(4), "new name".into()));
+        assert_eq!(read(r#"done "It is "Pro" now""#), Done("It is \"Pro\" now".into()));
+    }
+    #[test]
+    fn expectations_may_leave_out_the_value() {
+        assert_eq!(read(r#"expect "Bold" on"#), Expect(Name("Bold".into()), Some("on".into())));
+        assert_eq!(read(r#"expect 7 = "42""#), Expect(Id(7), Some("42".into())));
+        assert_eq!(read(r#"expect "Saved""#), Expect(Name("Saved".into()), None));
+    }
+    #[test]
+    fn waiting_takes_words_or_time() {
+        assert_eq!(read("wait 200"), Pause(200));
+        assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into()));
+    }
+    #[test]
+    fn prose_is_not_an_action() {
+        assert_eq!(Action::read("Now I will open it").unwrap(), None);
+    }
+}

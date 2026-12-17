@@ -1,0 +1,242 @@
+//! What our windows need from macOS itself: where they stand, how they are dragged, where clicks go through.
+use super::desktop::{frame, Window};
+use super::{main_thread, pointer, Point, Rect};
+use block2::RcBlock;
+use objc2::rc::Retained;
+use objc2::{define_class, msg_send, sel, ClassType, MainThreadMarker};
+use objc2_app_kit::*;
+use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSObject};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::LogicalPosition;
+use std::cell::{Cell, RefCell};
+use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::OnceLock;
+
+pub fn handle(w: &slint::Window) -> Option<Window> {
+    match w.window_handle().window_handle().ok()?.as_raw() {
+        RawWindowHandle::AppKit(h) => {
+            let view: &NSView = unsafe { h.ns_view.cast().as_ref() };
+            Some(view.window()?.windowNumber()).filter(|n| *n > 0)
+        }
+        _ => None,
+    }
+}
+
+static OPEN: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[name = "StarfallDoor"]
+    struct Door;
+    impl Door {
+        #[unsafe(method(opened:with:))]
+        fn opened(&self, _: &NSAppleEventDescriptor, _: &NSAppleEventDescriptor) {
+            if let Some(open) = OPEN.get() {
+                open()
+            }
+        }
+    }
+);
+
+/// Opening an app that already runs, or pressing it in the Dock, only tells it so.
+pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {
+    let _ = OPEN.set(Box::new(open));
+    // After the system has set its own way of answering.
+    main_thread::soon(|_| unsafe {
+        let door: Retained<Door> = msg_send![Door::class(), new];
+        let manager = NSAppleEventManager::sharedAppleEventManager();
+        let (class, again) = (u32::from_be_bytes(*b"aevt"), u32::from_be_bytes(*b"rapp"));
+        let _: () = msg_send![
+            &manager,
+            setEventHandler: &*door,
+            andSelector: sel!(opened:with:),
+            forEventClass: class,
+            andEventID: again
+        ];
+        // It is needed for as long as we run.
+        std::mem::forget(door);
+        // The first time there was no window yet to bring forward.
+        if let Some(open) = OPEN.get() {
+            open()
+        }
+    })
+}
+
+fn ours(w: Window, here: MainThreadMarker) -> Option<Retained<NSWindow>> {
+    NSApplication::sharedApplication(here).windowWithWindowNumber(w)
+}
+
+/// The height of the main screen: windows count from its bottom, everything else from its top.
+fn tall(here: MainThreadMarker) -> f64 {
+    NSScreen::screens(here).iter().next().map_or(0.0, |s| s.frame().size.height)
+}
+
+fn downwards(r: CGRect, here: MainThreadMarker) -> Rect {
+    let top = tall(here) - r.origin.y - r.size.height;
+    CGRect::new(CGPoint::new(r.origin.x, top), r.size).into()
+}
+
+/// The part of the screen at this point that the menu bar and the Dock leave free.
+fn free_area(at: Point) -> Rect {
+    let Some(here) = MainThreadMarker::new() else { return Rect::default() };
+    let screens = NSScreen::screens(here);
+    let there = screens.iter().find(|s| downwards(s.frame(), here).holds(at)).or_else(|| screens.iter().next());
+    there.map(|s| downwards(s.visibleFrame(), here)).unwrap_or_default()
+}
+
+/// In the middle of the screen the pointer is on. `width` and `height` as they are in the interface.
+pub fn centre(w: &slint::Window, width: f32, height: f32) {
+    let area = free_area(pointer::at());
+    let x = (area.left + area.right) as f32 / 2.0 - width / 2.0;
+    w.set_position(LogicalPosition::new(x, (area.top + area.bottom) as f32 / 2.0 - height / 2.0));
+}
+
+/// At the bottom edge, or where the person put it, as long as that is still on a screen.
+pub fn place(w: &slint::Window, width: f32, height: f32, wanted: Option<(i32, i32)>) {
+    let (wide, high) = (width as i32, height as i32);
+    let middle = wanted.map(|(x, y)| Point { x: x + wide / 2, y: y + high - 52 });
+    let area = free_area(middle.unwrap_or_else(pointer::at));
+    let on_screen = |p: &Point| Rect { bottom: area.bottom + 30, ..area }.holds(*p);
+    let (x, y) = match wanted {
+        Some(at) if middle.as_ref().is_some_and(on_screen) => at,
+        _ => ((area.left + area.right - wide) / 2, area.bottom - high + 6),
+    };
+    w.set_position(LogicalPosition::new(x as f32, y as f32));
+}
+
+pub fn corner(w: Window) -> (i32, i32) {
+    let f = frame(w);
+    (f.left, f.top)
+}
+
+pub fn bring_forward(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(here);
+    #[allow(deprecated)] // the one that replaces it waits for the program in front to agree
+    app.activateIgnoringOtherApps(true);
+    if let Some(w) = ours(w, here) {
+        w.makeKeyAndOrderFront(None)
+    }
+}
+
+/// How the mark on the screen is being used.
+#[derive(Default)]
+struct Mark {
+    window: Cell<Window>,
+    /// The only part of it that takes clicks, from its top left corner.
+    part: Cell<Rect>,
+    /// While it is dragged: from its corner to the pointer.
+    grip: Cell<Option<(f64, f64)>>,
+    watching: RefCell<Vec<Retained<objc2::runtime::AnyObject>>>,
+}
+thread_local!(static MARK: Mark = Mark::default());
+/// While the hand works, its clicks must reach what is under us.
+static THROUGH: AtomicBool = AtomicBool::new(false);
+
+/// Moves with the pointer until the button is up.
+pub fn drag(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let Some(window) = ours(w, here) else { return };
+    let (at, corner) = (NSEvent::mouseLocation(), window.frame().origin);
+    MARK.with(|m| {
+        m.grip.set(Some((at.x - corner.x, at.y - corner.y)));
+        if m.window.get() != w {
+            // The large window moves by itself.
+            m.grip.set(None);
+            if let Some(e) = NSApplication::sharedApplication(here).currentEvent() {
+                window.performWindowDragWithEvent(&e)
+            }
+        }
+    });
+    watch_pointer()
+}
+/// True once the button is up again.
+pub fn drag_is_over(_w: Window) -> bool {
+    let over = NSEvent::pressedMouseButtons() & 1 == 0;
+    if over {
+        MARK.with(|m| m.grip.set(None))
+    }
+    over
+}
+
+pub fn let_clicks_through(w: Window, through: bool) {
+    if w == 0 {
+        return;
+    }
+    THROUGH.store(through, SeqCst);
+    main_thread::now(move |here| {
+        if let Some(w) = ours(w, here) {
+            w.setIgnoresMouseEvents(through)
+        }
+        if !through {
+            follow_pointer()
+        }
+    })
+}
+
+/// Only this part of the window takes clicks; around it they go to what is below. `r` is in pixels.
+pub fn only(w: Window, r: Rect) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let scale = ours(w, here).map_or(1.0, |w| w.backingScaleFactor());
+    let point = |v: i32| (v as f64 / scale).round() as i32;
+    let part = Rect { left: point(r.left), top: point(r.top), right: point(r.right), bottom: point(r.bottom) };
+    MARK.with(|m| {
+        m.window.set(w);
+        m.part.set(part)
+    });
+    watch_pointer();
+    follow_pointer()
+}
+
+/// A window here takes the clicks of all of its area or of none, so that changes as the pointer comes and goes.
+fn follow_pointer() {
+    let Some(here) = MainThreadMarker::new() else { return };
+    MARK.with(|m| {
+        let Some(w) = ours(m.window.get(), here) else { return };
+        let (at, f) = (NSEvent::mouseLocation(), w.frame());
+        if let Some((x, y)) = m.grip.get() {
+            return w.setFrameOrigin(CGPoint::new(at.x - x, at.y - y));
+        }
+        let inside = Point { x: (at.x - f.origin.x) as i32, y: (f.origin.y + f.size.height - at.y) as i32 };
+        let takes = m.part.get().holds(inside) && !THROUGH.load(SeqCst);
+        if w.ignoresMouseEvents() == takes {
+            w.setIgnoresMouseEvents(!takes)
+        }
+    })
+}
+
+fn watch_pointer() {
+    MARK.with(|m| {
+        let mut watching = m.watching.borrow_mut();
+        if !watching.is_empty() {
+            return;
+        }
+        let moves = NSEventMask::MouseMoved | NSEventMask::LeftMouseDragged;
+        // One hears of it while the pointer is over others, the other while it is over us.
+        let outside = RcBlock::new(|_: NonNull<NSEvent>| follow_pointer());
+        let inside = RcBlock::new(|e: NonNull<NSEvent>| {
+            follow_pointer();
+            e.as_ptr()
+        });
+        watching.extend(NSEvent::addGlobalMonitorForEventsMatchingMask_handler(moves, &outside));
+        watching.extend(unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(moves, &inside) });
+    })
+}
+
+/// Stays above everything on every desktop, and never takes the keyboard by appearing.
+pub fn be_a_tool(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    let Some(w) = ours(w, here) else { return };
+    w.setLevel(NSStatusWindowLevel);
+    w.setHidesOnDeactivate(false);
+    w.setHasShadow(false);
+    w.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    );
+    let _: () = unsafe { msg_send![&w, setAcceptsMouseMovedEvents: true] };
+}

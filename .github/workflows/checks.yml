@@ -1,0 +1,87 @@
+name: checks
+# What every change has to pass. It may only read: a change from a fork gets no keys and cannot publish anything.
+on:
+  pull_request:
+    branches: [dev, main]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.look.outputs.app }}
+      web: ${{ steps.look.outputs.web }}
+    steps:
+      - name: Only dev goes into main
+        if: github.base_ref == 'main' && (github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository)
+        run: |
+          echo "::error::Open this pull request against dev. Only dev itself is merged into main."
+          exit 1
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: look
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --name-only "$BASE"...HEAD)
+          grep -qE '^(src|ui|assets|scripts|\.github|Cargo|build\.rs)' <<< "$files" && echo app=true >> "$GITHUB_OUTPUT"
+          grep -qE '^(web|\.github)/' <<< "$files" && echo web=true >> "$GITHUB_OUTPUT"
+          true
+
+  app:
+    needs: changed
+    if: needs.changed.outputs.app
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: checks-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --check
+      - run: cargo test --locked --lib
+      - run: cargo check --locked --bins
+
+  web:
+    needs: changed
+    if: needs.changed.outputs.web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: web }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm install --global pnpm@10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+
+  # The one result the branches ask for, whatever had to run.
+  ready:
+    needs: [changed, app, web]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "Ready for review"

@@ -1,0 +1,35 @@
+name: keep
+description: Puts a finished download with the draft of this version, and in our own storage. Nobody else sees either until a person publishes it.
+inputs:
+  file: { required: true, description: What to keep }
+  token: { required: true, description: Of this run }
+  role: { description: "Who may add to the storage, made by scripts/storage.sh. Without it there is only the draft" }
+  region: { description: Where the storage is }
+  bucket: { description: The storage }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        FILE: ${{ inputs.file }}
+      run: |
+        version="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+        gh release view "$version" >/dev/null 2>&1 ||
+          gh release create "$version" --draft --target "$GITHUB_SHA" --title "starfall $version" --notes "Test version." || true
+        gh release upload "$version" "$FILE" --clobber
+    - if: inputs.role
+      uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+      with:
+        role-to-assume: ${{ inputs.role }}
+        aws-region: ${{ inputs.region }}
+    - if: inputs.role
+      shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        BUCKET: ${{ inputs.bucket }}
+      run: |
+        version="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+        place="s3://$BUCKET/builds/$version/$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:7}/$(basename "$FILE")"
+        aws s3 cp "$FILE" "$place" --checksum-algorithm SHA256 --no-progress
+        echo "Kept for 30 days: \`$place\`" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,51 @@
+import "../assets/fonts/Inter-Regular.ttf";
+import "../assets/fonts/Inter-Medium.ttf";
+import "../assets/fonts/Inter-SemiBold.ttf";
+
+// White or charcoal, and nothing else. Blue is kept for the mark.
+export global Theme {
+    in property <bool> dark;
+
+    // Surfaces, from the window up.
+    out property <color> canvas: root.dark ? #212121 : #ffffff;
+    out property <color> well: root.dark ? #1b1b1b : #f3f3f3;
+    out property <color> card: root.dark ? #282828 : #fafafa;
+    out property <color> raised: root.dark ? #303030 : #ffffff;
+    out property <color> bubble: root.dark ? #303030 : #f3f3f3;
+    out property <color> menu: root.dark ? #2a2a2a : #ffffff;
+    out property <color> chosen: root.dark ? #343434 : #ffffff;
+    out property <color> hover: root.dark ? #343434 : #efefef;
+    out property <color> pressed: root.dark ? #3e3e3e : #e5e5e5;
+
+    out property <color> line: root.dark ? #343434 : #ebebeb;
+    out property <color> edge: root.dark ? #3d3d3d : #dedede;
+    out property <color> focus: root.dark ? #5a5a5a : #b4b4b4;
+
+    out property <color> ink: root.dark ? #ececec : #0d0d0d;
+    out property <color> soft: root.dark ? #a3a3a3 : #5d5d5d;
+    out property <color> faint: root.dark ? #808080 : #8a8a8a;
+    // The one thing to press, and what is written on it.
+    out property <color> strong: root.dark ? #ffffff : #0d0d0d;
+    out property <color> strong-hover: root.dark ? #e2e2e2 : #333333;
+    out property <color> strong-off: root.dark ? #6b6b6b : #d4d4d4;
+    out property <color> on-strong: root.dark ? #212121 : #ffffff;
+
+    out property <color> mark: root.dark ? #6b9bff : #2f6bff;
+    out property <color> asks: root.dark ? #40598f : #a9c3ff;
+    out property <color> good: root.dark ? #7fd69b : #2f9e57;
+    out property <color> wrong: root.dark ? #ff9a8f : #c9372c;
+    out property <color> selection: root.dark ? #4d6a9a : #b9d6fb;
+    out property <color> shade: root.dark ? #00000099 : #00000038;
+
+    out property <string> font: "Inter";
+    out property <length> title: 23px;
+    out property <length> text: 14px;
+    out property <length> small: 12px;
+}
+
+// Everything that moves starts at once and arrives gently.
+export global Motion {
+    out property <duration> quick: 140ms;
+    out property <duration> smooth: 280ms;
+    out property <easing> ease: cubic-bezier(0.22, 1, 0.36, 1);
+}

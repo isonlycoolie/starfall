@@ -1,0 +1,169 @@
+import { Motion, Theme } from "theme.slint";
+import { Icon, Icons, Words } from "parts.slint";
+
+export struct Item {
+    name: string,
+    icon: image,
+    // One colour: drawn in the colour of the text.
+    plain: bool,
+}
+
+component Entry inherits Rectangle {
+    in property <Item> item;
+    in property <bool> chosen;
+    callback clicked;
+    height: 34px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.item.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.item.icon; tint: root.item.plain ? Theme.ink : transparent; }
+        }
+        Words {
+            text: root.item.name;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.chosen: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.check; width: 15px; height: 15px; tint: Theme.ink; }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// One of several, opened to choose. Long lists can be searched.
+export component Dropdown inherits Rectangle {
+    in property <[Item]> options;
+    in property <int> chosen: -1;
+    // What to show when closed.
+    in property <string> text: root.chosen >= 0 && root.chosen < root.options.length ? root.options[root.chosen].name : "";
+    in property <string> label;
+    in property <bool> searchable;
+    callback choose(int);
+    callback search(string);
+
+    property <bool> has-icon: root.chosen >= 0 && root.chosen < root.options.length && root.options[root.chosen].icon.width > 0;
+    // A short list shows whole. A long one ends in half a row, so that one sees it goes on.
+    property <length> all: 12px + 34px * root.options.length;
+    property <length> tall: (root.searchable ? 40px + min(root.all, 267px) : min(root.all, 420px));
+    // Below the field, or above it, or wherever the window has room.
+    property <length> at: root.absolute-position.y;
+    property <length> bottom: 550px;
+    property <length> top: root.at + root.height + 6px + root.tall <= root.bottom ? root.at + root.height + 6px
+        : root.at - root.tall - 6px >= 30px ? root.at - root.tall - 6px : root.bottom - root.tall;
+
+    height: 36px;
+    border-radius: 10px;
+    background: touch.has-hover ? Theme.hover : Theme.canvas;
+    border-width: 1px;
+    border-color: Theme.edge;
+    animate background { duration: Motion.quick; }
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.text;
+    accessible-expandable: true;
+    accessible-expanded: false;
+    accessible-action-default => { root.open(); }
+    accessible-action-expand => { root.open(); }
+
+    function open() {
+        root.search("");
+        menu.show();
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.options[root.chosen].icon; tint: root.options[root.chosen].plain ? Theme.ink : transparent; }
+        }
+        Words {
+            text: root.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.down; width: 16px; height: 16px; } }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+
+    menu := PopupWindow {
+        y: root.top - root.at;
+        x: 0;
+        width: root.width;
+        height: root.tall;
+        close-policy: close-on-click-outside;
+        // It grows out of the field it belongs to.
+        sheet := Rectangle {
+            property <bool> grown;
+            height: self.grown ? root.tall : root.height;
+            y: root.top < root.at ? parent.height - self.height : 0px;
+            opacity: self.grown ? 1 : 0;
+            animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+            Timer {
+                interval: 1ms;
+                running: !sheet.grown;
+                triggered => { sheet.grown = true; }
+            }
+            background: Theme.menu;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            clip: true;
+            VerticalLayout {
+                y: 0;
+                height: root.tall;
+                padding: 6px;
+                if root.searchable: Rectangle {
+                    height: 40px;
+                    Words {
+                        x: 10px;
+                        visible: find.text == "";
+                        text: "Search";
+                        color: Theme.faint;
+                        font-size: 13px;
+                    }
+                    find := TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        vertical-alignment: center;
+                        single-line: true;
+                        color: Theme.ink;
+                        font-family: Theme.font;
+                        font-size: 13px;
+                        accessible-label: "Search";
+                        init => { self.focus(); }
+                        edited => { list.content-y = 0; root.search(self.text); }
+                    }
+                }
+                list := Flickable {
+                    vertical-stretch: 1;
+                    content-height: entries.preferred-height;
+                    entries := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        for item[i] in root.options: Entry {
+                            item: item;
+                            chosen: i == root.chosen;
+                            clicked => { root.choose(i); menu.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

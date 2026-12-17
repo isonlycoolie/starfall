@@ -1,0 +1,238 @@
+//! What sends, pays or deletes waits for the person's yes, unless they asked for exactly that. The AI is told to ask by
+//! itself; this holds even when it does not.
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(super) enum Risk {
+    Pay,
+    Delete,
+    Send,
+}
+use Risk::*;
+
+/// How the names of such buttons begin. Looked through in this order: "Submit order" pays, "Submit" only sends.
+const BUTTONS: [(Risk, &[&str]); 3] = [
+    (
+        Pay,
+        &[
+            "pay",
+            "buy",
+            "purchase now",
+            "order now",
+            "place order",
+            "place your order",
+            "place my order",
+            "complete order",
+            "complete purchase",
+            "confirm order",
+            "confirm purchase",
+            "confirm payment",
+            "confirm and pay",
+            "submit order",
+            "submit payment",
+            "book now",
+            "subscribe",
+            "donate",
+            "transfer",
+        ],
+    ),
+    (
+        Delete,
+        &[
+            "delete",
+            "permanently delete",
+            "erase",
+            "discard",
+            "uninstall",
+            "wipe",
+            "empty trash",
+            "empty bin",
+            "empty recycle bin",
+            "move to trash",
+            "move to bin",
+            "don't save",
+            "do not save",
+            "factory reset",
+        ],
+    ),
+    (Send, &["send", "post", "publish", "submit", "tweet"]),
+];
+
+/// Words of the person, or of a question to them, that mean it.
+fn means(risk: Risk) -> &'static [&'static str] {
+    match risk {
+        Pay => &["pay", "buy", "purchase", "order", "book", "subscribe", "donate", "transfer"],
+        Delete => &["delete", "erase", "discard", "uninstall", "remove", "wipe", "trash", "empty"],
+        Send => &["send", "post", "publish", "submit", "reply", "forward", "tweet"],
+    }
+}
+
+const NO: [&str; 9] = ["no", "not", "don't", "dont", "never", "without", "before", "until", "nothing"];
+/// A reply that begins like this agrees.
+const YES: [&str; 13] = [
+    "yes",
+    "yeah",
+    "yep",
+    "yup",
+    "ok",
+    "okay",
+    "sure",
+    "confirm",
+    "confirmed",
+    "go ahead",
+    "go on",
+    "do it",
+    "send it",
+];
+/// After these a yes is not a plain one.
+const BUT: [&str; 6] = ["but", "first", "wait", "change", "instead", "except"];
+
+fn words(s: &str) -> Vec<String> {
+    let plain = s.to_lowercase().replace('’', "'");
+    let inside = |c: char| c.is_alphanumeric() || c == '\'';
+    plain.split(|c| !inside(c)).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// What pressing something with this name would do that cannot be taken back.
+pub(super) fn risk_of(name: &str) -> Option<Risk> {
+    let name = words(name);
+    if name.len() > 7 {
+        return None; // a sentence that can be pressed, not a button
+    }
+    let name = name.join(" ");
+    BUTTONS.iter().find(|(_, names)| names.iter().any(|n| begins(&name, n))).map(|b| b.0)
+}
+
+fn begins(said: &str, with: &str) -> bool {
+    said.strip_prefix(with).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
+/// Did they say so, and nowhere that it should not be?
+fn asked_for(said: &[String], risk: Risk) -> bool {
+    let is_it = |w: &String| means(risk).contains(&w.as_str());
+    let places: Vec<usize> = (0..said.len()).filter(|i| is_it(&said[*i])).collect();
+    let denied = |i: &usize| said[i.saturating_sub(4)..*i].iter().any(|w| NO.contains(&w.as_str()));
+    !places.is_empty() && !places.iter().any(denied)
+}
+
+fn is_yes(said: &[String]) -> bool {
+    let has = |list: &[&str]| said.iter().any(|w| list.contains(&w.as_str()));
+    let all = said.join(" ");
+    YES.iter().any(|y| begins(&all, y)) && !has(&NO) && !has(&BUT)
+}
+
+/// What the person has agreed to in the job at hand.
+#[derive(Default)]
+pub(super) struct Consent {
+    said: Vec<String>,
+    granted: HashSet<Risk>,
+    /// What the question they were asked last is about.
+    asked: Vec<Risk>,
+}
+
+impl Consent {
+    /// A new job: what was agreed to before counts no more.
+    pub fn begin(&mut self, job: &str) {
+        *self = Consent { said: words(job), ..Default::default() }
+    }
+    /// They said more.
+    pub fn hear(&mut self, more: &str) {
+        self.said.push("|".into());
+        self.said.extend(words(more))
+    }
+    /// They answered the last question.
+    pub fn answer(&mut self, reply: &str) {
+        let about = std::mem::take(&mut self.asked);
+        if is_yes(&words(reply)) {
+            self.granted.extend(about)
+        }
+        self.hear(reply)
+    }
+    /// The AI asks them something in its own words.
+    pub fn question(&mut self, words_of_it: &str) {
+        let said = words(words_of_it);
+        let about = |r: &Risk| said.iter().any(|w| means(*r).contains(&w.as_str()));
+        self.asked = [Pay, Delete, Send].into_iter().filter(about).collect()
+    }
+    /// They are asked about exactly this.
+    pub fn ask_about(&mut self, risk: Risk) {
+        self.asked = vec![risk]
+    }
+    /// Money needs a yes of its own every time, however the job was put.
+    pub fn allows(&self, risk: Risk) -> bool {
+        self.granted.contains(&risk) || (risk != Pay && asked_for(&self.said, risk))
+    }
+    pub fn used(&mut self, risk: Risk) {
+        if risk == Pay {
+            self.granted.remove(&Pay);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(words: &str) -> Consent {
+        let mut c = Consent::default();
+        c.begin(words);
+        c
+    }
+
+    #[test]
+    fn buttons_are_known_by_how_they_begin() {
+        assert_eq!(risk_of("Send"), Some(Send));
+        assert_eq!(risk_of("Send message (Ctrl+Enter)"), Some(Send));
+        assert_eq!(risk_of("Submit order"), Some(Pay));
+        assert_eq!(risk_of("Pay $20.00"), Some(Pay));
+        assert_eq!(risk_of("Don’t Save"), Some(Delete));
+        for harmless in ["Sender", "Payment methods", "Posts", "Deleted items", "Save", "Resend code", "", "Format"] {
+            assert_eq!(risk_of(harmless), None, "{harmless}");
+        }
+    }
+    #[test]
+    fn asking_for_it_is_enough_to_send_or_delete() {
+        assert!(job("Write to Asha that I am late and send it").allows(Send));
+        assert!(job("delete the second file").allows(Delete));
+        assert!(!job("Write a mail to Asha").allows(Send));
+        assert!(!job("delete the second file").allows(Send));
+    }
+    #[test]
+    fn being_told_not_to_is_not_asking_for_it() {
+        assert!(!job("Write a mail but don't send it").allows(Send));
+        assert!(!job("Show me the mail before you send it").allows(Send));
+        assert!(!job("Send it to Asha. Do not send it to Juma").allows(Send));
+    }
+    #[test]
+    fn money_needs_a_yes_every_time() {
+        let mut c = job("buy the blue one and pay");
+        assert!(!c.allows(Pay));
+        c.ask_about(Pay);
+        c.answer("Yes, go ahead.");
+        assert!(c.allows(Pay));
+        c.used(Pay);
+        assert!(!c.allows(Pay));
+    }
+    #[test]
+    fn a_yes_counts_for_what_was_asked() {
+        let mut c = job("write to Asha");
+        c.question("Shall I send this to Asha?");
+        c.answer("yes please");
+        assert!(c.allows(Send) && !c.allows(Delete) && !c.allows(Pay));
+    }
+    #[test]
+    fn half_a_yes_is_none() {
+        for reply in ["No", "yes but change the title first", "not yet", "who is it for?", "ok wait", "go back"] {
+            let mut c = job("write to Asha");
+            c.ask_about(Send);
+            c.answer(reply);
+            assert!(!c.allows(Send), "{reply}");
+        }
+    }
+    #[test]
+    fn a_new_job_starts_without_any_consent() {
+        let mut c = job("send it");
+        c.begin("write another one");
+        assert!(!c.allows(Send));
+    }
+}

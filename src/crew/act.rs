@@ -1,0 +1,209 @@
+//! Carrying out one action.
+use super::{action::*, aim::Aim, consent::*, worker::*};
+use crate::feed::{cut, is_surface, middle, Control, Kind};
+use crate::hand::person::{self, quiet};
+use crate::machine::desktop::{self, frame, front, launch, open, pid, title, visible};
+use crate::machine::{keys::for_the_system, Point};
+use std::time::{Duration, Instant};
+
+impl Worker {
+    pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
+        match a {
+            Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
+            Action::Wait(words) => return self.wait(words),
+            Action::Expect(t, value) => return self.expect(t, value.as_deref()),
+            Action::Open(name) => {
+                self.before = None;
+                let opened = self.open(name);
+                self.acted = Instant::now();
+                return opened;
+            }
+            Action::Use(name) => return self.use_window(name),
+            _ => {}
+        }
+        // Without a window, keys would land in whatever the person has in front. Only the system's own are safe.
+        let system = matches!(a, Action::Key(k) if for_the_system(&k.to_lowercase()));
+        if self.window == 0 && !system {
+            return Err("you have no window yet: open a program or use an open window first".into());
+        }
+        self.hand()?;
+        self.follow();
+        self.bring_forward()?;
+        self.before = self.eye.latest();
+        match a {
+            Action::Type(text) => self.type_text(text)?,
+            Action::Key(combo) => {
+                self.ready_for_keys()?;
+                self.typed.sent = combo.to_lowercase().contains("enter");
+                self.hand()?.keys(combo)?
+            }
+            Action::Drag(points) => self.drag(points)?,
+            Action::Scroll(lines) => {
+                let (at, w) = (middle(frame(self.window)), self.window);
+                self.hand()?.scroll(at, *lines, w)?
+            }
+            Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
+                let aim = self.aim(t)?;
+                let risk = match a {
+                    Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
+                    _ => None,
+                };
+                let (at, over) = match aim {
+                    Aim::Control(c) => (self.spot(&c)?, c.window),
+                    Aim::Point(p) => (p, self.window),
+                };
+                let hand = self.hand()?;
+                match a {
+                    Action::Hover(_) => hand.hover(at, over)?,
+                    Action::Right(_) => hand.right(at, over)?,
+                    Action::Double(_) => hand.click(at, over).and_then(|_| hand.click(at, over))?,
+                    _ => hand.click(at, over)?,
+                }
+                risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
+            }
+            Action::Set(t, text) => {
+                let c = self.control(t)?;
+                self.typed.last = text.trim().to_lowercase();
+                self.typed.sent = text.ends_with('\n');
+                self.set(&c, text)?
+            }
+            Action::Check(t, on) => {
+                let c = self.control(t)?;
+                self.check(&c, *on)?
+            }
+            Action::Pick(t, option) => {
+                let c = self.control(t)?;
+                self.pick(&c, option)?
+            }
+            _ => {}
+        }
+        self.acted = Instant::now();
+        Ok(())
+    }
+
+    fn open(&mut self, name: &str) -> Result<(), String> {
+        let (low, all) = (name.to_lowercase(), &self.team.programs);
+        let exact = all.iter().find(|p| p.name.to_lowercase() == low);
+        let program = exact.or_else(|| all.iter().find(|p| p.name.to_lowercase().contains(&low)));
+        let program = program.ok_or(format!("no program called {name:?} is installed"))?.clone();
+        self.window = 0;
+        self.hand()?;
+        let (was, old, start, mut new) = (front(), visible(), Instant::now(), 0);
+        launch(&program)?;
+        until(2500, || {
+            let fresh = |w: &desktop::Window| !old.contains(w) && !self.team.belongs_to_another(*w, self.id);
+            new = open().into_iter().find(fresh).unwrap_or(0);
+            // Or an old one that came forward, because the program only ever has one.
+            let f = front();
+            let came = f != was && f != 0 && !title(f).is_empty() && !person::active_within(1500);
+            if new == 0 && start.elapsed() > Duration::from_millis(900) && came {
+                new = f
+            }
+            new != 0 || person::stopped()
+        });
+        if new == 0 {
+            // It only showed what was already there, or it is slow and the window is picked up when it comes.
+            new = open().into_iter().find(|w| title(*w).to_lowercase().contains(&low)).unwrap_or(0)
+        }
+        if new == 0 {
+            self.coming = Some(old);
+            return Ok(());
+        }
+        self.go_to(new)
+    }
+
+    fn use_window(&mut self, name: &str) -> Result<(), String> {
+        let (low, all) = (name.to_lowercase(), open());
+        let exact = all.iter().find(|w| title(**w).to_lowercase() == low);
+        let found = exact.or_else(|| all.iter().find(|w| title(**w).to_lowercase().contains(&low)));
+        let w = *found.ok_or(format!("no window called {name:?} is open"))?;
+        self.before = None;
+        self.go_to(w)
+    }
+
+    /// The last look before a press that cannot be taken back. Without the person's yes it is not made.
+    fn may_press(&mut self, aim: &Aim) -> Result<Option<Risk>, String> {
+        let button = |c: &&Control| matches!(c.kind, Kind::Button | Kind::Link | Kind::Menu);
+        let name = match aim {
+            Aim::Control(c) => Some(&**c).filter(button).map(|c| c.name.clone()),
+            Aim::Point(p) => {
+                let r = self.eye.latest().filter(|r| r.window == self.window);
+                let there = |c: &&Control| {
+                    let b = &c.rect;
+                    !c.out_of_view && p.x >= b.left && p.x < b.right && p.y >= b.top && p.y < b.bottom
+                };
+                r.and_then(|r| r.controls.iter().filter(button).filter(there).last().map(|c| c.name.clone()))
+            }
+        };
+        let Some((name, risk)) = name.and_then(|n| risk_of(&n).map(|r| (n, r))) else { return Ok(None) };
+        let mut consent = self.team.consent.lock().unwrap();
+        if !consent.allows(risk) {
+            consent.ask_about(risk);
+            self.needs_yes = Some(format!("May I press {:?} in {:?}?", cut(&name, 60), cut(&title(self.window), 60)));
+            return Err("it needs their yes".into());
+        }
+        Ok(Some(risk))
+    }
+
+    /// Keys go to whatever the last press opened, so let it open first.
+    fn ready_for_keys(&mut self) -> Result<(), String> {
+        let (start, pid) = (Instant::now(), pid(self.window));
+        let busy = |me: &Worker| me.acted.elapsed() < Duration::from_millis(25) || quiet(pid) < 35;
+        while busy(self) && start.elapsed() < Duration::from_millis(400) {
+            nap(3)
+        }
+        self.follow();
+        self.bring_forward()
+    }
+
+    fn type_text(&mut self, text: &str) -> Result<(), String> {
+        self.ready_for_keys()?;
+        if !self.direct && !self.known.has_met(self.window) {
+            // A program may have brought back something of the person's.
+            let holds = |c: &Control| {
+                let place = matches!(c.kind, Kind::Doc | Kind::Field) && c.focused && !c.out_of_view;
+                place && c.rect.bottom - c.rect.top > 70 && !c.value.trim().is_empty() && c.writable()
+            };
+            if self.eye.since(self.window, self.acted).is_some_and(|r| r.controls.iter().any(holds)) {
+                return Err("this window already holds something you have not seen; look at it first".into());
+            }
+        }
+        self.typed.sent = text.ends_with('\n');
+        self.typed.last = text.trim().to_lowercase();
+        if !self.typed.sent || text.contains('\t') {
+            // One piece is enough to prove it landed. Formulas turn into their results.
+            let pieces = text.split(['\n', '\t']).map(|p| p.trim().to_lowercase());
+            self.typed.unseen.extend(pieces.into_iter().find(|p| p.len() > 2 && !p.starts_with('=')))
+        }
+        let w = self.window;
+        self.hand()?.type_text(text, w)
+    }
+
+    fn drag(&mut self, points: &[Target]) -> Result<(), String> {
+        let path: Vec<Point> = points.iter().map(|p| self.place(p)).collect::<Result<_, _>>()?;
+        // Dragging from its edge resizes a drawing area instead of drawing on it. Say so at once.
+        let holds = |c: &Control, p: &Point| {
+            p.x >= c.rect.left - 8 && p.x <= c.rect.right + 8 && p.y >= c.rect.top - 8 && p.y <= c.rect.bottom + 8
+        };
+        let size = |c: &Control| c.rect_now().map(|r| (r.right - r.left, r.bottom - r.top)).unwrap_or_default();
+        let surface = self.before.as_ref().zip(path.first()).and_then(|(r, p)| {
+            let around = r.controls.iter().filter(|c| is_surface(c) && holds(c, p));
+            around.min_by_key(|c| (c.rect.right - c.rect.left) as i64 * (c.rect.bottom - c.rect.top) as i64).cloned()
+        });
+        let was = surface.as_ref().map(size);
+        let w = self.window;
+        self.hand()?.drag(&path, w)?;
+        nap(30);
+        match (&surface, was) {
+            (Some(c), Some(was)) if size(c) != was => {
+                let now = size(c);
+                let name = if c.name.is_empty() { c.kind.word() } else { c.name.clone() };
+                Err(format!(
+                    "that resized {name:?} from {}x{} to {}x{} instead of working inside it; undo if not meant, and start well inside its edges",
+                    was.0, was.1, now.0, now.1
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+}

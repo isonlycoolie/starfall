@@ -1,0 +1,66 @@
+.questions {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 40px 64px;
+}
+.questions details {
+  border-bottom: 1px solid var(--line);
+}
+.questions summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 22px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.028em;
+  line-height: 1.3;
+}
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+/* Next to the words, so that the two are seen together. */
+.questions summary::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(var(--ink) 0 0) center / 100% 1.75px no-repeat,
+    linear-gradient(var(--ink) 0 0) center / 1.75px 100% no-repeat;
+}
+.questions details[open] > summary::before {
+  background-size:
+    100% 1.75px,
+    1.75px 0;
+}
+.questions details p {
+  max-width: 640px;
+  padding: 0 0 26px 28px;
+  color: var(--soft);
+}
+.questions details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+.questions details:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .questions summary::before {
+    transition: background-size 220ms;
+  }
+  .questions details::details-content {
+    transition:
+      block-size 280ms var(--ease),
+      content-visibility 280ms allow-discrete;
+  }
+}
+@media (max-width: 900px) {
+  .questions {
+    grid-template-columns: 1fr;
+  }
+}

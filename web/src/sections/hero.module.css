@@ -1,0 +1,66 @@
+.hero {
+  position: relative;
+  padding-top: clamp(40px, 6vw, 84px);
+  isolation: isolate;
+}
+/* A short blue sky along the top, behind the header, gone before the words. */
+.hero::before,
+.hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -68px 0 auto;
+  height: clamp(250px, 27vw, 390px);
+  pointer-events: none;
+}
+.hero::before {
+  background:
+    linear-gradient(transparent 30%, #fff),
+    radial-gradient(46% 80% at 4% 0, #74a8ff, transparent),
+    radial-gradient(46% 80% at 96% 0, #7fb6ff, transparent),
+    linear-gradient(#a9cbff, #fff);
+}
+/* The grain, finest where the blue is. */
+.hero::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .04 0 0 0 0 .12 0 0 0 0 .36 0 0 0 1.5 -.55'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.46;
+  mask: linear-gradient(#000 20%, transparent);
+}
+.words {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.words h1 {
+  margin-top: 30px;
+  font-size: clamp(44px, 7.4vw, 92px);
+  line-height: 0.98;
+  letter-spacing: -0.052em;
+}
+.words h1 span {
+  display: inline-block;
+}
+.words :global(.lead) {
+  text-wrap: balance;
+  max-width: 590px;
+  margin-block: 24px 32px;
+  color: #414855;
+}
+.words :global(.quiet) {
+  margin-top: 16px;
+  color: #505866;
+}
+.stage {
+  width: min(1280px, 100% - 2 * var(--gutter));
+  margin: clamp(48px, 6vw, 80px) auto 0;
+}
+.stage > p {
+  margin-top: 16px;
+  text-align: center;
+}
+@media (max-width: 680px) {
+  .words {
+    align-content: center;
+    min-height: min(620px, 100svh - 130px);
+  }
+}

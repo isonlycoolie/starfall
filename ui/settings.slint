@@ -1,0 +1,281 @@
+import { Motion, Theme } from "theme.slint";
+import { Choice, Field, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
+import { Dropdown, Item } from "dropdown.slint";
+import { Services } from "services.slint";
+
+export struct Connection {
+    name: string,
+    note: string,
+    ready: bool,
+}
+
+component Title inherits Words {
+    color: Theme.soft;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout { @children }
+}
+
+component Line inherits Rectangle { height: 1px; background: Theme.line; }
+
+component Row inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> note;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 16px;
+    min-height: 56px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Words { text: root.name; }
+        if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; overflow: elide; }
+    }
+    VerticalLayout { alignment: center; @children }
+}
+
+// An AI to think with. The dot says whether it is there.
+component Source inherits Rectangle {
+    in property <image> icon;
+    in property <bool> plain: true;
+    in property <Connection> source;
+    in property <bool> chosen;
+    callback clicked;
+    height: 60px;
+    accessible-role: radio-button;
+    accessible-label: root.source.name;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; width: 20px; height: 20px; tint: root.plain ? Theme.ink : transparent; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Words { text: root.source.name; color: root.chosen || touch.has-hover ? Theme.ink : Theme.soft; }
+            HorizontalLayout {
+                spacing: 7px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.source.ready ? Theme.good : Theme.faint;
+                    }
+                }
+                Words {
+                    text: root.source.note;
+                    color: Theme.faint;
+                    font-size: Theme.small;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: root.chosen ? 5.5px : 1.5px;
+                border-color: root.chosen ? Theme.ink : Theme.focus;
+                animate border-width, border-color { duration: Motion.smooth; easing: Motion.ease; }
+            }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Settings inherits Rectangle {
+    in property <int> plan;
+    in property <[Connection]> connections;
+    in property <int> effort;
+    in property <bool> star;
+    in property <bool> pictures;
+    in property <bool> ahead;
+    in property <string> shortcut;
+    in-out property <string> address;
+    in-out property <string> key;
+    in-out property <string> api-model;
+    // Which of Services.all, and which one is connected.
+    in property <int> service;
+    in property <int> connected: -1;
+    in property <[Item]> api-models;
+    in property <int> api-chosen: -1;
+    // The service told which models it has.
+    in property <bool> api-listed;
+    in property <string> api-says;
+    in property <bool> api-wrong;
+    in property <bool> api-busy;
+    callback choose-plan(int);
+    callback choose-effort(int);
+    callback choose-service(int);
+    callback choose-api-model(int);
+    callback search-models(string);
+    callback get-key;
+    callback connect(string, string, string);
+    callback flip-star;
+    callback flip-pictures;
+    callback flip-ahead;
+    callback choose-look(int);
+
+    property <bool> custom: root.service == Services.all.length - 1;
+    property <bool> local: root.service == Services.all.length - 2 || root.service == Services.all.length - 3;
+
+    Flickable {
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: 80px;
+            padding-right: 80px;
+            padding-top: 4px;
+            padding-bottom: 32px;
+            spacing: 10px;
+            Words { text: "Settings"; font-size: Theme.title; font-weight: 500; }
+            Rectangle { height: 6px; }
+
+            Title { text: "Your AI"; }
+            Card {
+                for c[i] in root.connections: VerticalLayout {
+                    if i > 0: Line { }
+                    Source {
+                        icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
+                            : root.connected >= 0 ? Services.all[root.connected].icon : Icons.plug;
+                        plain: i == 1 || (i == 2 && (root.connected < 0 || Services.all[root.connected].plain));
+                        source: c;
+                        chosen: i == root.plan;
+                        clicked => { root.choose-plan(i); }
+                    }
+                }
+                // Only for one's own key: unfolds when that is chosen, and folds away again.
+                Rectangle {
+                    clip: true;
+                    height: root.plan == 2 ? panel.preferred-height : 0px;
+                    opacity: root.plan == 2 ? 1 : 0;
+                    animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                    panel := VerticalLayout {
+                        y: 0;
+                        width: 100%;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-bottom: 16px;
+                        spacing: 8px;
+                        Dropdown {
+                            label: "Service";
+                            options: Services.all;
+                            chosen: root.service;
+                            choose(i) => { root.choose-service(i); }
+                        }
+                        if root.custom: Field { hint: "Address, like http://localhost:8080/v1"; text <=> root.address; }
+                        if !root.local: Field {
+                            hint: root.custom ? "Key, if it needs one" : "Paste your key";
+                            secret: true;
+                            text <=> root.key;
+                        }
+                        if root.api-listed: Dropdown {
+                            label: "Model";
+                            text: root.api-model;
+                            searchable: true;
+                            options: root.api-models;
+                            chosen: root.api-chosen;
+                            choose(i) => { root.choose-api-model(i); }
+                            search(words) => { root.search-models(words); }
+                        }
+                        if root.custom && !root.api-listed: Field { hint: "Model"; text <=> root.api-model; }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            padding-top: 4px;
+                            if root.api-says == "" && !root.custom && !root.local: VerticalLayout {
+                                alignment: center;
+                                Link { text: "Get a key"; clicked => { root.get-key(); } }
+                            }
+                            Words {
+                                text: root.api-says;
+                                color: root.api-wrong ? Theme.wrong : Theme.soft;
+                                font-size: Theme.small;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                TextButton {
+                                    text: root.api-busy ? "Checking" : "Connect";
+                                    strong: !root.api-busy;
+                                    clicked => {
+                                        if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 8px; }
+
+            Title { text: "How it works"; }
+            Card {
+                Row {
+                    name: "Look";
+                    Choice {
+                        width: 158px;
+                        options: ["Light", "Dark"];
+                        chosen: Theme.dark ? 1 : 0;
+                        choose(i) => { root.choose-look(i); }
+                    }
+                }
+                Line { }
+                Row {
+                    name: "Thinking";
+                    note: "Quick is right for most jobs";
+                    Choice {
+                        width: 236px;
+                        options: ["Quick", "Careful", "Deep"];
+                        chosen: root.effort;
+                        choose(i) => { root.choose-effort(i); }
+                    }
+                }
+                Line { }
+                Row {
+                    name: "Head start";
+                    note: "Opens and scrolls while you still speak";
+                    Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
+                }
+                Line { }
+                Row {
+                    name: "Pictures";
+                    note: "Only when words are not enough";
+                    Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
+                }
+                Line { }
+                Row {
+                    name: "Falling star";
+                    note: "Shows where the pointer went";
+                    Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
+                }
+                Line { }
+                Row {
+                    name: "Open starfall";
+                    Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
+                }
+            }
+        }
+    }
+}

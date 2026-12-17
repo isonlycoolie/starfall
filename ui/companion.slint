@@ -1,0 +1,218 @@
+import { Motion, Theme } from "theme.slint";
+import { Logo, Mood } from "logo.slint";
+import { IconButton, Icons, Words } from "parts.slint";
+import { Field } from "field.slint";
+import { Hearing } from "hearing.slint";
+
+// What stays on the screen while starfall works or listens: the mark, breathing. It opens to say something, to ask,
+// or to be written to, and can be put anywhere.
+export component Companion inherits Window {
+    in property <Mood> mood: Mood.working;
+    in property <float> voice;
+    // What it is doing, in a few words.
+    in property <string> step;
+    // What the person is saying right now.
+    in property <[string]> hearing;
+    in property <string> time;
+    // What it has to say: an answer or a question. The program writes it out bit by bit.
+    in property <string> said;
+    in property <bool> asks;
+    in property <bool> busy;
+    in property <bool> listening;
+    in-out property <bool> writing;
+    in-out property <string> words <=> input.text;
+    // The part that is there. Clicks go through everywhere else.
+    out property <length> card-width: root.wide;
+    out property <length> card-height: root.tall;
+
+    callback send(string);
+    callback listen;
+    callback stop;
+    callback open;
+    callback dismiss;
+    callback drag;
+    callback shape-changed;
+
+    public function take-keyboard() { input.take-keyboard(); }
+
+    property <bool> speaks: root.said != "";
+    property <bool> opened: root.speaks || root.writing;
+    property <bool> hears: root.hearing.length > 0;
+    property <string> telling: root.busy ? root.step : root.listening ? "Listening" : "";
+    property <bool> tells: (root.hears || root.telling != "") && !root.opened;
+    // It keeps its width while words come and go: only opening and closing move it.
+    property <length> wide: root.opened ? 420px : root.tells ? 340px : 56px;
+    property <length> tall: root.opened ? (root.speaks ? speech.preferred-height : 0px) + root.bar : 56px;
+    // The part one writes in.
+    property <length> bar: 56px + input.wanted - input.line;
+    changed wide => { root.shape-changed(); }
+    changed tall => { root.shape-changed(); }
+
+    title: "starfall companion";
+    icon: @image-url("../assets/star.png");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    width: 468px;
+    height: 390px;
+
+    card := Rectangle {
+        width: root.wide;
+        height: root.tall;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 24px;
+        background: Theme.raised;
+        border-radius: root.opened ? 22px : 28px;
+        border-width: 1px;
+        border-color: root.asks ? Theme.asks : Theme.edge;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shade;
+        animate width, height { duration: Motion.smooth; easing: Motion.ease; }
+
+        TouchArea {
+            mouse-cursor: pointer;
+            property <bool> gone;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
+            }
+            moved => {
+                if !self.gone && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+                    self.gone = true;
+                    root.drag();
+                }
+            }
+            clicked => {
+                if !self.gone {
+                    root.writing = true;
+                    input.take-keyboard();
+                }
+            }
+        }
+
+        speech := VerticalLayout {
+            visible: root.speaks;
+            y: 0;
+            width: 420px;
+            padding: 18px;
+            padding-bottom: 2px;
+            Words { text: root.said; wrap: word-wrap; max-height: 200px; overflow: elide; }
+        }
+
+        // The mark never leaves its corner; the rest opens beside it.
+        Logo {
+            x: 14px;
+            y: parent.height - 42px;
+            width: 28px;
+            height: 28px;
+            mood: root.mood;
+            voice: root.voice;
+        }
+
+        Rectangle {
+            visible: !root.opened && root.tells;
+            x: 54px;
+            y: parent.height - 56px;
+            height: 56px;
+            width: max(0px, parent.width - 54px);
+            clip: true;
+            Rectangle {
+                x: 0;
+                width: max(0px, parent.width - (root.busy ? clock.preferred-width + 12px + 54px : 22px));
+                height: 100%;
+                clip: true;
+                Words {
+                    visible: !root.hears;
+                    width: 100%;
+                    height: 100%;
+                    text: root.telling;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                // Of a long sentence, the newest words are the ones to see. The older ones fade out at the edge.
+                spoken := Hearing {
+                    property <length> over: max(0px, self.preferred-width - parent.width);
+                    x: -self.over;
+                    y: (parent.height - self.height) / 2;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    words: root.hearing;
+                    font-size: 13px;
+                    one-line: true;
+                    animate x { duration: Motion.smooth; easing: Motion.ease; }
+                }
+                Rectangle {
+                    visible: root.hears;
+                    x: 0;
+                    width: 28px;
+                    height: parent.height - 2px;
+                    opacity: spoken.over > 0px ? 1 : 0;
+                    background: @linear-gradient(90deg, Theme.raised 0%, Theme.raised.with-alpha(0) 100%);
+                    animate opacity { duration: Motion.smooth; }
+                }
+            }
+            clock := Words {
+                x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
+                height: 100%;
+                text: root.busy ? root.time : "";
+                color: Theme.faint;
+                font-size: Theme.small;
+                vertical-alignment: center;
+            }
+        }
+
+        input := Field {
+            visible: root.opened;
+            enabled: root.opened;
+            x: 54px;
+            y: parent.height - self.height - (56px - self.line) / 2;
+            width: 420px - 54px - 124px;
+            height: self.wanted;
+            lines: 5;
+            font-size: Theme.text;
+            label: "Tell it more";
+            hearing: root.hearing;
+            hint: root.listening ? "Listening" : root.asks ? "Answer" : "Tell it more";
+            send(words) => { root.send(words); }
+            leave => { root.writing = false; }
+        }
+
+        if root.opened: IconButton {
+            x: parent.width - 116px;
+            y: parent.height - 44px;
+            icon: Icons.expand;
+            label: "Open the conversation";
+            icon-size: 18px;
+            clicked => { root.open(); }
+        }
+        if root.opened: IconButton {
+            x: parent.width - 80px;
+            y: parent.height - 44px;
+            icon: Icons.mic;
+            label: root.listening ? "Stop listening" : "Speak";
+            tint: root.listening ? Theme.mark : Theme.soft;
+            open: root.listening;
+            voice: root.voice;
+            clicked => { root.listen(); }
+        }
+        if root.busy && (root.opened || root.tells): IconButton {
+            x: parent.width - 44px;
+            y: parent.height - 44px;
+            icon: Icons.stop;
+            label: "Stop";
+            icon-size: 15px;
+            tint: Theme.ink;
+            clicked => { root.stop(); }
+        }
+        if root.opened && !root.busy: IconButton {
+            x: parent.width - 44px;
+            y: parent.height - 44px;
+            icon: Icons.close;
+            label: "Close";
+            icon-size: 16px;
+            clicked => { root.dismiss(); }
+        }
+    }
+}

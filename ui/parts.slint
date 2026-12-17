@@ -1,0 +1,235 @@
+import { Motion, Theme } from "theme.slint";
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.soft;
+    width: 18px;
+    height: 18px;
+    // Transparent leaves it in its own colours.
+    colorize: root.tint;
+    image-fit: contain;
+}
+
+export global Icons {
+    out property <image> mic: @image-url("../assets/icons/mic.svg");
+    out property <image> settings: @image-url("../assets/icons/settings.svg");
+    out property <image> send: @image-url("../assets/icons/send.svg");
+    out property <image> close: @image-url("../assets/icons/close.svg");
+    out property <image> minimise: @image-url("../assets/icons/minimise.svg");
+    out property <image> expand: @image-url("../assets/icons/expand.svg");
+    out property <image> stop: @image-url("../assets/icons/stop.svg");
+    out property <image> new: @image-url("../assets/icons/new.svg");
+    out property <image> back: @image-url("../assets/icons/back.svg");
+    out property <image> down: @image-url("../assets/icons/down.svg");
+    out property <image> check: @image-url("../assets/icons/check.svg");
+    out property <image> note: @image-url("../assets/icons/note.svg");
+    out property <image> table: @image-url("../assets/icons/table.svg");
+    out property <image> web: @image-url("../assets/icons/web.svg");
+    out property <image> alert: @image-url("../assets/icons/alert.svg");
+    out property <image> plug: @image-url("../assets/icons/plug.svg");
+    out property <image> laptop: @image-url("../assets/icons/laptop.svg");
+}
+
+// Plain words in the one font.
+export component Words inherits Text {
+    color: Theme.ink;
+    font-family: Theme.font;
+    font-size: Theme.text;
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint: Theme.soft;
+    in property <length> icon-size: 18px;
+    // The one thing to press: filled, with the icon cut out.
+    in property <bool> strong;
+    in property <bool> enabled: true;
+    // A microphone that is open shows how loud it hears.
+    in property <bool> open;
+    in property <float> voice;
+    property <float> loud: root.voice;
+    animate loud { duration: 110ms; }
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: root.strong ? self.height / 2 : 9px;
+    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Motion.quick; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    if root.open: Rectangle {
+        width: 26px + 10px * root.loud;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.mark.with-alpha(0.14);
+    }
+    Icon {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        tint: root.strong ? Theme.on-strong : touch.has-hover ? Theme.ink : root.tint;
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component TextButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px;
+    border-radius: self.height / 2;
+    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.has-hover ? Theme.pressed : Theme.hover;
+    animate background { duration: Motion.quick; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Words {
+            text: root.text;
+            color: root.strong ? Theme.on-strong : Theme.ink;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A few words that lead somewhere.
+export component Link inherits Words {
+    callback clicked;
+    color: touch.has-hover ? Theme.ink : Theme.soft;
+    font-size: Theme.small;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Comes in softly when it is created.
+export component Arrive inherits Rectangle {
+    in property <length> from: 8px;
+    property <bool> here;
+    property <length> away: root.here ? 0px : root.from;
+    animate away { duration: Motion.smooth; easing: Motion.ease; }
+    opacity: root.here ? 1 : 0;
+    animate opacity { duration: Motion.smooth; easing: Motion.ease; }
+    Timer {
+        interval: 1ms;
+        running: !root.here;
+        triggered => { root.here = true; }
+    }
+    VerticalLayout {
+        padding-top: root.away;
+        padding-bottom: -root.away;
+        @children
+    }
+}
+
+// A row of choices where exactly one holds. The mark slides to the one that is pressed.
+export component Choice inherits Rectangle {
+    in property <[string]> options;
+    in property <int> chosen;
+    callback choose(int);
+    property <length> each: (root.width - 6px) / max(1, root.options.length);
+    height: 34px;
+    border-radius: 17px;
+    background: Theme.well;
+    Rectangle {
+        x: 3px + root.each * root.chosen;
+        y: 3px;
+        width: root.each;
+        height: parent.height - 6px;
+        border-radius: 14px;
+        background: Theme.chosen;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #00000022;
+        animate x { duration: Motion.smooth; easing: Motion.ease; }
+    }
+    for option[i] in root.options: Rectangle {
+        x: 3px + root.each * i;
+        width: root.each;
+        accessible-role: radio-button;
+        accessible-label: option;
+        accessible-checked: i == root.chosen;
+        accessible-action-default => { root.choose(i); }
+        Words {
+            text: option;
+            color: i == root.chosen || touch.has-hover ? Theme.ink : Theme.soft;
+            animate color { duration: Motion.smooth; easing: Motion.ease; }
+            font-size: 13px;
+            font-weight: 500;
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); } }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback flip;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? Theme.strong : Theme.focus;
+    animate background { duration: Motion.smooth; easing: Motion.ease; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flip(); }
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? Theme.on-strong : white;
+        animate x { duration: Motion.smooth; easing: Motion.ease; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+}
+
+// One line of writing in settings.
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <bool> secret;
+    callback changed-by-hand(string);
+    height: 36px;
+    border-radius: 10px;
+    background: Theme.canvas;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.focus : Theme.edge;
+    animate border-color { duration: Motion.quick; }
+    Words {
+        x: 12px;
+        width: parent.width - 24px;
+        visible: input.text == "";
+        text: root.hint;
+        color: Theme.faint;
+        font-size: 13px;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.secret ? InputType.password : InputType.text;
+        color: Theme.ink;
+        selection-background-color: Theme.selection;
+        selection-foreground-color: Theme.ink;
+        font-family: Theme.font;
+        font-size: 13px;
+        accessible-label: root.hint;
+        edited => { root.changed-by-hand(self.text); }
+    }
+}

@@ -1,0 +1,40 @@
+.control {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.control li {
+  padding: 12px 12px 30px;
+  border-radius: var(--radius-card);
+  background: var(--well);
+}
+.art {
+  overflow: hidden;
+  margin-bottom: 22px;
+  border-radius: 22px;
+  background: radial-gradient(80% 90% at 90% 0, #fff 0, transparent 70%), linear-gradient(160deg, #dfe9ff, #eef3ff);
+}
+.control h3,
+.control p {
+  padding-inline: 14px;
+}
+.control h3 {
+  font-size: 20px;
+  letter-spacing: -0.028em;
+}
+.control p {
+  margin-top: 10px;
+  color: var(--soft);
+  font-size: 16px;
+}
+@media (max-width: 1000px) {
+  .control {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .control {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}

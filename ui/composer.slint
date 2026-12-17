@@ -1,0 +1,153 @@
+import { Theme } from "theme.slint";
+import { Field } from "field.slint";
+import { Arrive, Icon, IconButton, Icons, Words } from "parts.slint";
+
+// A line of the menu.
+component Pick inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked;
+    height: 32px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.pressed : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Words { text: root.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.chosen: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.check; width: 15px; height: 15px; tint: Theme.ink; }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Heading inherits Words {
+    color: Theme.faint;
+    font-size: Theme.small;
+    height: 26px;
+    vertical-alignment: center;
+}
+
+// Where one writes or speaks. Enter sends, Shift+Enter starts a new line.
+export component Composer inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <bool> listening;
+    // What is being said right now, and anything about the voice itself.
+    in property <[string]> hearing;
+    in property <float> voice;
+    in property <string> voice-note;
+    in property <bool> busy;
+    in property <string> model-name;
+    in property <string> effort-name;
+    in property <[string]> models;
+    in property <int> model;
+    in property <int> effort;
+    callback send(string);
+    callback listen;
+    callback stop;
+    callback leave;
+    callback choose-model(int);
+    callback choose-effort(int);
+    public function take-keyboard() { input.take-keyboard(); }
+
+    border-radius: 22px;
+    background: Theme.raised;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.focus : Theme.edge;
+    min-height: 100px;
+
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 18px;
+        padding-top: 16px;
+        spacing: 8px;
+        input := Field {
+            vertical-stretch: 1;
+            min-height: self.wanted;
+            label: "What should we do?";
+            hint: root.voice-note != "" ? root.voice-note : root.listening ? "Listening" : root.hint;
+            hearing: root.hearing;
+            send(words) => { root.send(words); }
+            leave => { root.leave(); }
+        }
+        HorizontalLayout {
+            height: 32px;
+            spacing: 4px;
+            Rectangle { horizontal-stretch: 1; }
+            chip := Rectangle {
+                border-radius: 9px;
+                background: chip-touch.has-hover ? Theme.pressed : transparent;
+                accessible-role: button;
+                accessible-label: "Model and thinking";
+                accessible-action-default => { menu.show(); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 5px;
+                    Words { text: root.model-name; font-size: 13px; vertical-alignment: center; }
+                    Words { text: root.effort-name; color: Theme.soft; font-size: 13px; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Icon { source: Icons.down; width: 14px; height: 14px; } }
+                }
+                chip-touch := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+                menu := PopupWindow {
+                    property <length> tall: 12px + 26px * 2 + 32px * (root.models.length + 3) + 9px;
+                    x: chip.width - self.width;
+                    y: -self.tall - 8px;
+                    width: 210px;
+                    height: self.tall;
+                    Arrive {
+                        Rectangle {
+                        background: Theme.menu;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.edge;
+                        VerticalLayout {
+                            padding: 6px;
+                            HorizontalLayout { padding-left: 10px; Heading { text: "Model"; } }
+                            for name[i] in root.models: Pick {
+                                text: name;
+                                chosen: i == root.model;
+                                clicked => { root.choose-model(i); menu.close(); }
+                            }
+                            Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.line; } }
+                            HorizontalLayout { padding-left: 10px; Heading { text: "Thinking"; } }
+                            for name[i] in ["Quick", "Careful", "Deep"]: Pick {
+                                text: name;
+                                chosen: i == root.effort;
+                                clicked => { root.choose-effort(i); menu.close(); }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+            IconButton {
+                icon: Icons.mic;
+                label: root.listening ? "Stop listening" : "Speak";
+                tint: root.listening ? Theme.mark : Theme.soft;
+                open: root.listening;
+                voice: root.voice;
+                clicked => { input.take-keyboard(); root.listen(); }
+            }
+            if !root.busy: IconButton {
+                icon: Icons.send;
+                label: "Send";
+                strong: true;
+                enabled: input.text != "";
+                clicked => { root.send(input.text); }
+            }
+            if root.busy: IconButton {
+                icon: Icons.stop;
+                label: "Stop";
+                strong: true;
+                icon-size: 15px;
+                clicked => { root.stop(); }
+            }
+        }
+    }
+}
