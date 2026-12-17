@@ -32,7 +32,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           files=$(git diff --name-only "$BASE"...HEAD)
-          grep -qE '^(src|ui|assets|scripts|\.github|Cargo|build\.rs)' <<< "$files" && echo app=true >> "$GITHUB_OUTPUT"
+          grep -qE '^(src|ui|assets|scripts|\.github|\.cargo|Cargo|build\.rs)' <<< "$files" && echo app=true >> "$GITHUB_OUTPUT"
           grep -qE '^(web|\.github)/' <<< "$files" && echo web=true >> "$GITHUB_OUTPUT"
           true
 
