@@ -1,0 +1,96 @@
+.gmail {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: #f8fafd;
+  color: #1f1f1f;
+  font-family: var(--font-google), Arial, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+.gmail svg {
+  flex: none;
+  color: #444746;
+}
+.gmail i,
+.gmail em {
+  font-style: normal;
+}
+.rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  width: 70px;
+  padding-top: 23px;
+  background: #e9eef6;
+  color: #444746;
+  font-size: 12px;
+  line-height: 18px;
+}
+.rail > span {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  margin-top: 15px;
+}
+.rail > svg + span {
+  margin-top: 39px;
+}
+.rail i {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 32px;
+  border-radius: 16px;
+}
+.rail [data-on] {
+  color: #1f1f1f;
+  font-weight: 600;
+}
+.rail [data-on] i {
+  background: #d3e3fd;
+}
+.rail [data-on] svg {
+  color: #041e49;
+}
+.logo {
+  position: absolute;
+  left: 97px;
+  top: 21px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+  color: #444746;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.search {
+  position: absolute;
+  left: 328px;
+  top: 11px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 620px;
+  height: 46px;
+  padding-inline: 15px;
+  border-radius: 23px;
+  background: #e9eef6;
+  color: #444746;
+  font-size: 15px;
+}
+.search span {
+  flex: 1;
+}
+.corner {
+  position: absolute;
+  right: 22px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
