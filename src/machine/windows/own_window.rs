@@ -85,11 +85,27 @@ fn pointer() -> POINT {
     at
 }
 
-/// In the middle of the screen the pointer is on. `width` and `height` as they are in the interface.
-pub fn centre(w: &slint::Window, width: f32, height: f32) {
-    let (area, real) = (free_area(pointer()), |v: f32| (v * w.scale_factor()) as i32);
-    let x = (area.left + area.right - real(width)) / 2;
-    w.set_position(PhysicalPosition::new(x, (area.top + area.bottom - real(height)) / 2));
+/// The screen to stand on: where the pointer is, or where the window is already.
+fn screen(w: &slint::Window, anew: bool) -> RECT {
+    let (at, size) = (w.position(), w.size());
+    let middle = POINT { x: at.x + size.width as i32 / 2, y: at.y + size.height as i32 / 2 };
+    free_area(if anew { pointer() } else { middle })
+}
+
+/// How much room there is, as it is counted in the interface.
+pub fn room(w: &slint::Window, anew: bool) -> (f32, f32) {
+    let (area, scale) = (screen(w, anew), w.scale_factor());
+    ((area.right - area.left) as f32 / scale, (area.bottom - area.top) as f32 / scale)
+}
+
+/// In the middle of the screen, or where the person put it. Never beyond the edges, and its top is always in reach.
+pub fn stand(w: &slint::Window, width: f32, height: f32, anew: bool, middle: bool) {
+    let (area, real) = (screen(w, anew), |v: f32| (v * w.scale_factor()) as i32);
+    let (wide, tall, at) = (real(width), real(height), w.position());
+    let (x, y) =
+        if middle { ((area.left + area.right - wide) / 2, (area.top + area.bottom - tall) / 2) } else { (at.x, at.y) };
+    let (x, y) = (x.min(area.right - wide).max(area.left), y.min(area.bottom - tall).max(area.top));
+    w.set_position(PhysicalPosition::new(x, y));
 }
 
 /// At the bottom edge, or where the person put it, as long as that is still on a screen.

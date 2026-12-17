@@ -92,11 +92,37 @@ fn free_area(at: Point) -> Rect {
     there.map(|s| downwards(s.visibleFrame(), here)).unwrap_or_default()
 }
 
-/// In the middle of the screen the pointer is on. `width` and `height` as they are in the interface.
-pub fn centre(w: &slint::Window, width: f32, height: f32) {
-    let area = free_area(pointer::at());
-    let x = (area.left + area.right) as f32 / 2.0 - width / 2.0;
-    w.set_position(LogicalPosition::new(x, (area.top + area.bottom) as f32 / 2.0 - height / 2.0));
+/// Where the window is, in points: from its corner and its size.
+fn stands(w: &slint::Window) -> Rect {
+    let (at, size) = (w.position().to_logical(w.scale_factor()), w.size().to_logical(w.scale_factor()));
+    let (left, top) = (at.x as i32, at.y as i32);
+    Rect { left, top, right: left + size.width as i32, bottom: top + size.height as i32 }
+}
+
+/// The screen to stand on: where the pointer is, or where the window is already.
+fn screen(w: &slint::Window, anew: bool) -> Rect {
+    let r = stands(w);
+    let middle = Point { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    free_area(if anew { pointer::at() } else { middle })
+}
+
+/// How much room there is, as it is counted in the interface.
+pub fn room(w: &slint::Window, anew: bool) -> (f32, f32) {
+    let area = screen(w, anew);
+    ((area.right - area.left) as f32, (area.bottom - area.top) as f32)
+}
+
+/// In the middle of the screen, or where the person put it. Never beyond the edges, and its top is always in reach.
+pub fn stand(w: &slint::Window, width: f32, height: f32, anew: bool, middle: bool) {
+    let (area, at) = (screen(w, anew), stands(w));
+    let (wide, tall) = (width as i32, height as i32);
+    let (x, y) = if middle {
+        ((area.left + area.right - wide) / 2, (area.top + area.bottom - tall) / 2)
+    } else {
+        (at.left, at.top)
+    };
+    let (x, y) = (x.min(area.right - wide).max(area.left), y.min(area.bottom - tall).max(area.top));
+    w.set_position(LogicalPosition::new(x as f32, y as f32));
 }
 
 /// At the bottom edge, or where the person put it, as long as that is still on a screen.

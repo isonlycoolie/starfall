@@ -27,6 +27,8 @@ use std::time::{Duration, Instant};
 pub(super) static OURS: [AtomicIsize; 2] = [AtomicIsize::new(0), AtomicIsize::new(0)];
 /// The card in app.slint and the room for its shadow.
 const SIZE: (f32, f32) = (748.0, 588.0);
+/// On a small screen it is smaller, but below this nothing could be read.
+const LEAST: (f32, f32) = (560.0, 440.0);
 const THINKING: &str = "Thinking";
 /// Longer than this and the person wonders.
 const LONG: Duration = Duration::from_secs(40);
@@ -62,6 +64,10 @@ pub(super) struct Home {
     taken: Cell<bool>,
     asked: Cell<usize>,
     seen: Cell<bool>,
+    /// How large the screen draws everything, when the window was last made to fit. Another screen may differ.
+    scale: Cell<f32>,
+    /// The person put it somewhere.
+    moved: Cell<bool>,
 }
 
 thread_local!(static HOME: RefCell<Option<Rc<Home>>> = const { RefCell::new(None) });
@@ -132,6 +138,8 @@ fn run() -> Result<(), slint::PlatformError> {
         asking: Default::default(),
         asked: Default::default(),
         seen: Default::default(),
+        scale: Default::default(),
+        moved: Default::default(),
     });
     HOME.set(Some(home.clone()));
     home.connect();
@@ -184,7 +192,12 @@ impl Home {
         app.on_stop(|| on_window(|h| h.stop()));
         app.on_leave(|| on_window(|h| h.leave()));
         app.on_minimise(|| on_window(|h| h.app.window().set_minimized(true)));
-        app.on_drag(|| on_window(|h| h.drag(Spot::Window)));
+        app.on_drag(|| {
+            on_window(|h| {
+                h.moved.set(true);
+                h.drag(Spot::Window)
+            })
+        });
         app.on_agree(|| {
             on_window(|h| {
                 h.settings.borrow_mut().agreed = true;
@@ -225,15 +238,23 @@ impl Home {
     pub fn open(&self) {
         self.app.window().set_minimized(false);
         let _ = self.app.show();
-        if !self.seen.replace(true) {
-            window::centre(self.app.window(), SIZE.0, SIZE.1)
-        }
+        self.fit(!self.seen.replace(true));
         let Some(w) = self.handle(Spot::Window) else { return };
         OURS[0].store(w, SeqCst);
         window::bring_forward(w);
         if self.app.get_page() == Page::Home {
             self.app.invoke_take_keyboard()
         }
+    }
+    /// Whole on the screen, however small that is. `anew`: it has no place yet.
+    fn fit(&self, anew: bool) {
+        let w = self.app.window();
+        let room = window::room(w, anew);
+        let (wide, tall) = (room.0.min(SIZE.0).max(LEAST.0), room.1.min(SIZE.1).max(LEAST.1));
+        self.app.set_wide(wide);
+        self.app.set_tall(tall);
+        window::stand(w, wide, tall, anew, !self.moved.get());
+        self.scale.set(w.scale_factor())
     }
     fn toggle(&self) {
         let w = self.app.window();
@@ -385,6 +406,10 @@ impl Home {
                 self.engine.forget();
                 self.ended(Outcome::Failed(Trouble::new(Kind::Stuck, "")), Report::default())
             }
+        }
+        let w = self.app.window();
+        if w.is_visible() && w.scale_factor() != self.scale.get() && self.spoken.dragged.get().is_none() {
+            self.fit(false)
         }
         self.look_from_time_to_time();
         self.refresh_permissions();

@@ -26,7 +26,7 @@ pub struct Spoken {
     /// The part of the window that exists.
     part: Cell<Rect>,
     /// Which of our windows the system moves right now.
-    dragged: Cell<Option<Spot>>,
+    pub dragged: Cell<Option<Spot>>,
 }
 
 impl Home {

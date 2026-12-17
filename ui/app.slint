@@ -118,8 +118,11 @@ export component App inherits Window {
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;
-    width: 700px + 2 * root.margin;
-    height: 540px + 2 * root.margin;
+    // With the room for its shadow. Less on a small screen.
+    in property <length> wide: 748px;
+    in property <length> tall: 588px;
+    width: root.wide;
+    height: root.tall;
 
     Rectangle {
         x: root.margin;
