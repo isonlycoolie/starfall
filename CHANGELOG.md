@@ -2,6 +2,14 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.2
+
+- Buttons keep working after you move the window
+- Finds Codex and Claude Code by itself, or you choose the program
+- Says what is missing, with the button that helps
+- Simple requests work without any AI
+- Runs on computers with a broken graphics driver
+
 ## 0.1.1
 
 - Uses a Claude or Codex account that is signed in, and lets you choose which
