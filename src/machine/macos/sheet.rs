@@ -96,3 +96,67 @@ impl Sheet {
         }
         let mut canvas = Canvas { pixels: &mut self.pixels, width, height, corner: self.corner, touched: NOTHING };
         paint(&mut canvas);
+        self.drawn = canvas.touched;
+        self.publish()
+    }
+
+    /// Shows only the part that was drawn on.
+    fn publish(&mut self) {
+        let (r, tall) = (self.drawn, self.size.1);
+        let Some(star) = (!r.is_empty()).then(|| self.cut_out(r)).flatten() else { return };
+        self.shown = true;
+        main_thread::soon(move |_| {
+            SKY.with_borrow(|sky| {
+                let Some(sky) = sky else { return };
+                let size = CGSize::new((r.right - r.left) as f64, (r.bottom - r.top) as f64);
+                // It is drawn anew for every frame, so nothing is to glide by itself.
+                CATransaction::begin();
+                CATransaction::setDisableActions(true);
+                sky.star.setFrame(CGRect::new(CGPoint::new(r.left as f64, (tall - r.bottom) as f64), size));
+                let picture: &CGImage = &star.0;
+                unsafe { sky.star.setContents(Some(picture.as_ref())) };
+                sky.star.setHidden(false);
+                CATransaction::commit();
+                if !sky.window.isVisible() {
+                    sky.window.orderFrontRegardless()
+                }
+            })
+        })
+    }
+    fn cut_out(&self, r: Rect) -> Option<Star> {
+        let (wide, high) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
+        let mut piece = Vec::with_capacity(wide * high * 4);
+        for y in r.top..r.bottom {
+            let from = ((y * self.size.0 + r.left) * 4) as usize;
+            piece.extend_from_slice(&self.pixels[from..from + wide * 4])
+        }
+        let data = CGDataProvider::with_cf_data(Some(&CFData::from_bytes(&piece)))?;
+        let colours = CGColorSpace::new_device_rgb();
+        // Blue, green, red, alpha, already multiplied.
+        let order = CGBitmapInfo(CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0);
+        let intent = CGColorRenderingIntent::RenderingIntentDefault;
+        let decode = std::ptr::null();
+        unsafe {
+            CGImage::new(wide, high, 8, 32, wide * 4, colours.as_deref(), order, Some(&data), decode, false, intent)
+        }
+        .map(Star)
+    }
+
+    /// Nobody waits for an answer here.
+    pub fn answer_system(&self) {}
+
+    pub fn hide(&mut self) {
+        if self.shown {
+            self.draw(|_| ());
+            self.shown = false;
+            main_thread::soon(|_| {
+                SKY.with_borrow(|sky| {
+                    if let Some(sky) = sky {
+                        sky.star.setHidden(true);
+                        sky.window.orderOut(None)
+                    }
+                })
+            })
+        }
+    }
+}
