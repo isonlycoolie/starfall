@@ -96,3 +96,72 @@ pub(crate) fn element(w: Window) -> Option<Ax> {
     let mut all = program.many("AXWindows");
     // The list can be empty while its windows are on another desktop.
     all.extend(["AXFocusedWindow", "AXMainWindow"].iter().filter_map(|n| program.one(n)));
+    let found = all.into_iter().find(|e| e.window() == Some(w as u32))?;
+    KNOWN.lock().unwrap().get_or_insert_default().insert(w, found.clone());
+    Some(found)
+}
+
+pub fn title(w: Window) -> String {
+    let title = element(w).map(|e| e.text("AXTitle")).unwrap_or_default();
+    // Some programs put marks in their titles that nobody can see, or write again.
+    let unseen = |c: &char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}' | '\u{feff}');
+    title.chars().filter(|c| !unseen(c)).collect()
+}
+
+pub fn exists(w: Window) -> bool {
+    about(w).is_some_and(|t| t.shown) || element(w).is_some()
+}
+
+/// It had two seconds to answer and did not.
+pub fn frozen(w: Window) -> bool {
+    Ax::everything();
+    w > 0 && Ax::program(pid(w)).ask("AXRole").err() == Some(AXError::CannotComplete)
+}
+
+/// The window in front, or 0 when it is our own.
+pub fn front() -> Window {
+    let Some(program) = Ax::everything().one("AXFocusedApplication") else {
+        return on_screen().iter().find(|t| t.layer == 0).map_or(0, |t| t.window);
+    };
+    if program.pid() == std::process::id() {
+        return 0;
+    }
+    let window = program.one("AXFocusedWindow").or_else(|| program.one("AXMainWindow"));
+    window.and_then(|w| w.window()).map_or(0, |w| w as Window)
+}
+
+pub fn frame(w: Window) -> Rect {
+    if w < 0 {
+        return Ax::program(pid(w)).one("AXMenuBar").and_then(|b| b.rect()).unwrap_or_default();
+    }
+    about(w).map(|t| t.frame).unwrap_or_default()
+}
+
+/// The name of the program behind a window.
+pub fn program_of(w: Window) -> String {
+    about(w).map(|t| t.program.to_lowercase()).unwrap_or_default()
+}
+
+/// Every window really on the desktop, front first. Our own are left out.
+pub fn visible() -> Vec<Window> {
+    on_screen().iter().filter(|t| (0..=MODAL).contains(&t.layer)).map(|t| t.window).collect()
+}
+
+/// The ones a person would see as windows.
+pub fn open() -> Vec<Window> {
+    visible().into_iter().filter(|w| !title(*w).is_empty()).collect()
+}
+
+/// Did this window pop out of that one: a menu, a list?
+pub fn pops_from(w: Window, top: Window) -> bool {
+    about(w).is_some_and(|t| t.layer == POPPED_UP && t.pid == pid(top))
+}
+
+/// A window and everything that popped out of it, the window itself last.
+pub fn family(top: Window) -> Vec<Window> {
+    let of = pid(top);
+    let popped = |t: &&Told| t.layer == POPPED_UP && t.pid == of && t.window != top;
+    let mut v: Vec<Window> = on_screen().iter().filter(popped).map(|t| t.window).collect();
+    v.push(top);
+    v
+}
