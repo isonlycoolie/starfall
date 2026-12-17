@@ -1,0 +1,178 @@
+/* A dusk sky with the first stars out, edge to edge but for a small margin. */
+.open {
+  position: relative;
+  overflow: hidden;
+  width: min(1480px, 100% - 2 * clamp(8px, 1.4vw, 20px));
+  margin: calc(var(--section) / 2) auto;
+  border-radius: calc(var(--radius-card) + 8px);
+  background: #0b3fa5;
+  color: #fff;
+  isolation: isolate;
+}
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.inside {
+  width: min(1240px, 100% - 2 * clamp(14px, 4vw, 64px));
+  margin-inline: auto;
+  padding-block: clamp(48px, 6.4vw, 96px) clamp(14px, 4.4vw, 64px);
+}
+.top {
+  display: grid;
+  grid-template-columns: 1fr 48%;
+  align-items: center;
+  gap: 48px 40px;
+}
+.top > * {
+  min-width: 0;
+}
+.words h2 {
+  font-size: clamp(36px, 4.5vw, 60px);
+}
+.words p {
+  max-width: 480px;
+  text-wrap: balance;
+  margin-top: 20px;
+  color: #dbe7ff;
+  font-size: clamp(17px, 1.6vw, 20px);
+  line-height: 1.45;
+}
+.words small {
+  display: block;
+  margin-top: 16px;
+  color: #dbe7ff;
+  font-size: 14px;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+}
+@media (max-width: 1000px) {
+  .top {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 680px) {
+  .words {
+    text-align: center;
+  }
+  .words h2 {
+    font-size: clamp(27px, 8.5vw, 48px);
+  }
+  .words p {
+    margin-inline: auto;
+  }
+  .links {
+    display: grid;
+    width: min(100%, 300px);
+    margin-inline: auto;
+  }
+}
+.compared {
+  container-type: inline-size;
+  margin-top: clamp(40px, 5vw, 72px);
+  padding: clamp(16px, 2.8vw, 40px);
+  border-radius: 28px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgb(4 22 84 / 0.22);
+}
+.compared table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.compared th,
+.compared td {
+  padding: 17px 28px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.compared thead > tr > * {
+  border-top: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.028em;
+}
+.compared thead span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.compared tr > :first-child {
+  width: 24%;
+  padding-left: 0;
+}
+.compared tbody th {
+  font-weight: 500;
+}
+.compared td:last-child {
+  color: var(--soft);
+}
+/* Our own column stands out as one piece. */
+.compared tr > :nth-child(2) {
+  border-color: #dce6ff;
+  background: #f2f6ff;
+}
+.compared thead tr > :nth-child(2) {
+  border-radius: 24px 24px 0 0;
+}
+.compared tbody tr:last-child > :nth-child(2) {
+  border-radius: 0 0 24px 24px;
+}
+@container (width < 900px) {
+  .compared td span {
+    display: block;
+  }
+}
+/* Without room for three columns, each row becomes a pair under its own title. */
+@container (width < 640px) {
+  .compared table,
+  .compared thead,
+  .compared tbody {
+    display: block;
+  }
+  .compared tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 8px;
+    padding-bottom: 22px;
+  }
+  .compared tr > :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .compared tr > :first-child {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  .compared thead td {
+    display: none;
+  }
+  .compared thead tr > th:nth-child(n) {
+    padding-left: 16px;
+    background: none;
+  }
+  .compared tbody tr > td {
+    padding: 14px clamp(10px, 4cqw, 16px);
+    border-radius: 18px;
+    background: var(--well);
+    font-size: clamp(13px, 4.1cqw, 15px);
+  }
+  .compared tbody tr > td:nth-child(2),
+  .compared tbody tr:last-child > td:nth-child(2) {
+    border-radius: 18px;
+    background: #f2f6ff;
+  }
+}

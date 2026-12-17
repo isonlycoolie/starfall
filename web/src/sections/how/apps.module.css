@@ -1,0 +1,64 @@
+.apps {
+  --k: 0.66;
+  position: absolute;
+  inset: 0;
+  font-family: "Segoe UI Variable Text", "Segoe UI", var(--font-inter), sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+/* Low and to the right, so the colour of the card stays in sight above it and beside it. */
+.app {
+  position: absolute;
+  left: 11%;
+  top: 14%;
+  width: 1px;
+  height: 1px;
+  scale: var(--k);
+  transform-origin: 0 0;
+  opacity: 0;
+  translate: 56px 40px;
+}
+.app > div {
+  position: relative;
+  width: 1280px;
+  height: 800px;
+}
+.app[data-front="true"] {
+  z-index: 1;
+  opacity: 1;
+  translate: 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app {
+    transition:
+      opacity 180ms,
+      translate 0ms 180ms;
+  }
+  .app[data-front="true"] {
+    transition:
+      opacity 260ms 60ms,
+      translate 560ms 60ms var(--ease);
+  }
+}
+.companion {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 22px;
+  translate: -50% 0;
+}
+@media (min-width: 560px) and (max-width: 900px) {
+  .apps {
+    --k: 0.72;
+  }
+}
+@media (max-width: 559px) {
+  .apps {
+    --k: 0.58;
+  }
+  .companion {
+    bottom: 16px;
+    zoom: 0.86;
+  }
+}

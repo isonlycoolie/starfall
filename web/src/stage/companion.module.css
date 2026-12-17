@@ -1,0 +1,103 @@
+.card {
+  --raised: #fff;
+  --edge: #dedede;
+  --text: #0d0d0d;
+  --dim: #5d5d5d;
+  --pale: #737373;
+  width: max-content;
+  overflow: hidden;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 29px;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.22);
+  font-family: var(--font-inter), sans-serif;
+  letter-spacing: -0.006em;
+  text-align: left;
+}
+.card[data-open="true"] {
+  border-radius: 22px;
+}
+.card[data-asks="true"] {
+  border-color: #a9c3ff;
+}
+.card[data-dark="true"] {
+  --raised: #303030;
+  --edge: #3d3d3d;
+  --text: #ececec;
+  --dim: #a3a3a3;
+  --pale: #9a9a9a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card {
+    transition:
+      width 260ms var(--ease),
+      height 260ms var(--ease),
+      background-color 200ms;
+  }
+}
+.inside {
+  width: max-content;
+  max-width: 420px;
+}
+.card[data-open="true"] .inside {
+  width: 420px;
+}
+/* It keeps its width while words come and go. */
+.card[data-open="false"][data-tells="true"] .inside {
+  width: 338px;
+}
+.said {
+  padding: 18px 20px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 56px;
+  height: 56px;
+  padding-inline: 14px;
+}
+.row:has(.words, .heard, .hint) {
+  padding-right: 20px;
+}
+.row > svg {
+  flex: none;
+  color: var(--dim);
+}
+.row > svg + svg,
+.clock + svg {
+  margin-left: 6px;
+}
+/* Of a long sentence, the newest words are the ones to see. */
+.heard {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.heard::after {
+  content: "";
+  flex: 1;
+}
+.words,
+.hint {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.hint {
+  color: var(--pale);
+  font-size: 14px;
+}
+.clock {
+  color: var(--pale);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

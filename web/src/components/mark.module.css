@@ -1,0 +1,100 @@
+.mark {
+  flex: none;
+  overflow: visible;
+  fill: var(--mark);
+}
+.ring {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 7.2;
+  stroke-linecap: round;
+}
+.swell,
+.turn,
+.star {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+}
+.star {
+  transform-origin: 76.5px 23.5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark[data-mood="resting"] .turn {
+    animation: sway 9.6s ease-in-out infinite;
+  }
+  .mark[data-mood="resting"] .swell {
+    animation: breathe 4.8s ease-in-out infinite;
+  }
+  .mark[data-mood="resting"] .star {
+    animation: twinkle 4.8s ease-in-out infinite;
+  }
+  .mark[data-mood="working"] .turn {
+    --by: 14deg;
+    animation: sway 3.2s ease-in-out infinite;
+  }
+  .mark[data-mood="working"] .swell {
+    animation: breathe 2.2s ease-in-out infinite;
+  }
+  .mark[data-mood="working"] .star {
+    animation: twinkle 2.2s ease-in-out infinite;
+  }
+  .mark[data-mood="thinking"] .turn {
+    animation: circle 1.4s linear infinite;
+  }
+  .mark[data-mood="listening"] .swell {
+    animation: hear 1.3s ease-in-out infinite;
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: var(--by, 9deg);
+  }
+  75% {
+    rotate: calc(-1 * var(--by, 9deg));
+  }
+}
+@keyframes breathe {
+  50% {
+    scale: 0.94;
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    scale: 1.1;
+  }
+  50% {
+    scale: 0.9;
+  }
+}
+@keyframes circle {
+  to {
+    rotate: 360deg;
+  }
+}
+/* As loud as someone talking: never the same twice in a row. */
+@keyframes hear {
+  0%,
+  100% {
+    scale: 0.96;
+  }
+  14% {
+    scale: 1.1;
+  }
+  28% {
+    scale: 1;
+  }
+  44% {
+    scale: 1.14;
+  }
+  60% {
+    scale: 0.98;
+  }
+  78% {
+    scale: 1.07;
+  }
+}
