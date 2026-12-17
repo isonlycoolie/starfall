@@ -44,6 +44,11 @@ export component IconButton inherits Rectangle {
     // The one thing to press: filled, with the icon cut out.
     in property <bool> strong;
     in property <bool> enabled: true;
+    // A microphone that is open shows how loud it hears.
+    in property <bool> open;
+    in property <float> voice;
+    property <float> loud: root.voice;
+    animate loud { duration: 110ms; }
     callback clicked;
     width: 32px;
     height: 32px;
@@ -54,6 +59,12 @@ export component IconButton inherits Rectangle {
     accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
+    if root.open: Rectangle {
+        width: 26px + 10px * root.loud;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.mark.with-alpha(0.14);
+    }
     Icon {
         source: root.icon;
         width: root.icon-size;

@@ -20,7 +20,7 @@ export component Logo inherits Rectangle {
     property <length> size: min(root.width, root.height);
     property <float> swell: (root.mood == Mood.still ? 1 : 0.94 + 0.06 * root.breath) + 0.14 * root.heard;
     property <float> heard: root.voice;
-    animate heard { duration: 90ms; easing: ease-out; }
+    animate heard { duration: 110ms; }
     property <length> radius: root.size * 0.375 * root.swell;
     property <angle> gap: 38deg;
     property <length> star: root.size * (root.mood == Mood.still ? 0.44 : 0.40 + 0.10 * root.breath);
