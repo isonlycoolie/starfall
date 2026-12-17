@@ -41,3 +41,48 @@ pub fn replace(package: &[u8], version: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn unpack(package: &[u8], to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join(r"System32\tar.exe");
+    let mut tar = quietly(Command::new(tar).args(["-xzf", "-", "-C"]).arg(to).stdin(Stdio::piped()))
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let given = tar.stdin.take().map(|mut i| i.write_all(package));
+    let ended = tar.wait().map_err(|e| e.to_string())?;
+    if ended.success() && matches!(given, Some(Ok(()))) {
+        Ok(())
+    } else {
+        Err("it could not be unpacked".into())
+    }
+}
+
+fn swap(program: &Path, new: &Path, folder: &Path) -> Result<(), String> {
+    if !new.is_file() {
+        return Err("the new version is incomplete".into());
+    }
+    let old = folder.join(format!("{OLD}-{}.exe", std::process::id()));
+    let _ = remove_file(&old);
+    rename(program, &old).map_err(|e| e.to_string())?;
+    rename(new, program).map_err(|e| {
+        let _ = rename(&old, program);
+        e.to_string()
+    })
+}
+
+/// The old one can only go once it has ended.
+pub fn tidy() {
+    let Some(folder) = program().and_then(|p| p.parent().map(Path::to_owned)) else { return };
+    let files = || std::fs::read_dir(&folder).into_iter().flatten().flatten();
+    for _ in 0..20 {
+        let left = files().filter(|f| f.file_name().to_string_lossy().starts_with(OLD));
+        if left.filter(|f| remove_file(f.path()).is_err()).count() == 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500))
+    }
+}
+
+/// `program` as it was before it was renamed.
+pub fn start_again(program: &Path) {
+    let _ = Command::new(program).spawn();
+}
