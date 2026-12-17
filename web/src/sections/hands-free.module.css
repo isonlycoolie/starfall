@@ -75,3 +75,97 @@
   margin-top: 26px;
   padding-inline: 6px;
 }
+/* All of them take the same place, so nothing below moves when they change. */
+.words {
+  display: grid;
+  flex: 1;
+}
+.words > div {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 32px;
+  visibility: hidden;
+  opacity: 0;
+}
+.words > div[data-open="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+.words h3 {
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.12;
+  letter-spacing: -0.038em;
+  text-wrap: balance;
+}
+.words p {
+  max-width: 470px;
+  color: var(--soft);
+  font-size: 18px;
+  line-height: 1.5;
+  letter-spacing: -0.014em;
+}
+.pause {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--ink);
+}
+.pause:hover {
+  background: var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo {
+    transition:
+      width 900ms var(--ease),
+      border-radius 900ms var(--ease);
+  }
+  .photo img {
+    transition: translate 900ms var(--ease);
+  }
+  .photo[aria-expanded="true"] span {
+    transition: opacity 300ms 450ms;
+  }
+  .words > div[data-open="true"] {
+    transition: opacity 400ms 200ms;
+  }
+}
+@media (max-width: 680px) {
+  .all {
+    --slice: 34px;
+    --gap: 6px;
+  }
+  .photos {
+    height: 420px;
+  }
+  .photo {
+    border-radius: 17px;
+  }
+  .photo[aria-expanded="true"] {
+    border-radius: 26px;
+  }
+  .photo span {
+    left: 12px;
+    bottom: 12px;
+    max-width: calc(var(--large) - 24px);
+    padding: 10px 16px 10px 11px;
+    border-radius: 20px;
+    font-size: 15px;
+  }
+  .below {
+    gap: 12px;
+    margin-top: 20px;
+    padding-inline: 2px;
+  }
+  .words > div {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+  .words p {
+    font-size: 17px;
+  }
+}
