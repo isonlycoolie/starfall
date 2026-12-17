@@ -1,6 +1,6 @@
 //! sherpa-onnx, loaded when it is needed: it finds where someone speaks, and turns that into words.
 use super::{PIECE, RATE};
-use crate::machine::library::{self, VOICE};
+use crate::machine::library::{self, PLACES, VOICE};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr::null;
@@ -92,7 +92,8 @@ fn text(path: &Path) -> Result<CString, String> {
 /// The voice comes with the program: in the folder beside it, or one further up while it is being developed.
 fn folder() -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?;
-    program.ancestors().skip(1).take(2).map(|f| f.join("voice")).find(|f| f.join("engine.txt").is_file())
+    let near = program.ancestors().skip(1).take(2);
+    near.flat_map(|f| PLACES.iter().map(move |p| f.join(p))).find(|f| f.join("engine.txt").is_file())
 }
 
 // It may be read in by one thread and used by another, never by two at once.
