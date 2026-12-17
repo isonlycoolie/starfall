@@ -117,3 +117,64 @@
   vertical-align: -3px;
   background: #1f1f1f;
 }
+.page {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #fff;
+}
+.new {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  height: 100%;
+  padding-top: 130px;
+  color: #1f1f1f;
+}
+.corner {
+  position: absolute;
+  inset: 16px 20px auto auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-family: Arial, sans-serif;
+  font-size: 13px;
+}
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 580px;
+  height: 48px;
+  margin-top: 40px;
+  padding-inline: 20px;
+  border-radius: 24px;
+  box-shadow: 0 1px 6px rgb(32 33 36 / 0.22);
+  color: #5f6368;
+  font-size: 15px;
+}
+.ask span {
+  flex: 1;
+}
+.shortcuts {
+  display: flex;
+  gap: 32px;
+  margin-top: 34px;
+  font-size: 12px;
+}
+.shortcuts span {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 80px;
+}
+.shortcuts i {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #edf2fa;
+  font-style: normal;
+  font-size: 20px;
+}
