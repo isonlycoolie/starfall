@@ -1,8 +1,9 @@
 //! The thread that does the work, so the window never waits.
-use crate::brain::{Choice, Pool};
+use crate::brain::{Choice, Kind, Pool, Trouble};
 use crate::crew::{Event, Mail, Outcome, Report, Session, RULES};
-use crate::hand::Hand;
+use crate::hand::{person, Hand};
 use crate::machine::Point;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
@@ -14,11 +15,13 @@ enum Order {
     Ask(usize, String),
     Ahead(String),
     StartOver,
-    Use(Choice),
+    /// Also if nothing about it changed: the person did something to make it work.
+    Use(Choice, bool),
 }
 
 /// Each belongs to a question, by its number.
 pub enum News {
+    Begun(usize),
     Step(usize, String),
     Ended(usize, Outcome, Report),
 }
@@ -30,18 +33,26 @@ type OnMove = Arc<dyn Fn(Point, Point) + Send + Sync>;
 pub struct Engine {
     orders: mpsc::Sender<Order>,
     mail: Arc<Mail>,
+    /// The only question that still counts.
+    wanted: Arc<AtomicUsize>,
 }
 
 impl Engine {
     pub fn start(choice: Choice, tell: Tell, on_move: OnMove) -> Engine {
         let (send, orders) = mpsc::channel();
         let mail = Arc::<Mail>::default();
-        let theirs = mail.clone();
-        std::thread::spawn(move || work(orders, choice, theirs, tell, on_move));
-        Engine { orders: send, mail }
+        let (theirs, wanted) = (mail.clone(), Arc::<AtomicUsize>::default());
+        let counts = wanted.clone();
+        std::thread::spawn(move || work(orders, choice, theirs, counts, tell, on_move));
+        Engine { orders: send, mail, wanted }
     }
     pub fn ask(&self, number: usize, words: String) {
+        self.wanted.store(number, SeqCst);
         let _ = self.orders.send(Order::Ask(number, words));
+    }
+    /// They do not want it any more, also if it has not begun.
+    pub fn forget(&self) {
+        self.wanted.store(0, SeqCst)
     }
     /// What is being said right now. What is safe may begin before the sentence is over.
     pub fn ahead(&self, words: String) {
@@ -56,7 +67,11 @@ impl Engine {
         let _ = self.orders.send(Order::StartOver);
     }
     pub fn choose(&self, choice: Choice) {
-        let _ = self.orders.send(Order::Use(choice));
+        let _ = self.orders.send(Order::Use(choice, false));
+    }
+    /// Starts the AI again, after the person did something to make it work.
+    pub fn renew(&self, choice: Choice) {
+        let _ = self.orders.send(Order::Use(choice, true));
     }
 }
 
@@ -70,12 +85,32 @@ fn recall(past: &[(String, String)]) -> String {
     format!("\nEARLIER IN THIS CONVERSATION\n{}", recent.iter().map(line).collect::<String>())
 }
 
-fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Tell, on_move: OnMove) {
-    let mut pool = Pool::new(choice, &RULES, 1);
-    let asked = Arc::new(AtomicUsize::new(0));
-    let begin = |pool: &Arc<Pool>| {
-        let mut hand = Hand::new(GLIDE);
-        let on_move = on_move.clone();
+/// What does the work, for as long as nothing in it breaks.
+struct Work {
+    pool: Arc<Pool>,
+    mail: Arc<Mail>,
+    tell: Tell,
+    on_move: OnMove,
+    asked: Arc<AtomicUsize>,
+    wanted: Arc<AtomicUsize>,
+    session: Option<Session>,
+    past: Vec<(String, String)>,
+    /// The AI does not know the past yet.
+    fresh: bool,
+}
+
+/// Whatever breaks inside of it ends only what was asked, not starfall.
+fn safely<T>(act: impl FnOnce() -> T) -> Result<T, Trouble> {
+    catch_unwind(AssertUnwindSafe(act)).map_err(|e| {
+        let words = e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string()));
+        Trouble::new(Kind::Crashed, words.unwrap_or_default())
+    })
+}
+
+impl Work {
+    fn begin(&mut self) -> Result<(), Trouble> {
+        let mut hand = Hand::new(GLIDE)?;
+        let on_move = self.on_move.clone();
         hand.on_move = Some(Box::new(move |from, to| on_move(from, to)));
         let (tell, asked) = (tell.clone(), asked.clone());
         let steps = move |e: Event| {
