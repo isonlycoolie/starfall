@@ -6,11 +6,12 @@ use super::own_key::OwnKey;
 use super::permissions::are_missing;
 use super::settings::Settings;
 use super::star::Star;
+use super::updating::Updating;
 use super::{App, Companion, Message, Page, Tray};
 use crate::crew::{Outcome, Report};
 use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
-use crate::machine::{own_window as window, shortcut};
+use crate::machine::{own_window as window, replace, shortcut};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -40,6 +41,7 @@ pub(super) struct Home {
     pub spoken: Spoken,
     pub own_key: OwnKey,
     pub listening: Listening,
+    pub updating: Updating,
     said: Rc<VecModel<Message>>,
     /// The question being worked on: its number and when it began.
     began: RefCell<Option<(usize, Instant)>>,
@@ -63,6 +65,7 @@ pub(super) fn on_window(act: impl FnOnce(&Rc<Home>) + Send + 'static) {
 
 pub fn run() -> Result<(), slint::PlatformError> {
     use_real_pixels();
+    let program = std::env::current_exe();
     let (app, companion, tray, settings) = (App::new()?, Companion::new()?, Tray::new()?, Settings::load());
     crate::sight::allow(settings.pictures);
     let star = Star::start(settings.star);
@@ -85,6 +88,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         spoken: Default::default(),
         own_key: Default::default(),
         listening,
+        updating: Default::default(),
         said,
         began: Default::default(),
         asked: Default::default(),
@@ -95,6 +99,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     home.connect_companion();
     home.connect_settings();
     home.connect_permissions();
+    home.connect_updates();
     home.refresh_settings();
     tray.on_open(|| on_window(|h| h.open()));
     tray.on_quit(|| drop(slint::quit_event_loop()));
@@ -112,7 +117,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
     }
     window::when_opened_again(|| on_window(|h| h.open()));
     home.open();
-    slint::run_event_loop_until_quit()
+    let ended = slint::run_event_loop_until_quit();
+    // Last of all, so that only one of us is there.
+    if let (true, Ok(program)) = (home.updating.again.get(), program) {
+        replace::start_again(&program)
+    }
+    ended
 }
 
 fn seconds(s: f64) -> SharedString {

@@ -9,6 +9,7 @@ mod own_key;
 mod permissions;
 mod settings;
 pub(crate) mod star;
+mod updating;
 
 slint::include_modules!();
 

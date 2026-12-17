@@ -49,4 +49,55 @@ impl Home {
             }
         });
     }
+
+    fn offer(&self, update: Update) {
+        self.app.set_version_says(format!("{} is out", update.version).into());
+        if self.updating.later.get().is_some_and(|l| l.elapsed() < LATER) || self.app.get_update_busy() {
+            return;
+        }
+        let lines: Vec<SharedString> = update.news.iter().map(SharedString::from).collect();
+        let ready = update.is_ours_to_do();
+        self.app.set_news(News {
+            version: update.version.clone().into(),
+            lines: ModelRc::new(VecModel::from(lines)),
+            note: if ready { replace::NOTE } else { "" }.into(),
+            ready,
+        });
+        *self.updating.found.borrow_mut() = Some(update);
+        self.app.set_update_offered(true)
+    }
+
+    fn update(&self) {
+        let Some(update) = self.updating.found.borrow().clone() else { return };
+        if !update.is_ours_to_do() || !self.app.get_update_wrong().is_empty() {
+            show_page(PAGE);
+            return self.app.invoke_update_later();
+        }
+        self.app.set_update_busy(true);
+        std::thread::spawn(move || {
+            let done = update.install();
+            on_window(move |h| {
+                h.app.set_update_busy(false);
+                match done {
+                    Ok(()) => {
+                        h.updating.again.set(true);
+                        let _ = slint::quit_event_loop();
+                    }
+                    Err(e) => {
+                        eprintln!("the update did not work: {e}");
+                        h.app.set_update_wrong("That did not work. You can download it instead.".into())
+                    }
+                }
+            })
+        });
+    }
+}
+
+fn find() {
+    let found = look().and_then(|u| u.map(|u| u.prepare().map(|_| u)).transpose());
+    on_window(|h| match found {
+        Ok(Some(update)) => h.offer(update),
+        Ok(None) => h.app.set_version_says("The newest there is".into()),
+        Err(_) => h.app.set_version_says("Could not look for a new one".into()),
+    })
 }
