@@ -54,3 +54,56 @@ Simple requests such as “scroll down” or “click Save, then press Enter” 
 
 While it works, you can speak again to correct it, add to the job or stop it. The details are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Get started
+
+starfall is at version 0.1.0 and has no published release yet, so for now you build it from source. Downloads for Windows and Mac will appear on the [releases page](https://github.com/isonlycoolie/starfall/releases).
+
+### Windows 11
+
+You need [Rust](https://rustup.rs) and [Zig](https://ziglang.org/download/). Visual Studio is not required.
+
+```powershell
+git clone https://github.com/isonlycoolie/starfall
+cd starfall
+rustup toolchain install 1.99.1-x86_64-pc-windows-gnu
+scripts\build.ps1
+scripts\voice.ps1
+target\release\starfall.exe
+```
+
+`voice.ps1` downloads the speech model once, about half a gigabyte, and verifies every file. Leave it out if you only want to type.
+
+### Mac with Apple silicon
+
+You need macOS 13 or later, Rust 1.95 or later and the Xcode command line tools.
+
+```bash
+git clone https://github.com/isonlycoolie/starfall
+cd starfall
+bash scripts/package.sh
+open target/package/starfall.app
+```
+
+On first start, allow Accessibility when macOS asks. starfall needs it to read and use your apps. Microphone and Screen Recording are optional.
+
+### Connect your AI
+
+Choose one in Settings:
+
+- **Claude.** Install Claude Code and sign in to it once.
+- **ChatGPT.** Install Codex and sign in to it once.
+- **Your own key.** OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, or any address that speaks the OpenAI format.
+- **On your computer.** Ollama or LM Studio. No key is needed.
+
+starfall never sees your Claude or ChatGPT login. Your provider’s own limits and prices apply.
+
+### From the command line
+
+The same build includes a command line version:
+
+```powershell
+target\release\starfall-cli.exe go "what version of Windows is this"
+```
+
+`starfall-cli state "window title"` prints what your AI would be told about a window.
+
