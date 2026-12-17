@@ -5,6 +5,7 @@ use std::process::Command;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
@@ -24,7 +25,7 @@ pub fn path() -> Vec<PathBuf> {
 }
 
 /// A text from the registry, with the %NAMES% in it filled in.
-fn registered(root: HKEY, key: PCWSTR, name: PCWSTR) -> Option<String> {
+pub(super) fn registered(root: HKEY, key: PCWSTR, name: PCWSTR) -> Option<String> {
     let mut size = 0;
     unsafe { RegGetValueW(root, key, name, RRF_RT_REG_SZ, None, None, Some(&mut size)) }.ok().ok()?;
     let mut text = vec![0u16; size as usize / 2 + 1];
@@ -37,6 +38,17 @@ fn registered(root: HKEY, key: PCWSTR, name: PCWSTR) -> Option<String> {
 /// Where programs keep what they remember about a person.
 pub fn keeps() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(PathBuf::from)
+}
+
+/// How much more memory programs may use, in MB.
+pub fn free_memory() -> u64 {
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    let known = unsafe { GlobalMemoryStatusEx(&mut m) }.is_ok();
+    if known {
+        m.ullAvailPageFile >> 20
+    } else {
+        u64::MAX
+    }
 }
 
 /// It will not open a console window.

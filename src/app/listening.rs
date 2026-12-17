@@ -1,14 +1,24 @@
 //! One long conversation by voice: the microphone stays open, and every sentence goes where it belongs.
 use super::hearing::Hearing;
+use super::helping::labels;
 use super::home::{on_window, Home};
+use super::Page;
+use crate::brain::Trouble;
 use crate::hand::person;
-use crate::voice::{Heard, Voice};
+use crate::machine::{mic, permissions};
+use crate::voice::{self, Heard, State, Voice};
 use slint::{Timer, TimerMode};
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 /// So many levels make one movement: about 100 ms. Something that gets a new goal with every picture never gets there.
 const LEVELS: u8 = 3;
+/// While the settings are open, so that they are right again as soon as something was put right.
+const CHECK: Duration = Duration::from_secs(2);
+
+/// How often to look whether the microphone was allowed, and how many times.
+const ALLOWED: Duration = Duration::from_secs(1);
+const TIMES: u32 = 180;
 
 #[derive(Default)]
 pub struct Listening {
@@ -17,6 +27,11 @@ pub struct Listening {
     /// The loudest since the last time it was shown, and how often it was heard since.
     loudest: Cell<(f32, u8)>,
     tuck: Timer,
+    checks: Timer,
+    allowed: Timer,
+    asked: Cell<u32>,
+    /// What keeps the voice from beginning, if anything does.
+    wrong: RefCell<Option<Trouble>>,
 }
 
 /// Said on its own this means now, without asking any AI.
@@ -27,12 +42,72 @@ fn means_stop(words: &str) -> bool {
 }
 
 impl Home {
+    pub fn connect_listening(&self) {
+        self.app.on_voice_help(|i| {
+            on_window(move |h| {
+                let wrong = h.listening.wrong.borrow().clone();
+                if let Some((t, fix)) = wrong.as_ref().and_then(|t| Some((t, t.fixes().get(i as usize)?))) {
+                    h.help(*fix, t)
+                }
+            })
+        });
+        self.listening.checks.start(TimerMode::Repeated, CHECK, || on_window(|h| h.check_voice()))
+    }
+    /// Can the voice begin? Nobody is listened to for this.
+    pub fn check_voice(&self) {
+        if self.app.get_page() != Page::Settings {
+            return;
+        }
+        let loaded = self.is_listening();
+        std::thread::spawn(move || {
+            let found = voice::check(loaded);
+            on_window(move |h| h.show_voice(found))
+        });
+    }
+    fn show_voice(&self, found: Result<String, Trouble>) {
+        let says = match &found {
+            Ok(name) => format!("Ready, through {name}"),
+            Err(t) => t.sentence(),
+        };
+        self.app.set_voice_says(says.into());
+        let wrong = found.err();
+        if *self.listening.wrong.borrow() != wrong {
+            self.app.set_voice_fixes(wrong.as_ref().map(|t| labels(t, t.fixes())).unwrap_or_default());
+            *self.listening.wrong.borrow_mut() = wrong
+        }
+    }
+
+    /// Opens the place where the person allows it. Someone who wanted to speak need not press anything again.
+    pub fn ask_for_microphone(&self) {
+        permissions::show_microphone();
+        if self.app.get_page() == Page::Settings {
+            return;
+        }
+        self.note("Waiting until you allow the microphone");
+        self.listening.asked.set(0);
+        self.listening.allowed.start(TimerMode::Repeated, ALLOWED, || on_window(|h| h.is_allowed_now()))
+    }
+    fn is_allowed_now(&self) {
+        let asked = &self.listening.asked;
+        asked.set(asked.get() + 1);
+        if !self.listening.allowed.running() {
+            return;
+        }
+        if mic::available().is_ok() {
+            self.listen()
+        } else if asked.get() > TIMES {
+            self.listening.allowed.stop();
+            self.note("")
+        }
+    }
     /// The microphone button: on until it is pressed again.
     pub fn listen(&self) {
         if self.is_listening() {
             return self.stop_listening();
         }
-        self.note("Getting ready to listen");
+        self.listening.allowed.stop();
+        self.close_notice();
+        self.note(&State::Loading(0).words());
         *self.listening.voice.borrow_mut() = Some(Voice::start(|heard| on_window(move |h| h.heard(heard))))
     }
     pub fn is_listening(&self) -> bool {
@@ -53,9 +128,10 @@ impl Home {
         self.companion.set_voice(0.0);
         self.refresh_mood()
     }
-    /// Something about the voice itself, where one would write.
+    /// What the voice is doing, where one would write.
     fn note(&self, words: &str) {
-        self.app.set_voice_note(words.into())
+        self.app.set_voice_note(words.into());
+        self.companion.set_voice_note(words.into())
     }
 
     fn heard(&self, heard: Heard) {
@@ -64,10 +140,8 @@ impl Home {
             return;
         }
         match heard {
-            Heard::Ready => {
-                self.note("");
-                self.show_listening(true)
-            }
+            Heard::Open => self.show_listening(true),
+            Heard::State(state) => self.note(&state.words()),
             Heard::Level(l) => {
                 let (loudest, times) = self.listening.loudest.get();
                 let (loudest, times) = (loudest.max(l), times + 1);

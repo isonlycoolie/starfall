@@ -29,9 +29,14 @@ pub enum Kind {
     Crashed,
     NoMicrophone,
     Microphone,
+    /// The person, or who looks after the computer, does not let programs hear them.
+    Blocked,
+    Muted,
     /// It is open, but nothing at all comes from it.
     Silent,
     Voice,
+    /// The voice does not fit into what is free.
+    Memory,
     /// The last thing is still being ended, since a program does not answer.
     Stuck,
     /// What the person chose could not be written down.
@@ -66,6 +71,10 @@ pub enum Fix {
     Again,
     Settings,
     Microphone,
+    /// Where the microphone is chosen and made louder.
+    Sound,
+    /// Try to listen again.
+    Listen,
     Download,
     /// Start starfall again.
     Restart,
@@ -133,10 +142,13 @@ impl Trouble {
             Kind::Gone => format!("{who} stopped in the middle of it. Trying again usually helps."),
             Kind::Crashed => "Something went wrong in starfall. It is ready again.".into(),
             Kind::NoMicrophone => "No microphone was found. Connect one, then try again.".into(),
-            Kind::Microphone => {
-                "The microphone could not be opened. Another program may use it, or it is blocked.".into()
+            Kind::Microphone => "The microphone could not be opened. Another program may be using it.".into(),
+            Kind::Blocked => "Allow your microphone, so that starfall can hear you.".into(),
+            Kind::Muted => "Your microphone is muted. Turn it on, then try again.".into(),
+            Kind::Silent => "No sound comes from your microphone. It may be off, or the wrong one is chosen.".into(),
+            Kind::Memory => {
+                "There is too little free memory for the voice. Close some programs, then try again.".into()
             }
-            Kind::Silent => "Nothing comes from your microphone. It may be off or blocked.".into(),
             Kind::Stuck => "A program on your computer does not answer, so starfall still waits for it.".into(),
             Kind::Voice => "The voice part is missing or damaged. Install starfall again to speak to it.".into(),
             Kind::Unsaved => "Your settings could not be saved. They last until you close starfall.".into(),
@@ -156,7 +168,9 @@ impl Trouble {
             Kind::Long => &[Again],
             Kind::Slow | Kind::Other => &[Again, Settings, Details],
             Kind::Gone | Kind::Crashed => &[Again, Details],
-            Kind::NoMicrophone | Kind::Microphone | Kind::Silent => &[Microphone],
+            Kind::NoMicrophone | Kind::Microphone | Kind::Silent | Kind::Muted => &[Sound, Listen],
+            Kind::Blocked => &[Microphone],
+            Kind::Memory => &[Listen],
             Kind::Stuck => &[Again, Restart],
             Kind::Voice => &[Download],
             Kind::Unsaved => &[Details],
@@ -169,7 +183,7 @@ impl Trouble {
             Fix::Get if self.kind == Kind::Broken => format!("Update {}", self.program()),
             Fix::Get => format!("Get {}", self.program()),
             Fix::Choose => "Choose the program".into(),
-            Fix::Again => "Try again".into(),
+            Fix::Again | Fix::Listen => "Try again".into(),
             Fix::Settings => match self.kind {
                 Kind::Unset => "Connect an AI",
                 Kind::BadKey => "Paste the key",
@@ -177,7 +191,8 @@ impl Trouble {
                 _ => "Use another AI",
             }
             .into(),
-            Fix::Microphone => "Microphone settings".into(),
+            Fix::Microphone => "Allow the microphone".into(),
+            Fix::Sound => "Sound settings".into(),
             Fix::Download => "Get starfall again".into(),
             Fix::Restart => "Restart starfall".into(),
             Fix::Details => "Copy details".into(),
@@ -236,7 +251,7 @@ impl From<&str> for Trouble {
 mod tests {
     use super::*;
 
-    const ALL: [Kind; 23] = [
+    const ALL: [Kind; 26] = [
         Kind::Unset,
         Kind::Missing,
         Kind::Broken,
@@ -254,7 +269,10 @@ mod tests {
         Kind::Crashed,
         Kind::NoMicrophone,
         Kind::Microphone,
+        Kind::Blocked,
+        Kind::Muted,
         Kind::Silent,
+        Kind::Memory,
         Kind::Stuck,
         Kind::Voice,
         Kind::Unsaved,

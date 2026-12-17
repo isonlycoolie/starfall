@@ -33,6 +33,8 @@ component Row inherits HorizontalLayout {
     in property <string> note;
     padding-left: 16px;
     padding-right: 16px;
+    padding-top: 10px;
+    padding-bottom: 10px;
     spacing: 16px;
     min-height: 56px;
     VerticalLayout {
@@ -40,7 +42,7 @@ component Row inherits HorizontalLayout {
         alignment: center;
         spacing: 3px;
         Words { text: root.name; }
-        if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; overflow: elide; }
+        if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
     }
     VerticalLayout { alignment: center; @children }
 }
@@ -120,6 +122,9 @@ export component Settings inherits Rectangle {
     in property <bool> pictures;
     in property <bool> ahead;
     in property <string> shortcut;
+    // Whether the voice can begin, found out by itself while this page is open. The buttons help if it cannot.
+    in property <string> voice-says;
+    in property <[string]> voice-fixes;
     in-out property <string> address;
     in-out property <string> key;
     in-out property <string> api-model;
@@ -138,6 +143,7 @@ export component Settings inherits Rectangle {
     callback choose-account(int);
     callback choose-effort(int);
     callback look-for-update;
+    callback voice-help(int);
     callback choose-service(int);
     callback choose-api-model(int);
     callback search-models(string);
@@ -282,6 +288,15 @@ export component Settings inherits Rectangle {
 
             Title { text: "How it works"; }
             Card {
+                Row {
+                    name: "Voice";
+                    note: root.voice-says;
+                    if root.voice-fixes.length > 0: TextButton {
+                        text: root.voice-fixes[0];
+                        clicked => { root.voice-help(0); }
+                    }
+                }
+                Line { }
                 Row {
                     name: "Look";
                     Choice {

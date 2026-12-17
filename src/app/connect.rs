@@ -64,7 +64,8 @@ impl Home {
         app.on_page_changed(|| {
             on_window(|h| {
                 if h.app.get_page() == Page::Settings {
-                    h.look_for_ai(false)
+                    h.look_for_ai(false);
+                    h.check_voice()
                 }
             })
         });

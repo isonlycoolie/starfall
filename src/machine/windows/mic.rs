@@ -1,6 +1,11 @@
 //! The person's microphone, as 16 kHz samples. Windows does the conversion.
+use super::permissions::may_hear;
 use std::ffi::c_void;
 use std::ptr::null_mut;
+use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::System::Com::*;
 
 use crate::brain::{Kind, Trouble};
 use crate::voice::{PIECE, RATE};
@@ -43,6 +48,28 @@ const ANY_DEVICE: u32 = u32::MAX;
 const DONE: u32 = 1;
 const SIZE: u32 = size_of::<Header>() as u32;
 
+#[derive(Default)]
+pub struct About {
+    /// As Windows calls it.
+    pub name: Option<String>,
+    /// Switched off, or turned down to nothing.
+    pub muted: bool,
+}
+
+/// What Windows knows about the microphone that is used.
+pub fn about() -> About {
+    let ask = || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let mic = all.GetDefaultAudioEndpoint(eCapture, eConsole)?;
+        let volume: IAudioEndpointVolume = mic.Activate(CLSCTX_ALL, None)?;
+        let muted = volume.GetMute()?.as_bool() || volume.GetMasterVolumeLevelScalar()? < 0.01;
+        let name = mic.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)?.to_string();
+        windows::core::Result::Ok(About { name: Some(name).filter(|n| !n.is_empty()), muted })
+    };
+    ask().unwrap_or_default()
+}
+
 pub struct Mic {
     mic: *mut c_void,
     /// Windows holds on to both until the microphone is closed, so neither may move.
@@ -51,11 +78,19 @@ pub struct Mic {
     next: usize,
 }
 
+/// Is there one, and may we hear it?
+pub fn available() -> Result<(), Trouble> {
+    if !may_hear() {
+        return Err(Trouble::new(Kind::Blocked, ""));
+    }
+    if unsafe { waveInGetNumDevs() } == 0 {
+        return Err(Trouble::new(Kind::NoMicrophone, ""));
+    }
+    Ok(())
+}
+
 impl Mic {
     pub fn open() -> Result<Mic, Trouble> {
-        if unsafe { waveInGetNumDevs() } == 0 {
-            return Err(Trouble::new(Kind::NoMicrophone, ""));
-        }
         let rate = RATE as u32;
         let format =
             Format { tag: 1, channels: 1, rate, bytes_a_second: rate * 2, bytes_a_sample: 2, bits: 16, extra: 0 };

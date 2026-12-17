@@ -42,6 +42,11 @@ pub fn show_microphone() {
     show_page(&format!("{SETTINGS}Microphone"))
 }
 
+/// Where the microphone is chosen.
+pub fn show_sound() {
+    show_page("x-apple.systempreferences:com.apple.Sound-Settings.extension")
+}
+
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
 
 fn ask_for_control() {
