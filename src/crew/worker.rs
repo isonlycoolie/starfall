@@ -12,6 +12,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const MOST_TURNS: usize = 30;
+const TOO_LONG: &str = "This took too many steps, so starfall stopped. Ask for it in smaller parts.";
+const IDLE: &str = "The AI answered, but did nothing. Say it in other words, or choose another model.";
 
 pub struct Worker {
     pub(super) id: usize,
@@ -92,7 +94,8 @@ pub(super) fn nap(ms: u64) {
 
 impl Worker {
     pub fn new(id: usize, team: Arc<Team>) -> Result<Worker, String> {
-        let reader = Reader::new().map_err(|e| format!("{NAME} will not describe its controls: {e}"))?;
+        let reader =
+            Reader::new().map_err(|e| format!("{NAME} does not let starfall see what is in your windows: {e}"))?;
         Ok(Worker {
             id,
             team,
@@ -148,7 +151,7 @@ impl Worker {
                 return Outcome::Stopped;
             }
             if let Err(e) = said {
-                return Outcome::Failed(format!("the AI stopped: {e}"));
+                return Outcome::Failed(e);
             }
             let reading = Instant::now();
             text = match self.after(turn) {
@@ -159,7 +162,7 @@ impl Worker {
             let told = text.clone();
             (self.team.tell)(Event::Turn { worker: self.id, told, thought, read: reading.elapsed() });
         }
-        Outcome::Failed("it took too many turns".into())
+        Outcome::Failed(TOO_LONG.into())
     }
 
     fn brief(&mut self, job: &str) -> String {
@@ -216,7 +219,8 @@ impl Worker {
         let silent = !turn.acted && turn.end.is_none() && turn.failed.is_none();
         self.idle = if silent { self.idle + 1 } else { 0 };
         if self.idle > 2 {
-            return Err(Outcome::Failed(format!("the AI did not act. It said: {}", cut(&turn.prose, 300))));
+            let said = cut(&turn.prose, 300);
+            return Err(Outcome::Failed(if said.is_empty() { IDLE.into() } else { said.into() }));
         }
         if silent {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
