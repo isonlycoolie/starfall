@@ -96,3 +96,37 @@ impl Mic {
         // Without a loop of ours it calls from a thread of its own.
         if unsafe { AudioQueueNewInput(&format, on_sound, with, null(), null(), 0, &mut queue) } != 0 {
             return Err("no microphone could be opened. Check that one is connected.".into());
+        }
+        let mic = Mic { queue, heard };
+        for _ in 0..PIECES {
+            let mut b = null_mut();
+            unsafe {
+                if AudioQueueAllocateBuffer(queue, (PIECE * 2) as u32, &mut b) == 0 {
+                    AudioQueueEnqueueBuffer(queue, b, 0, null());
+                }
+            }
+        }
+        if unsafe { AudioQueueStart(queue, null()) } != 0 {
+            return Err("the microphone did not start. Check that one is connected.".into());
+        }
+        Ok(mic)
+    }
+
+    /// The next piece, once it is there.
+    pub fn read(&mut self) -> Option<[f32; PIECE]> {
+        let mut heard = self.heard.lock().unwrap();
+        if heard.len() < PIECE {
+            return None;
+        }
+        let mut out = [0.0; PIECE];
+        out.iter_mut().zip(heard.drain(..PIECE)).for_each(|(o, s)| *o = s as f32 / 32768.0);
+        Some(out)
+    }
+}
+
+impl Drop for Mic {
+    fn drop(&mut self) {
+        // Returns once nothing more is written.
+        unsafe { AudioQueueDispose(self.queue, 1) };
+    }
+}
