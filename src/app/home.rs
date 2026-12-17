@@ -326,8 +326,18 @@ impl Home {
         if self.busy() {
             person::stop();
             self.engine.forget();
+            self.forget_early();
             self.ended(Outcome::Stopped, Report::default())
         }
+    }
+    /// The same question again, for an AI that was found meanwhile. Not if they stopped it.
+    pub fn ask_now(&self) {
+        let Some((_, began)) = *self.began.borrow() else { return };
+        self.asked.set(self.asked.get() + 1);
+        *self.began.borrow_mut() = Some((self.asked.get(), began));
+        self.taken.set(true);
+        self.set_step(THINKING.into());
+        self.engine.ask(self.asked.get(), self.asking.borrow().clone())
     }
     fn hear(&self, news: News) {
         // Word of a question that was stopped may still come while the next one runs.
@@ -340,11 +350,18 @@ impl Home {
                 }
                 self.set_step(words.into())
             }
+            News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
+                self.set_step("Looking for your AI".into());
+                if !self.is_looking() {
+                    self.forget_early();
+                    self.ask_now()
+                }
+            }
             News::Ended(of, outcome, report) if now == Some(of) => self.ended(outcome, report),
             _ => {}
         }
     }
-    fn ended(&self, outcome: Outcome, report: Report) {
+    pub fn ended(&self, outcome: Outcome, report: Report) {
         // Stop was pressed: the person has already seen the end.
         let Some((_, began)) = self.began.borrow_mut().take() else { return };
         let asks = matches!(outcome, Outcome::Asks(_));

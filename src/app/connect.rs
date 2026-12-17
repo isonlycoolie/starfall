@@ -3,6 +3,7 @@ use super::home::{on_window, Home};
 use super::settings::{Settings, API, PLANS};
 use super::{Connection, Page};
 use crate::brain::{program, Choice, Fix, Kind, Plan, Trouble};
+use crate::crew::{Outcome, Report};
 use crate::machine::run::choose_program;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -33,6 +34,10 @@ pub struct Connecting {
     looked: Cell<Option<Instant>>,
     /// How many have not answered yet.
     waits: Cell<usize>,
+    /// It is not yet known what this computer has.
+    looking: Cell<bool>,
+    /// They asked before that was known, and nothing they chose is missing. It is asked once it is.
+    early: Cell<bool>,
     /// The person signs in to this one right now, for as long as this is true.
     signing: RefCell<Option<(usize, Arc<AtomicBool>)>>,
     choosing: Cell<bool>,
@@ -79,13 +84,13 @@ impl Home {
     pub fn look_for_ai(&self, again: bool) {
         let c = &self.connecting;
         c.round.set(c.round.get() + 1);
-        c.looked.set(Some(Instant::now()));
         if again {
             *c.health.borrow_mut() = Default::default();
             self.refresh_connections()
         }
         let round = c.round.get();
         c.waits.set(PLANS.len());
+        c.looking.set(true);
         if again {
             // Before any of them asks, or it would hear what was known.
             [Plan::Claude, Plan::ChatGpt].into_iter().for_each(program::look_again)
@@ -122,15 +127,52 @@ impl Home {
         } else if !picked && c.waits.get() == 0 {
             let health = c.health.borrow().clone();
             std::thread::spawn(move || {
-                let Some(choice) = best(&health) else { return };
+                let found = best(&health);
                 on_window(move |h| {
-                    if round == h.connecting.round.get() && !h.settings.borrow().picked {
+                    if round != h.connecting.round.get() {
+                        return;
+                    }
+                    if let Some(choice) = found.filter(|_| !h.settings.borrow().picked) {
                         h.take_up(choice)
                     }
+                    h.know()
                 })
             });
+            return self.refresh_connections();
         }
-        self.refresh_connections()
+        self.refresh_connections();
+        if self.health() == Health::Fine || c.waits.get() == 0 {
+            self.know()
+        }
+    }
+    /// What there is to know about this computer is known.
+    fn know(&self) {
+        self.connecting.looking.set(false);
+        self.connecting.looked.set(Some(Instant::now()));
+        if !self.connecting.early.take() {
+            return;
+        }
+        match self.health() {
+            // Asking again would only take longer to say the same.
+            Health::Wrong(t) if self.busy() && self.is_unconnected() => {
+                self.ended(Outcome::Failed(t), Report::default())
+            }
+            _ => self.ask_now(),
+        }
+    }
+    /// Is this failure only there because they asked sooner than we knew what this computer has?
+    pub fn is_early(&self, t: &Trouble) -> bool {
+        let s = self.settings.borrow();
+        let other = t.plan.is_some_and(|p| p != PLANS[s.plan]);
+        let early = t.kind == Kind::Missing && !s.picked && (self.connecting.looking.get() || other);
+        self.connecting.early.set(early);
+        early
+    }
+    pub fn is_looking(&self) -> bool {
+        self.connecting.looking.get()
+    }
+    pub fn forget_early(&self) {
+        self.connecting.early.set(false)
     }
     fn take_up(&self, choice: Choice) {
         let i = place(choice.plan);
@@ -159,7 +201,7 @@ impl Home {
         let c = &self.connecting;
         let long_ago = c.looked.get().is_none_or(|l| l.elapsed() > LOOK);
         if long_ago
-            && c.waits.get() == 0
+            && !c.looking.get()
             && c.signing.borrow().is_none()
             && self.app.window().is_visible()
             && self.is_unconnected()
