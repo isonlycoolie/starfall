@@ -82,3 +82,72 @@ fn pause(said: &str) -> Option<Action> {
     name(what).map(Action::Wait)
 }
 
+fn short(key: &str) -> &str {
+    match key {
+        "control" => "ctrl",
+        "command" => "cmd",
+        "windows" => "win",
+        "escape" => "esc",
+        "return" => "enter",
+        key => key,
+    }
+}
+
+/// Shortcuts that are the same in every program.
+fn keys(said: &str) -> Option<Action> {
+    let plain = before(said, &["it", "this", "that"]).unwrap_or(said).to_lowercase();
+    let letter = match plain.as_str() {
+        "copy" => Some('c'),
+        "paste" => Some('v'),
+        "cut" => Some('x'),
+        "select all" | "select everything" => Some('a'),
+        "save" => Some('s'),
+        _ => None,
+    };
+    if let Some(letter) = letter {
+        return Some(Action::Key(format!("{}+{letter}", keys::MAIN)));
+    }
+    let rest = after(said, &["press", "hit", "push"])?.to_lowercase().replace('+', " ");
+    let rest = rest.replace("page up", "pageup").replace("page down", "pagedown").replace("space bar", "space");
+    let is_key = |w: &&str| matches!(*w, "key" | "keys" | "arrow");
+    let sure = rest.split_whitespace().any(|w| is_key(&w));
+    let all: Vec<&str> = rest.split_whitespace().filter(|w| *w != "the" && !is_key(w)).map(short).collect();
+    let held = |w: &&str| matches!(*w, "ctrl" | "cmd" | "alt" | "option" | "shift" | "win");
+    let (key, with) = all.split_last()?;
+    // "Press home" may as well be a tab called Home.
+    let clear = sure || !with.is_empty() || matches!(*key, "enter" | "esc" | "tab" | "backspace");
+    let right = clear && !held(key) && with.iter().all(held) && all.iter().all(|k| keys::named(k).is_some());
+    right.then(|| Action::Key(all.join("+")))
+}
+
+fn press(said: &str) -> Option<Action> {
+    type Make = fn(Target) -> Action;
+    let ways: [(&[&str], Make); 3] = [
+        (&["double click", "double-click"], Action::Double),
+        (&["right click", "right-click"], Action::Right),
+        (&["click", "press", "tap", "hit", "push"], Action::Press),
+    ];
+    let (rest, make) = ways.iter().find_map(|(verbs, make)| after(said, verbs).map(|rest| (rest, make)))?;
+    let rest = after(rest, &["on"]).unwrap_or(rest);
+    name(rest).map(|n| make(Target::Name(n)))
+}
+
+/// Only what is surely meant letter by letter: "type a poem" is a wish, not a text.
+fn write(said: &str) -> Option<Action> {
+    let rest = after(said, &["type"])?;
+    if let Some(text) = rest.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+        return (!text.is_empty() && !text.contains('"')).then(|| Action::Type(text.into()));
+    }
+    (!rest.contains(' ')).then(|| name(rest))?.map(Action::Type)
+}
+
+fn go(said: &str, around: &Around) -> Option<Action> {
+    if let Some(window) = after(said, &["switch to", "go back to"]) {
+        return (around.window)(&name(window)?).map(Action::Use);
+    }
+    let rest = name(after(said, &["open up", "open", "launch", "start"])?)?;
+    let rest = after(&rest, &["app", "program"]).unwrap_or(&rest);
+    let rest = before(rest, &["app", "application", "program"]).unwrap_or(rest);
+    (around.program)(rest).map(Action::Open)
+}
+
