@@ -1,0 +1,62 @@
+.reads {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(20px, 2.6vw, 32px);
+}
+.ribbon {
+  position: relative;
+  display: flex;
+  width: 408px;
+  height: 108px;
+  padding: 10px 8px 6px;
+  border-radius: 12px;
+  background: #fff;
+  color: #1b1b1b;
+  font-family: "Segoe UI Variable Text", "Segoe UI", var(--font-inter), sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  box-shadow: 0 16px 40px rgb(10 40 120 / 0.2);
+}
+.words {
+  width: 408px;
+  padding: 14px 10px;
+  border-radius: 18px;
+  background: rgb(8 24 66 / 0.84);
+  color: #dfe9ff;
+  font-family: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.words li {
+  padding: 6px 10px;
+  border-radius: 8px;
+  opacity: 0;
+}
+.words li[data-read="true"] {
+  opacity: 1;
+}
+.words li[data-now="true"] {
+  background: rgb(120 170 255 / 0.3);
+}
+.words .window,
+.words span,
+.words em {
+  color: #a9c0ee;
+  font-style: normal;
+}
+.words em {
+  float: right;
+}
+.words b {
+  font-weight: 400;
+  color: #b4c4e6;
+}
+.words b[data-on="true"] {
+  color: #8df0b2;
+}
