@@ -64,7 +64,7 @@ fn go(mut args: Vec<String>) {
         Err(e) => return println!("{e}"),
     };
     println!("{:>6.2}s    ready", start.elapsed().as_secs_f64());
-    let (outcome, r) = session.ask(&args.join(" "));
+    let (outcome, r) = session.ask(&args.join(" "), "");
     match outcome {
         Outcome::Done(x) => println!("\n{x}"),
         Outcome::Asks(x) => println!("\nIt asks: {x}"),

@@ -56,13 +56,13 @@ impl Engine {
 }
 
 /// A new AI in the middle of a conversation is told how it went so far.
-fn recall(past: &[(String, String)], words: &str) -> String {
+fn recall(past: &[(String, String)]) -> String {
     if past.is_empty() {
-        return words.into();
+        return String::new();
     }
     let line = |(asked, said): &(String, String)| format!("they: {asked}\nyou: {said}\n");
     let recent = &past[past.len().saturating_sub(12)..];
-    format!("{words}\nEARLIER IN THIS CONVERSATION\n{}", recent.iter().map(line).collect::<String>())
+    format!("\nEARLIER IN THIS CONVERSATION\n{}", recent.iter().map(line).collect::<String>())
 }
 
 fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Tell, on_move: OnMove) {
@@ -90,12 +90,13 @@ fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Te
                 let mut current = session.take().filter(Result::is_ok).unwrap_or_else(|| begin(&pool));
                 let mut asking = words.clone();
                 let (outcome, report) = loop {
-                    let told = if fresh { recall(&past, &asking) } else { asking };
+                    let earlier = if fresh { recall(&past) } else { String::new() };
                     let ended = match &mut current {
-                        Ok(s) => s.ask(&told),
+                        Ok(s) => s.ask(&asking, &earlier),
                         Err(e) => (Outcome::Failed(e.clone()), Report::default()),
                     };
-                    fresh = false;
+                    // What was done without the AI is still news to it.
+                    fresh &= ended.1.turns == 0;
                     // Said at the very moment it finished.
                     let late = mail.take();
                     if late.is_empty() || matches!(ended.0, Outcome::Stopped | Outcome::Failed(_)) {
@@ -110,7 +111,7 @@ fn work(orders: mpsc::Receiver<Order>, choice: Choice, mail: Arc<Mail>, tell: Te
                 past.push((words, said));
                 // An AI that is gone cannot go on; the next question starts a new conversation.
                 let usable = !matches!(outcome, Outcome::Failed(_));
-                fresh = !usable;
+                fresh |= !usable;
                 session = usable.then_some(current);
                 tell(News::Ended(number, outcome, report));
             }
