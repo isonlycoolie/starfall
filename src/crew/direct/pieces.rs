@@ -79,3 +79,48 @@ pub(super) fn before<'a>(said: &'a str, ends: &[&str]) -> Option<&'a str> {
     })
 }
 
+/// Politeness and thinking aloud.
+const OPENERS: [&str; 24] = [
+    "please",
+    "ok",
+    "okay",
+    "hey",
+    "hi",
+    "so",
+    "well",
+    "um",
+    "uh",
+    "now",
+    "just",
+    "first",
+    "alright",
+    "starfall",
+    "can you",
+    "could you",
+    "would you",
+    "will you",
+    "i want you to",
+    "i need you to",
+    "go ahead",
+    "also",
+    "let's",
+    "next,",
+];
+const CLOSERS: [&str; 4] = ["please", "for me", "thanks", "thank you"];
+
+/// The request without them. "Wait" on its own only gives them time to think, unless it says for what.
+pub(super) fn bare(mut said: &str) -> &str {
+    loop {
+        let waits = || {
+            let rest = after(said, &["wait", "hold on"])?;
+            let first = rest.split_whitespace().next().unwrap_or("").to_lowercase();
+            let counts =
+                matches!(first.as_str(), "for" | "until" | "till" | "a" | "an" | "one") || first.parse::<u32>().is_ok();
+            (!counts && super::steps::number(&first).is_none()).then_some(rest)
+        };
+        match after(said, &OPENERS).or_else(waits).or_else(|| before(said, &CLOSERS)) {
+            Some(rest) => said = rest,
+            None => return said,
+        }
+    }
+}
