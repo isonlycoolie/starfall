@@ -78,3 +78,51 @@ fn one_unclear_part_leaves_all_of_it_to_the_ai() {
     ] {
         assert!(all(words).is_empty(), "{words}");
     }
+}
+#[test]
+fn keys_are_not_taken_for_buttons() {
+    assert_eq!(all("press ctrl+shift+n"), [key("ctrl+shift+n")]);
+    assert_eq!(all("hit control s"), [key("ctrl+s")]);
+    assert_eq!(all("press the down arrow"), [key("down")]);
+    assert_eq!(all("press the Home key"), [key("home")]);
+    assert_eq!(all("press Home"), [press("Home")]);
+    assert_eq!(all("copy that and paste it"), [key(&format!("{MAIN}+c")), key(&format!("{MAIN}+v"))]);
+}
+#[test]
+fn text_is_typed_only_when_it_is_surely_the_text() {
+    assert_eq!(all(r#"type "salt and pepper, please""#), [Type("salt and pepper, please".into())]);
+    assert_eq!(all("type Hello then press enter"), [Type("Hello".into()), key("enter")]);
+}
+#[test]
+fn names_keep_their_own_words() {
+    assert_eq!(all("double click on the Report"), [Double(Name("Report".into()))]);
+    assert_eq!(all("right-click Sales 2026"), [Right(Name("Sales 2026".into()))]);
+    assert_eq!(all(r#"click "Save and close""#), [press("Save and close")]);
+    assert_eq!(all("click Order now"), [press("Order now")]);
+}
+#[test]
+fn programs_and_windows_are_found_by_what_people_call_them() {
+    assert_eq!(all("open chrome"), [Open("Google Chrome".into())]);
+    assert_eq!(all("Open the Word app"), [Open("Word".into())]);
+    assert_eq!(all("open paint"), [Open("Paint".into())]);
+    assert_eq!(all("switch to Word"), [Use("Report - Word".into())]);
+    assert!(all("open the door").is_empty());
+}
+#[test]
+fn of_a_longer_wish_only_the_harmless_beginning_is_done() {
+    let begun = |words| after(None, words);
+    let word = || vec![Open("Word".into())];
+    assert_eq!(begun("open Word and write a short story"), Said { steps: word(), all: false });
+    assert_eq!(begun("open Word, click Blank document, write a story"), Said { steps: word(), all: false });
+    assert_eq!(begun("click Send and write a story"), Said { steps: vec![], all: false });
+    // It may not be meant after all.
+    assert_eq!(begun("open Word, no, I mean the other one"), Said { steps: vec![], all: false });
+    assert_eq!(begun("open Word if it is not open yet"), Said { steps: vec![], all: false });
+}
+#[test]
+fn again_repeats_what_was_done_last() {
+    assert_eq!(after(Some(&Scroll(15)), "more").steps, [Scroll(15)]);
+    assert_eq!(after(Some(&key("enter")), "Again!").steps, [key("enter")]);
+    assert!(after(Some(&key("enter")), "more").steps.is_empty());
+    assert!(after(None, "again").steps.is_empty());
+}
