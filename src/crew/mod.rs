@@ -3,6 +3,8 @@ mod act;
 mod action;
 mod aim;
 mod change;
+mod consent;
+mod direct;
 mod hold;
 mod pace;
 mod prove;

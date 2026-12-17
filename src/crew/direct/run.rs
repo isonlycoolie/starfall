@@ -90,3 +90,47 @@ impl Worker {
             self.face_the_front()?
         }
         // A program that was only just asked for may still be on its way.
+        until(8000, || {
+            self.follow();
+            self.window != 0 || self.coming.is_none() || person::stopped()
+        });
+        let name = match step {
+            Action::Press(Target::Name(n)) | Action::Double(Target::Name(n)) | Action::Right(Target::Name(n)) => n,
+            _ => return self.perform("", step),
+        };
+        if first {
+            // Whatever was read before they spoke may be out of date.
+            (self.acted, self.before) = (Instant::now(), None)
+        }
+        // What an earlier step brings up may take a moment. What is there already is there.
+        let (start, patience) = (Instant::now(), Duration::from_millis(if first { 0 } else { 2000 }));
+        let called = loop {
+            let found = self.settled().and_then(|r| only(&r, name).map(|c| c.name.clone()));
+            if found.is_some() || start.elapsed() >= patience || person::stopped() {
+                break found;
+            }
+            nap(60)
+        };
+        let target = Target::Name(called.ok_or(format!("there is not exactly one thing called {name:?}"))?);
+        self.perform(
+            "",
+            &match step {
+                Action::Double(_) => Action::Double(target),
+                Action::Right(_) => Action::Right(target),
+                _ => Action::Press(target),
+            },
+        )
+    }
+
+    /// They mean the window they are looking at. It stays theirs.
+    fn face_the_front(&mut self) -> Result<(), String> {
+        let front = open().first().copied().ok_or("there is no window")?;
+        if front != self.window {
+            (self.window, self.before, self.coming) = (front, None, None);
+            if !self.team.belongs_to(front, self.id) {
+                self.lent.insert(front);
+            }
+        }
+        Ok(())
+    }
+}
