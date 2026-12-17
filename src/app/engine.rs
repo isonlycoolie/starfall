@@ -112,67 +112,109 @@ impl Work {
         let mut hand = Hand::new(GLIDE)?;
         let on_move = self.on_move.clone();
         hand.on_move = Some(Box::new(move |from, to| on_move(from, to)));
-        let (tell, asked) = (tell.clone(), asked.clone());
+        let (tell, asked) = (self.tell.clone(), self.asked.clone());
         let steps = move |e: Event| {
             if let Event::Step { words, .. } = e {
                 tell(News::Step(asked.load(SeqCst), words))
             }
         };
-        Session::begin(pool.clone(), hand, mail.clone(), Box::new(steps))
-    };
-    // Ready before the first question, not because of it.
-    let mut session = Some(begin(&pool));
-    let (mut past, mut fresh) = (vec![], true);
-    for order in orders {
+        self.session = Some(Session::begin(self.pool.clone(), hand, self.mail.clone(), Box::new(steps))?);
+        Ok(())
+    }
+    /// Ready before the first question, not because of it. What fails now is tried again when it is needed.
+    fn prepare(&mut self) {
+        self.session = None;
+        self.fresh = true;
+        let _ = safely(|| self.begin());
+    }
+    fn ask(&mut self, words: &str) -> (Outcome, Report) {
+        if self.session.is_none() {
+            self.pool.look_again();
+            self.fresh = true;
+            if let Err(e) = self.begin() {
+                return (Outcome::Failed(e), Report::default());
+            }
+        }
+        let earlier = if self.fresh { recall(&self.past) } else { String::new() };
+        let Some(session) = &mut self.session else { return (Outcome::Stopped, Report::default()) };
+        let ended = session.ask(words, &earlier);
+        // What was done without the AI is still news to it.
+        self.fresh &= ended.1.turns == 0;
+        // An AI that is gone cannot go on; the next question starts a new conversation.
+        if matches!(ended.0, Outcome::Failed(_)) {
+            self.session = None
+        }
+        ended
+    }
+    /// Until there is nothing more to answer.
+    fn answer(&mut self, words: String) -> (Outcome, Report) {
+        let (mut asking, mut again) = (words.clone(), true);
+        let ended = loop {
+            let ended = self.ask(&asking);
+            // It ended while it waited for us, before anything was done. A new one is as good.
+            let died = matches!(&ended.0, Outcome::Failed(t) if t.kind == Kind::Gone) && ended.1.actions == 0;
+            if died && std::mem::take(&mut again) {
+                continue;
+            }
+            // Said at the very moment it finished.
+            let late = self.mail.take();
+            if late.is_empty() || matches!(ended.0, Outcome::Stopped | Outcome::Failed(_)) {
+                break ended;
+            }
+            asking = late.join("\n")
+        };
+        let said = match &ended.0 {
+            Outcome::Done(x) | Outcome::Asks(x) => x.clone(),
+            Outcome::Failed(t) => t.sentence(),
+            Outcome::Stopped => "(they stopped you)".into(),
+        };
+        self.past.push((words, said));
+        ended
+    }
+    fn take(&mut self, order: Order) {
         match order {
+            Order::Ask(number, _) if number != self.wanted.load(SeqCst) => {}
             Order::Ask(number, words) => {
-                asked.store(number, SeqCst);
-                let mut current = session.take().filter(Result::is_ok).unwrap_or_else(|| begin(&pool));
-                let mut asking = words.clone();
-                let (outcome, report) = loop {
-                    let earlier = if fresh { recall(&past) } else { String::new() };
-                    let ended = match &mut current {
-                        Ok(s) => s.ask(&asking, &earlier),
-                        Err(e) => (Outcome::Failed(e.clone()), Report::default()),
-                    };
-                    // What was done without the AI is still news to it.
-                    fresh &= ended.1.turns == 0;
-                    // Said at the very moment it finished.
-                    let late = mail.take();
-                    if late.is_empty() || matches!(ended.0, Outcome::Stopped | Outcome::Failed(_)) {
-                        break ended;
-                    }
-                    asking = late.join("\n")
-                };
-                let said = match &outcome {
-                    Outcome::Done(x) | Outcome::Asks(x) | Outcome::Failed(x) => x.clone(),
-                    Outcome::Stopped => "(they stopped you)".into(),
-                };
-                past.push((words, said));
-                // An AI that is gone cannot go on; the next question starts a new conversation.
-                let usable = !matches!(outcome, Outcome::Failed(_));
-                fresh |= !usable;
-                session = usable.then_some(current);
-                tell(News::Ended(number, outcome, report));
+                self.asked.store(number, SeqCst);
+                (self.tell)(News::Begun(number));
+                let (outcome, report) = safely(|| self.answer(words)).unwrap_or_else(|t| {
+                    // Nothing of it is trusted any more. Dropping it lets go of the mouse.
+                    let _ = safely(|| self.session = None);
+                    person::acting(false);
+                    (Outcome::Failed(t), Report::default())
+                });
+                (self.tell)(News::Ended(number, outcome, report))
             }
             Order::Ahead(words) => {
-                if let Some(Ok(s)) = &mut session {
-                    s.ahead(&words)
+                if safely(|| self.session.iter_mut().for_each(|s| s.ahead(&words))).is_err() {
+                    self.prepare()
                 }
             }
             Order::StartOver => {
-                (past, fresh) = (vec![], true);
-                drop(session.take());
-                session = Some(begin(&pool))
+                self.past.clear();
+                self.prepare()
             }
-            Order::Use(choice) => {
-                if *pool.choice() != choice {
-                    drop(session.take());
-                    fresh = true;
-                    pool = Pool::new(choice, &RULES, 1);
-                    session = Some(begin(&pool))
+            Order::Use(choice, again) => {
+                if again || *self.pool.choice() != choice {
+                    self.pool = Pool::new(choice, &RULES, 1);
+                    self.prepare()
                 }
             }
         }
     }
+}
+
+fn work(
+    orders: mpsc::Receiver<Order>,
+    choice: Choice,
+    mail: Arc<Mail>,
+    wanted: Arc<AtomicUsize>,
+    tell: Tell,
+    on_move: OnMove,
+) {
+    let pool = Pool::new(choice, &RULES, 1);
+    let (asked, session, past) = Default::default();
+    let mut work = Work { pool, mail, tell, on_move, asked, wanted, session, past, fresh: true };
+    work.prepare();
+    orders.iter().for_each(|order| work.take(order))
 }
