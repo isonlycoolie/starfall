@@ -48,8 +48,12 @@ pub fn program(plan: Plan, account: &str) -> Result<Command, String> {
         }
     }
     let (usual, _, folder) = habits(plan);
+    let home = std::env::home_dir().ok_or("there is no home folder")?;
     if account != usual {
-        c.env(folder, std::env::home_dir().ok_or("there is no home folder")?.join(account));
+        c.env(folder, home.join(account));
+    } else if std::env::var_os(folder).is_some_and(|f| accounts(plan).iter().any(|a| home.join(a) == *f)) {
+        // Started from a terminal that was set to another of them.
+        c.env_remove(folder);
     }
     Ok(c)
 }
