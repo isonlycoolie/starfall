@@ -39,19 +39,19 @@ impl Turns {
             }
         }
     }
-    /// What the sentence seems to be so far.
+    /// What the whole sentence seems to be so far.
     pub fn saying(&mut self, words: String, tell: &dyn Fn(Heard)) {
         if !words.is_empty() {
             self.words = true;
-            tell(Heard::Saying(self.joined(&words)))
+            tell(Heard::Saying(words))
         }
     }
-    /// They paused after this.
+    /// They paused. `words`: the whole sentence until here, read again as one.
     pub fn paused(&mut self, words: String, now: Instant, tell: &dyn Fn(Heard)) {
         self.since = None;
         // A cough has no words.
         if words.chars().any(char::is_alphanumeric) {
-            self.so_far = self.joined(&words)
+            self.so_far = words
         }
         self.words = false;
         if self.so_far.is_empty() {
@@ -66,12 +66,9 @@ impl Turns {
         }
     }
 
-    fn joined(&self, more: &str) -> String {
-        if self.so_far.is_empty() {
-            more.into()
-        } else {
-            format!("{} {more}", self.so_far)
-        }
+    /// The sentence so far, while it is not over.
+    pub fn open(&self) -> &str {
+        &self.so_far
     }
     /// The words come first, so that nothing starts again before they are known.
     fn finish(&mut self, tell: &dyn Fn(Heard)) {
@@ -142,7 +139,7 @@ mod tests {
             t.sound(false, at(1300), tell);
             t.sound(true, at(1500), tell);
             t.sound(true, at(1800), tell);
-            t.paused("browser.".into(), at(2400), tell)
+            t.paused("Open the browser.".into(), at(2400), tell)
         });
         assert_eq!(log, ["wait", "Open the browser.", "go on"]);
     }

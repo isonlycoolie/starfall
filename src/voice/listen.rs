@@ -11,10 +11,17 @@ use std::time::{Duration, Instant};
 
 /// Kept from before someone is noticed, so that the first sound of a sentence is not lost.
 const BEFORE: usize = RATE * 2 / 5;
+/// A sentence longer than this is read on from where it stands, not again from its start.
+const CONTEXT: usize = RATE * 20;
 
 pub struct Ears {
     recogniser: Recogniser,
+    /// The sentence so far, from a little before it began, read again as a whole at each pause. A word is understood
+    /// with those around it, and the parts marked as speech lose their first and last sounds. On accented English,
+    /// those parts read alone got 27.6% of words wrong, the whole sentence 23.7%.
     sound: Vec<f32>,
+    /// What was said before `sound`, in a long sentence.
+    before: String,
     turns: Turns,
     /// When to read the unfinished sentence again: less often the longer that takes.
     again: Instant,
@@ -22,7 +29,17 @@ pub struct Ears {
 
 impl Ears {
     pub fn new() -> Result<Ears, String> {
-        Ok(Ears { recogniser: Recogniser::start()?, sound: vec![], turns: Turns::default(), again: Instant::now() })
+        let (sound, before, turns) = (vec![], String::new(), Turns::default());
+        Ok(Ears { recogniser: Recogniser::start()?, sound, before, turns, again: Instant::now() })
+    }
+
+    fn read(&self) -> String {
+        let said = self.recogniser.words(&self.sound);
+        match (self.before.is_empty(), said.is_empty()) {
+            (true, _) => said,
+            (false, true) => self.before.clone(),
+            (false, false) => format!("{} {said}", self.before),
+        }
     }
 
     /// The first sentence takes longer than the others, so it is one of silence, before anyone is told to speak.
@@ -36,18 +53,26 @@ impl Ears {
         let speaking = self.recogniser.hear(piece);
         self.turns.sound(speaking, Instant::now(), tell);
         watch.speaking(speaking);
-        while let Some(sentence) = self.recogniser.sentence() {
-            let said = self.recogniser.words(&sentence);
-            self.sound.clear();
-            watch.understood(!said.is_empty(), sentence.len());
-            self.turns.paused(said, Instant::now(), tell)
+        while let Some(part) = self.recogniser.sentence() {
+            let had = !self.turns.open().is_empty();
+            let said = self.read();
+            watch.understood(had || !said.is_empty(), part.len());
+            self.turns.paused(said, Instant::now(), tell);
+            // Without words it was noise, which may go on for as long as music plays.
+            let open = !self.turns.open().is_empty();
+            if !open || self.sound.len() > CONTEXT {
+                self.before = self.turns.open().to_string();
+                self.sound.drain(..self.sound.len().saturating_sub(BEFORE));
+            }
         }
-        if !speaking {
+        // Said, or only noise: the next sentence starts from nothing.
+        if !speaking && self.turns.open().is_empty() {
             let extra = self.sound.len().saturating_sub(BEFORE);
             self.sound.drain(..extra);
-        } else if !behind && Instant::now() > self.again {
+            self.before.clear()
+        } else if speaking && !behind && Instant::now() > self.again {
             let began = Instant::now();
-            let so_far = self.recogniser.words(&self.sound);
+            let so_far = self.read();
             self.again = Instant::now() + (began.elapsed() * 4).max(Duration::from_millis(400));
             self.turns.saying(so_far, tell)
         }
