@@ -2,6 +2,10 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.4
+
+- Understands what you say more accurately, accents too
+
 ## 0.1.3
 
 - Says "Listening" only once it really hears you
