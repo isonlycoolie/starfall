@@ -10,6 +10,7 @@ mod pace;
 mod prove;
 mod see;
 mod plan;
+mod plan;
 mod session;
 mod team;
 mod wait;
