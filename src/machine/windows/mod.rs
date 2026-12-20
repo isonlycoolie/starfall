@@ -2,6 +2,7 @@
 pub(crate) mod capture;
 pub mod desktop;
 pub mod feed;
+pub mod high;
 pub(crate) mod hooks;
 pub(crate) mod keys;
 pub(crate) mod library;
