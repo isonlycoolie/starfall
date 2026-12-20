@@ -2,7 +2,12 @@
 use super::element::{kind, plain, Element};
 use crate::feed::{middle, worth_telling, Control, Kind};
 use crate::machine::desktop::{family, hwnd, Window};
-use crate::machine::Point;
+use crate::machine::{high, Point};
+
+/// What the helper said went wrong, as Windows would say it.
+fn far_failed(why: String) -> windows::core::Error {
+    windows::core::Error::new(windows::Win32::Foundation::E_FAIL, why)
+}
 use windows::core::{Interface, Result, BSTR};
 use windows::Win32::System::{Com::*, Ole::*, Variant::VARIANT};
 use windows::Win32::UI::Accessibility::*;
@@ -56,6 +61,9 @@ impl Reader {
     }
     /// Everything in a window, and whether it looks like a page that is still arriving.
     pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool)> {
+        if high::through(w) {
+            return high::read(w).map_err(far_failed);
+        }
         let mut found = vec![];
         self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, w, false, &mut found)?;
         Ok(worth_telling(found))
@@ -81,6 +89,9 @@ impl Reader {
     }
     /// Only what carries exactly this name. Much faster than everything.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
+        if high::through(w) {
+            return high::named(w, name).map_err(far_failed);
+        }
         self.find(w, &self.name_is(name)?)
     }
     fn name_is(&self, name: &str) -> Result<IUIAutomationCondition> {
@@ -96,6 +107,9 @@ impl Reader {
     }
     /// Something on a page that carries these words and can be used.
     pub(crate) fn usable_at(&self, page: &Control, words: &str) -> Option<Control> {
+        if let Element::Far(id) = page.el {
+            return high::text_at(page, id, words);
+        }
         self.find_text(page, words).ok().flatten()
     }
     fn find_text(&self, page: &Control, words: &str) -> Result<Option<Control>> {
@@ -115,9 +129,12 @@ impl Reader {
     }
     /// Where a choice of an open list is. The list may open inside the control or in a window of its own.
     pub(crate) fn option_at(&self, c: &Control, option: &str) -> Option<Point> {
+        if let Element::Far(id) = c.el {
+            return high::option_at(c, id, option);
+        }
         let named = self.name_is(option).ok()?;
         let windows = family(c.window).into_iter();
-        let mut roots = vec![c.el.0.clone()];
+        let mut roots = vec![c.el.here().ok()?.clone()];
         roots.extend(windows.filter_map(|w| unsafe { self.uia.ElementFromHandle(hwnd(w)) }.ok()));
         roots.iter().find_map(|root| unsafe {
             let item = root.FindFirst(TreeScope_Descendants, &named).ok()?;
@@ -158,7 +175,7 @@ unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Con
         focused,
         rect,
         window,
-        el: Element(el),
+        el: Element::Here(el),
     }))
 }
 
