@@ -62,6 +62,8 @@ pub(super) struct Home {
     began: RefCell<Option<(usize, Instant)>>,
     /// The work on it has begun.
     taken: Cell<bool>,
+    /// Where a long job stands, as "Step 3 of 12".
+    progress: RefCell<String>,
     asked: Cell<usize>,
     seen: Cell<bool>,
     /// How large the screen draws everything, when the window was last made to fit. Another screen may differ.
@@ -136,6 +138,7 @@ fn run() -> Result<(), slint::PlatformError> {
         began: Default::default(),
         taken: Default::default(),
         asking: Default::default(),
+        progress: Default::default(),
         asked: Default::default(),
         seen: Default::default(),
         scale: Default::default(),
@@ -346,6 +349,10 @@ impl Home {
         match news {
             News::Begun(of) if now == Some(of) => self.taken.set(true),
             News::Step(of, words) if now == Some(of) => {
+            News::Plan(of, done, total) if now == Some(of) => {
+                let step = (done + 1).min(total);
+                *self.progress.borrow_mut() = if total == 0 { String::new() } else { format!("Step {step} of {total}") }
+            }
                 if self.app.window().is_visible() && !self.companion.window().is_visible() {
                     self.step_aside()
                 }
@@ -415,7 +422,10 @@ impl Home {
     fn tick(&self) {
         let began = self.began.borrow().map(|b| b.1.elapsed());
         if let Some(time) = began {
-            self.set_time(format!("{} s", time.as_secs()).into());
+            let (s, progress) = (time.as_secs(), self.progress.borrow());
+            let clock = if s < 60 { format!("{s} s") } else { format!("{} min {} s", s / 60, s % 60) };
+            let shown = if progress.is_empty() { clock } else { format!("{progress} · {clock}") };
+            self.set_time(shown.into());
             if time > LONG && self.app.get_step() == THINKING {
                 self.set_step("Still thinking".into())
             }
