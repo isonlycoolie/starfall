@@ -62,3 +62,29 @@ pub fn back(v: &Value) -> Option<Control> {
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_control_comes_back_as_it_went_with_the_helpers_number() {
+        let c = Control {
+            key: vec![42, 7],
+            kind: Kind::Check,
+            name: "I accept the agreement".into(),
+            value: String::new(),
+            state: "on",
+            shortcut: "alt+a".into(),
+            help: String::new(),
+            out_of_view: false,
+            focused: true,
+            rect: Rect { left: 10, top: 20, right: 210, bottom: 40 },
+            window: 1234,
+            el: Element::Far(0),
+        };
+        let back = back(&serde_json::from_str(&out(&c, 99).to_string()).unwrap()).unwrap();
+        assert_eq!((back.key, back.kind, back.name, back.state), (c.key, c.kind, c.name, c.state));
+        assert_eq!((back.shortcut, back.focused, back.rect, back.window), (c.shortcut, c.focused, c.rect, c.window));
+        assert!(matches!(back.el, Element::Far(99)));
+    }
+}
