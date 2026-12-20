@@ -121,3 +121,27 @@ impl Worker {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_conversation_that_takes_over_hears_the_job_the_plan_and_the_last_steps() {
+        let mut plan = Plan::default();
+        plan.set(vec!["Set the tempo".into(), "Add drums".into()]);
+        plan.tick(1).unwrap();
+        let jobs = ["a Bongo Flava beat".to_string(), "make it slower".to_string()];
+        let recent = VecDeque::from(["press \"Play\"".to_string()]);
+        let told = takeover(&jobs, &plan, &recent);
+        assert!(told.starts_with("a Bongo Flava beat\nYOU TAKE OVER"));
+        assert!(told.contains("THEY LATER SAID make it slower\n"));
+        assert!(told.contains("[x] 1. Set the tempo\n[ ] 2. Add drums\n"));
+        assert!(told.ends_with("LAST DONE\npress \"Play\""));
+    }
+    #[test]
+    fn a_conversation_is_full_by_turns_or_by_size() {
+        assert!(!Room { turns: FULL_TURNS - 1, size: FULL_SIZE - 1 }.is_full());
+        assert!(Room { turns: FULL_TURNS, size: 0 }.is_full());
+        assert!(Room { turns: 0, size: FULL_SIZE }.is_full());
+    }
+}
