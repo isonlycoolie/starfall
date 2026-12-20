@@ -70,6 +70,10 @@ impl Session {
         };
         let outcome = simple.unwrap_or_else(|| self.think(&format!("{text}{earlier}")));
         self.asked = matches!(outcome, Outcome::Asks(_));
+        // The administrator helper lasts for one job.
+        if !self.asked {
+            crate::machine::high::lower()
+        }
         let (now, helped) = (self.worker.report, self.team.helpers_report());
         let polite = now.polite - before.polite;
         let report = Report {

@@ -23,4 +23,4 @@ pub const NAME: &str = "Windows";
 /// Some graphics drivers crash, or never come back.
 pub const DRIVERS_FAIL: bool = true;
 /// What the AI has to know about this system besides the rules.
-pub const RULES: &str = "";
+pub const RULES: &str = "When a program or installer starts as administrator, Windows first asks the person on a screen of its own. starfall waits for their yes, then you use its window as usual: just go on.\n";
