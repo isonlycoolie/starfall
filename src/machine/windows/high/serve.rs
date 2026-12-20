@@ -96,3 +96,53 @@ fn answer(reader: &Reader, kept: &mut Kept, q: &Value) -> Result<Value, String> 
     })
 }
 
+fn element(el: &Element, q: &Value) -> Result<Value, String> {
+    Ok(match q["op"].as_str().unwrap_or_default() {
+        "rect" => el.rect().map_or(Value::Null, rect_out),
+        "out_of_view" => json!(el.out_of_view()),
+        "scroll_into_view" => json!(el.scroll_into_view()),
+        "has_keyboard" => json!(el.has_keyboard()),
+        "value" => json!(el.value()),
+        "writable" => json!(el.writable()),
+        "is_on" => json!(el.is_on()),
+        "chosen" => json!(el.chosen()),
+        "set_number" => json!(el.set_number(q["number"].as_f64().unwrap_or(0.0))?),
+        "all_text" => json!(el.all_text()),
+        other => return Err(format!("the helper does not do {other:?}")),
+    })
+}
+
+/// Tells starfall what changes in windows above it, as its own watch would if it could.
+fn tell_changes(mut news: File, parent: u32) {
+    let level = of(parent).unwrap_or(0x2000);
+    let (send, changes) = mpsc::channel::<u32>();
+    super::super::hooks::on_changes(send);
+    // Programs change many times a second; once in a while is enough to know it is not quiet.
+    let mut last: HashMap<u32, Instant> = HashMap::new();
+    for pid in changes {
+        let fresh = last.get(&pid).is_none_or(|t| t.elapsed() > Duration::from_millis(10));
+        if fresh && is_above(pid, level) {
+            last.insert(pid, Instant::now());
+            if writeln!(news, "{pid}").is_err() {
+                return;
+            }
+        }
+    }
+}
+
+pub fn serve(name: &str, parent: u32) {
+    let (Some(talk), Some(news)) = (open(name, parent), open(&format!("{name}-news"), parent)) else { return };
+    std::thread::spawn(move || tell_changes(news, parent));
+    let Ok(reader) = Reader::new() else { return };
+    let (mut to, mut kept) = (talk.try_clone().expect("pipe"), Kept::default());
+    for line in BufReader::new(talk).lines().map_while(Result::ok) {
+        let q: Value = serde_json::from_str(&line).unwrap_or_default();
+        let said = match answer(&reader, &mut kept, &q) {
+            Ok(v) => json!({"ok": v}),
+            Err(e) => json!({"error": e}),
+        };
+        if writeln!(to, "{said}").and_then(|_| to.flush()).is_err() {
+            return;
+        }
+    }
+}

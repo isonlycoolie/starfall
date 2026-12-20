@@ -11,12 +11,27 @@ pub enum Button {
 }
 
 pub(super) fn send(events: &[INPUT]) -> Result<(), String> {
+    // Windows drops our input to a window that runs as administrator. The helper's it lets through.
+    if super::high::front_is_high() {
+        let bytes = unsafe { std::slice::from_raw_parts(events.as_ptr().cast::<u8>(), size_of_val(events)) };
+        return super::high::input(bytes);
+    }
     let sent = unsafe { SendInput(events, size_of::<INPUT>() as i32) } as usize;
     if sent == events.len() {
         Ok(())
     } else {
         Err("Windows refused the input (is that window running as administrator?)".into())
     }
+}
+
+/// Input that came from starfall through the pipe, in the helper.
+pub(super) fn send_bytes(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() % size_of::<INPUT>() != 0 {
+        return Err("that is not input".into());
+    }
+    let mut events = vec![INPUT::default(); bytes.len() / size_of::<INPUT>()];
+    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), events.as_mut_ptr().cast::<u8>(), bytes.len()) };
+    send(&events)
 }
 
 fn event(dx: i32, dy: i32, data: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
