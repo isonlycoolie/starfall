@@ -64,3 +64,63 @@ fn meet(h: HANDLE, name: &str, helper: u32) -> Result<File, String> {
     Ok(file)
 }
 
+/// Asks Windows to run the helper as administrator. The person answers on Windows' own screen.
+pub fn lift() -> Result<(), String> {
+    if running() {
+        return Ok(());
+    }
+    let ours = unsafe { GetCurrentProcessId() };
+    let name = format!(r"\\.\pipe\starfall-high-{ours}-{:016x}", RandomState::new().hash_one(ours));
+    let (talk, news) = (pipe(&name, true)?, pipe(&format!("{name}-news"), false)?);
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (file, args) = (HSTRING::from(program.as_os_str()), HSTRING::from(format!("{} {name} {ours}", super::FLAG)));
+    let mut run = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        lpVerb: windows::core::w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(args.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    if let Err(e) = unsafe { ShellExecuteExW(&mut run) } {
+        let _ = unsafe { (CloseHandle(talk), CloseHandle(news)) };
+        return Err(if e.code() == ERROR_CANCELLED.to_hresult() { NO.into() } else { e.message() });
+    }
+    let helper = unsafe { GetProcessId(run.hProcess) };
+    let _ = unsafe { CloseHandle(run.hProcess) };
+    let to = meet(talk, &name, helper)?;
+    let news = meet(news, &format!("{name}-news"), helper)?;
+    // What changes in its windows, as it happens.
+    std::thread::spawn(move || {
+        for line in BufReader::new(news).lines().map_while(Result::ok) {
+            line.trim().parse().into_iter().for_each(person::changed)
+        }
+    });
+    let from = BufReader::new(to.try_clone().map_err(|e| e.to_string())?);
+    *LINK.lock().unwrap() = Some(Link { to, from });
+    Ok(())
+}
+
+/// The helper ends once nobody talks to it.
+pub fn lower() {
+    LINK.lock().unwrap().take();
+    super::level::forget()
+}
+
+/// One question to the helper.
+pub fn ask(question: Value) -> Result<Value, String> {
+    let mut link = LINK.lock().unwrap();
+    let l = link.as_mut().ok_or("the helper is not running")?;
+    let mut line = String::new();
+    let sent = writeln!(l.to, "{question}").and_then(|_| l.to.flush());
+    if sent.is_err() || l.from.read_line(&mut line).unwrap_or(0) == 0 {
+        *link = None;
+        return Err("the helper ended".into());
+    }
+    let answer: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+    match answer["error"].as_str() {
+        Some(e) => Err(e.into()),
+        None => Ok(answer["ok"].clone()),
+    }
+}
