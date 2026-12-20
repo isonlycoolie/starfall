@@ -60,6 +60,7 @@ fn go(mut args: Vec<String>) {
     };
     let hand = match Hand::new(Duration::from_millis(12)) {
         Ok(h) => h,
+            Event::Plan { worker, done, total, now } => println!("{at:>6.2}s {worker}  [plan {done}/{total}] {now}"),
         Err(e) => return println!("{e}"),
     };
     let mut session = match Session::begin(pool, hand, Default::default(), Box::new(show)) {

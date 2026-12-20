@@ -52,7 +52,7 @@ impl Session {
                 Err(e) => return Outcome::Failed(e),
             }
         }
-        self.brain.as_mut().map_or(Outcome::Stopped, |b| self.worker.run(&mut **b, job))
+        self.brain.as_mut().map_or(Outcome::Stopped, |b| self.worker.run(b, job))
     }
     /// A job, or a reply to what the last one asked. `earlier` is what an AI that is new to it must know.
     pub fn ask(&mut self, text: &str, earlier: &str) -> (Outcome, Report) {
@@ -61,9 +61,11 @@ impl Session {
         // A reply belongs to the one who asked.
         let simple = if self.asked {
             self.team.consent.lock().unwrap().answer(text);
+            self.worker.reply(text);
             None
         } else {
             self.team.consent.lock().unwrap().begin(text);
+            self.worker.new_job(text);
             self.worker.directly(text)
         };
         let outcome = simple.unwrap_or_else(|| self.think(&format!("{text}{earlier}")));
