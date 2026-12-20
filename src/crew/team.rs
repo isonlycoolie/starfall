@@ -18,6 +18,8 @@ pub enum Event {
     Note { worker: usize, text: String },
     /// What the AI was told, and how long its first word took.
     Turn { worker: usize, told: String, thought: Duration, read: Duration },
+    /// How far a long job is: steps done of all, and the one it is on.
+    Plan { worker: usize, done: usize, total: usize, now: String },
 }
 
 #[derive(Debug, Clone)]
@@ -155,7 +157,7 @@ impl Team {
         std::thread::spawn(move || {
             let start = Instant::now();
             let work = || match (team.pool.take(), Worker::new(id, team.clone())) {
-                (Ok(mut brain), Ok(mut w)) => (w.run(&mut *brain, &job), w.report),
+                (Ok(mut brain), Ok(mut w)) => (w.run(&mut brain, &job), w.report),
                 (Err(e), _) => (Outcome::Failed(e), Report::default()),
                 (_, Err(e)) => (Outcome::Failed(e.into()), Report::default()),
             };
