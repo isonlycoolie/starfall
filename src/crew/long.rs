@@ -78,4 +78,46 @@ impl Worker {
         self.show_plan();
         Ok(())
     }
+    /// Questions about what is to be expected go back once.
+    pub(super) fn sends_back(&mut self) -> Option<String> {
+        (!std::mem::replace(&mut self.asked_back, true)).then(|| DECIDE.into())
+    }
+    /// A plan with steps left is not done, once.
+    pub(super) fn steps_left(&mut self) -> Option<String> {
+        let open = self.plan.open();
+        if open.is_empty() || std::mem::replace(&mut self.plan_checked, true) {
+            return None;
+        }
+        let list: Vec<String> = open.iter().map(|n| n.to_string()).collect();
+        Some(format!(
+            "Steps {} of your plan are not ticked. Do them, or write step N done for those already done, then done.\n",
+            list.join(", ")
+        ))
+    }
+    /// What the AI is told about the circle it is in, or how the job ends.
+    pub(super) fn heading(&mut self, mark: Mark) -> Result<String, Outcome> {
+        match self.track.turn(mark) {
+            Course::Fine => Ok(String::new()),
+            Course::Warn(why) => Ok(format!("GOING IN CIRCLES: {why}. Doing it again will not help. Try another way: another control, a shortcut, the menu, see, or go back a step.\n")),
+            Course::Stuck(why) => Err(Outcome::Failed(format!("starfall stopped because the work went round in circles: {why}. Say what to do differently, or do that part yourself.").into())),
+        }
+    }
+    /// The same AI, in a fresh conversation that hears where the job stands.
+    pub(super) fn hand_over(&mut self, brain: &mut Box<dyn Brain>) -> Result<String, Outcome> {
+        *brain = self.team.pool.take().map_err(Outcome::Failed)?;
+        self.room = Room::default();
+        // The new conversation knows no ids yet.
+        (self.known, self.lent) = (Known::default(), Default::default());
+        self.note("a fresh conversation takes over, since the last one was full".into());
+        let job = takeover(&self.jobs, &self.plan, &self.recent);
+        let text = self.brief(&job, true);
+        // Its window was met by the old conversation only, so all of it is told again.
+        Ok(if self.window == 0 { text } else { text + &self.state(None, false) })
+    }
+    pub(super) fn remember_done(&mut self, lines: &[String]) {
+        self.recent.extend(lines.iter().cloned());
+        let over = self.recent.len().saturating_sub(RECENT);
+        self.recent.drain(..over);
+    }
 }
+
