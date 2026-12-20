@@ -108,6 +108,7 @@ fn run() -> Result<(), slint::PlatformError> {
     let program = std::env::current_exe();
     let (app, companion, tray, settings) = (App::new()?, Companion::new()?, Tray::new()?, Settings::load());
     crate::sight::allow(settings.pictures);
+    crate::crew::allow_admin(settings.admin);
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
@@ -137,8 +138,8 @@ fn run() -> Result<(), slint::PlatformError> {
         said,
         began: Default::default(),
         taken: Default::default(),
-        asking: Default::default(),
         progress: Default::default(),
+        asking: Default::default(),
         asked: Default::default(),
         seen: Default::default(),
         scale: Default::default(),
@@ -348,11 +349,11 @@ impl Home {
         let now = self.began.borrow().map(|b| b.0);
         match news {
             News::Begun(of) if now == Some(of) => self.taken.set(true),
-            News::Step(of, words) if now == Some(of) => {
             News::Plan(of, done, total) if now == Some(of) => {
                 let step = (done + 1).min(total);
                 *self.progress.borrow_mut() = if total == 0 { String::new() } else { format!("Step {step} of {total}") }
             }
+            News::Step(of, words) if now == Some(of) => {
                 if self.app.window().is_visible() && !self.companion.window().is_visible() {
                     self.step_aside()
                 }

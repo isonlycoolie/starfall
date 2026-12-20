@@ -120,6 +120,9 @@ export component Settings inherits Rectangle {
     in property <int> effort;
     in property <bool> star;
     in property <bool> pictures;
+    in property <bool> admin;
+    /// Only Windows keeps programs from reaching windows that run as administrator.
+    in property <bool> lifts: true;
     in property <bool> ahead;
     in property <string> shortcut;
     // Whether the voice can begin, found out by itself while this page is open. The buttons help if it cannot.
@@ -151,6 +154,7 @@ export component Settings inherits Rectangle {
     callback connect(string, string, string);
     callback flip-star;
     callback flip-pictures;
+    callback flip-admin;
     callback flip-ahead;
     callback choose-look(int);
 
@@ -328,6 +332,12 @@ export component Settings inherits Rectangle {
                     name: "Pictures";
                     note: "Only when words are not enough";
                     Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
+                }
+                if root.lifts: Line { }
+                if root.lifts: Row {
+                    name: "Administrator windows";
+                    note: "Installers, after your yes to Windows";
+                    Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
                 }
                 Line { }
                 Row {

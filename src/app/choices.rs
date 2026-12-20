@@ -41,6 +41,7 @@ impl Home {
         });
         app.on_flip_pictures(|| on_window(|h| h.change(|s| s.pictures = !s.pictures)));
         app.on_flip_ahead(|| on_window(|h| h.change(|s| s.ahead = !s.ahead)));
+        app.on_flip_admin(|| on_window(|h| h.change(|s| s.admin = !s.admin)));
         app.on_choose_look(|i| on_window(move |h| h.change(|s| s.dark = i == 1)));
         app.on_flip_star(|| on_window(|h| h.change(|s| s.star = !s.star)));
         self.connect_own_key()
@@ -52,6 +53,7 @@ impl Home {
         self.save();
         self.star.show(now.star);
         sight::allow(now.pictures);
+        crate::crew::allow_admin(now.admin);
         self.engine.choose(now.choice().clone());
         self.refresh_settings();
         self.refresh_connections()
@@ -70,6 +72,8 @@ impl Home {
         app.set_star(s.star);
         app.set_pictures(s.pictures);
         app.set_ahead(s.ahead);
+        app.set_admin(s.admin);
+        app.set_lifts(cfg!(windows));
         self.show_accounts(&choice);
         self.show_models(choice.usual_models());
         if choice.plan == Plan::Claude || self.health() != Health::Fine {
