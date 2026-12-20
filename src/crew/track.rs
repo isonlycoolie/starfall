@@ -82,3 +82,66 @@ impl Track {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mark(acts: &str, screen: u64) -> Mark {
+        Mark { acts: acts.into(), screen, ..Mark::default() }
+    }
+
+    #[test]
+    fn a_long_job_that_gets_somewhere_never_stops() {
+        let mut t = Track::default();
+        for n in 0..500 {
+            assert_eq!(t.turn(mark(&format!("press {n}"), n)), Course::Fine);
+        }
+    }
+    #[test]
+    fn the_same_press_to_the_same_window_warns_then_stops() {
+        let mut t = Track::default();
+        assert_eq!(t.turn(mark("press \"OK\"", 1)), Course::Fine);
+        assert_eq!(t.turn(mark("press \"OK\"", 1)), Course::Fine);
+        assert!(matches!(t.turn(mark("press \"OK\"", 1)), Course::Warn(_)));
+        assert!(matches!(t.turn(mark("press \"OK\"", 1)), Course::Stuck(_)));
+    }
+    #[test]
+    fn going_back_and_forth_is_a_circle_too() {
+        let mut t = Track::default();
+        let all: Vec<Course> = (0..6).map(|n| t.turn(mark(["press 1", "press 2"][n % 2], n as u64 % 2))).collect();
+        assert!(matches!(all[4], Course::Warn(_)));
+        assert!(matches!(all[5], Course::Stuck(_)));
+    }
+    #[test]
+    fn a_new_way_after_the_warning_is_a_new_chance() {
+        let mut t = Track::default();
+        (0..3).for_each(|_| drop(t.turn(mark("press 1", 1))));
+        assert_eq!(t.turn(mark("key \"enter\"", 2)), Course::Fine);
+        assert_eq!(t.turn(mark("press 3", 3)), Course::Fine);
+    }
+    #[test]
+    fn the_same_failure_three_times_is_a_dead_end() {
+        let mut t = Track::default();
+        let failed =
+            |n: u64, screen| Mark { failed: Some("wait: did not appear".into()), ..mark(&format!("wait {n}"), screen) };
+        assert_eq!(t.turn(failed(1, 5)), Course::Fine);
+        assert_eq!(t.turn(failed(2, 5)), Course::Fine);
+        assert!(matches!(t.turn(failed(3, 5)), Course::Warn(_)));
+        // The same wait failing while the window moves on, such as an export, is fine.
+        let mut t = Track::default();
+        assert!((0..9).all(|n| t.turn(failed(n, n)) == Course::Fine));
+    }
+    #[test]
+    fn writing_more_and_more_into_the_same_window_is_progress() {
+        let mut t = Track::default();
+        assert!((0..40).all(|n| t.turn(mark(&format!("type \"part {n}\""), 7)) == Course::Fine));
+    }
+    #[test]
+    fn looking_without_change_for_long_warns_unless_steps_are_ticked() {
+        let mut t = Track::default();
+        let all: Vec<Course> = (0..=STILL).map(|_| t.turn(mark("", 7))).collect();
+        assert!(matches!(all[STILL], Course::Warn(_)));
+        let mut t = Track::default();
+        assert!((0..=STILL * 2).all(|_| t.turn(Mark { ticked: true, ..mark("", 7) }) == Course::Fine));
+    }
+}
