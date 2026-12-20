@@ -63,3 +63,38 @@ impl Plan {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::Plan;
+
+    fn plan(steps: &[&str]) -> Plan {
+        let mut p = Plan::default();
+        p.set(steps.iter().map(|s| s.to_string()).collect());
+        p
+    }
+
+    #[test]
+    fn it_says_where_the_job_stands() {
+        let mut p = plan(&["Set the tempo", "Add drums", "Export"]);
+        assert_eq!(p.header(), "PLAN 0/3 done, NOW step 1: Set the tempo\n");
+        p.tick(1).unwrap();
+        p.tick(3).unwrap();
+        assert_eq!(p.header(), "PLAN 2/3 done, NOW step 2: Add drums\n");
+        assert_eq!(p.open(), vec![2]);
+        assert!(p.tick(4).is_err() && p.tick(0).is_err());
+        p.tick(2).unwrap();
+        assert_eq!(p.header(), "PLAN all 3 steps done\n");
+    }
+    #[test]
+    fn a_new_plan_keeps_what_was_finished() {
+        let mut p = plan(&["Set the tempo", "Add drums"]);
+        p.tick(1).unwrap();
+        p.set(vec!["Set the tempo".into(), "Add bass".into(), "Add drums".into()]);
+        assert_eq!((p.done(), p.now().unwrap().0), (1, 2));
+        assert!(p.whole().contains("[x] 1. Set the tempo\n[ ] 2. Add bass"));
+    }
+    #[test]
+    fn no_plan_says_nothing() {
+        assert_eq!(Plan::default().header(), "");
+    }
+}
