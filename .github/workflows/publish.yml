@@ -1,0 +1,39 @@
+name: publish
+# Once a person publishes a version, a copy of what people get goes to our own storage.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version: { required: true, description: "Published version to copy, like v0.1.5" }
+permissions:
+  contents: read
+  id-token: write # to show the storage who we are
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only this environment may add to releases/, and only from main or a version.
+    environment: release
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: $VERSION"; exit 1; }
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft | grep -qx false
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --dir out
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.RELEASES_ROLE }}
+          aws-region: ${{ vars.BUILDS_REGION }}
+      - env:
+          BUCKET: ${{ secrets.BUILDS_BUCKET }}
+        run: |
+          for file in out/*; do
+            place="s3://$BUCKET/releases/$VERSION/$(basename "$file")"
+            aws s3 cp "$file" "$place" --checksum-algorithm SHA256 --no-progress
+            echo "Kept: \`$place\`" >> "$GITHUB_STEP_SUMMARY"
+          done
