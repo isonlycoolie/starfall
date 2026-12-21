@@ -7,12 +7,15 @@ use crate::brain::Trouble;
 use crate::hand::person;
 use crate::machine::{mic, permissions};
 use crate::voice::{self, Heard, State, Voice};
-use slint::{Timer, TimerMode};
+use slint::{ModelRc, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::time::Duration;
 
 /// So many levels make one movement: about 100 ms. Something that gets a new goal with every picture never gets there.
 const LEVELS: u8 = 3;
+/// The waveform shows so many movements, newest on the right: the last two and a half seconds of the voice.
+const WAVE: usize = 24;
 /// While the settings are open, so that they are right again as soon as something was put right.
 const CHECK: Duration = Duration::from_secs(2);
 
@@ -26,6 +29,8 @@ pub struct Listening {
     pub hearing: Hearing,
     /// The loudest since the last time it was shown, and how often it was heard since.
     loudest: Cell<(f32, u8)>,
+    /// The movements the waveform shows.
+    wave: RefCell<VecDeque<f32>>,
     tuck: Timer,
     checks: Timer,
     allowed: Timer,
@@ -126,7 +131,14 @@ impl Home {
         self.companion.set_listening(on);
         self.app.set_voice(0.0);
         self.companion.set_voice(0.0);
+        *self.listening.wave.borrow_mut() = VecDeque::from(vec![0.0; WAVE]);
+        self.show_wave();
         self.refresh_mood()
+    }
+    fn show_wave(&self) {
+        let wave: Vec<f32> = self.listening.wave.borrow().iter().copied().collect();
+        self.app.set_voice_wave(ModelRc::new(VecModel::from(wave.clone())));
+        self.companion.set_voice_wave(ModelRc::new(VecModel::from(wave)))
     }
     /// What the voice is doing, where one would write.
     fn note(&self, words: &str) {
@@ -149,7 +161,14 @@ impl Home {
                 if times >= LEVELS {
                     self.listening.loudest.take();
                     self.app.set_voice(loudest);
-                    self.companion.set_voice(loudest)
+                    self.companion.set_voice(loudest);
+                    let mut wave = self.listening.wave.borrow_mut();
+                    wave.push_back(loudest);
+                    while wave.len() > WAVE {
+                        wave.pop_front();
+                    }
+                    drop(wave);
+                    self.show_wave()
                 }
             }
             Heard::Speaking(on) => person::speaks(on),
