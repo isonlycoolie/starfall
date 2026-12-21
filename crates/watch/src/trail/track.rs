@@ -77,3 +77,53 @@ impl Default for Tracker {
     }
 }
 
+impl Tracker {
+    /// Matches the things of this frame to the tracks, nearest first, within each track's doubt.
+    pub fn step(&mut self, things: &[Thing], dt: f64) -> Vec<Change> {
+        for t in &mut self.tracks {
+            t.x.predict(dt, 2000.0);
+            t.y.predict(dt, 2000.0);
+        }
+        let mut pairs = vec![];
+        for (i, t) in self.tracks.iter().enumerate() {
+            let ((px, py), gate) = (t.at(), 20.0 + 3.0 * t.doubt());
+            for (j, s) in things.iter().enumerate() {
+                let (sx, sy) = s.centre();
+                let d = ((px - sx).powi(2) + (py - sy).powi(2)).sqrt();
+                if d < gate {
+                    pairs.push((d, i, j))
+                }
+            }
+        }
+        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut used_t, mut used_s) = (vec![false; self.tracks.len()], vec![false; things.len()]);
+        let r = self.noise * self.noise;
+        for (_, i, j) in pairs {
+            if used_t[i] || used_s[j] {
+                continue;
+            }
+            (used_t[i], used_s[j]) = (true, true);
+            let (t, (sx, sy)) = (&mut self.tracks[i], things[j].centre());
+            t.x.update(sx, r);
+            t.y.update(sy, r);
+            (t.area, t.missed, t.seen) = (things[j].area, 0, t.seen + 1);
+        }
+        let mut changes = vec![];
+        self.tracks.iter_mut().zip(&used_t).filter(|(_, &u)| !u).for_each(|(t, _)| t.missed += 1);
+        let patience = self.patience;
+        self.tracks.retain(|t| {
+            let keep = t.missed <= patience;
+            if !keep && t.seen >= 3 {
+                changes.push(Change::Gone(t.id))
+            }
+            keep
+        });
+        for (s, _) in things.iter().zip(&used_s).filter(|(_, &u)| !u) {
+            let (x, y) = s.centre();
+            self.tracks.push(Track { id: self.next, x: Axis::new(x), y: Axis::new(y), area: s.area, missed: 0, seen: 1 });
+            self.next += 1;
+        }
+        changes.extend(self.tracks.iter().filter(|t| t.seen == 3 && t.missed == 0).map(|t| Change::Appeared(t.id)));
+        changes
+    }
+}
