@@ -221,7 +221,7 @@ impl Worker {
 
 /// "zzzz" or "..." is no word any program shows: waiting for it only loses time.
 fn worth_waiting_for(words: &str) -> bool {
-    words.split('|').any(|w| {
+    words.split('|').all(|w| {
         let w: Vec<char> = w.trim().to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
         !w.is_empty() && (w.len() < 3 || w.iter().any(|c| *c != w[0]))
     })
@@ -238,6 +238,7 @@ mod tests {
         assert!(!worth_waiting_for("zzzz|..."));
         assert!(worth_waiting_for("Blank document"));
         assert!(worth_waiting_for("OK"));
-        assert!(worth_waiting_for("zzzz|Saved"));
+        assert!(!worth_waiting_for("zzzz|nothing"));
+        assert!(worth_waiting_for("Saved|Done"));
     }
 }
