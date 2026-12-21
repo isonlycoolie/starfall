@@ -36,7 +36,8 @@ pub enum Action {
     Drag(Vec<Target>),
     Scroll(i32),
     Pause(u64),
-    Wait(String),
+    /// Words to wait for, and how long to keep waiting even when nothing else changes.
+    Wait(String, Option<u64>),
     /// The control, and what must be true of it. Nothing means it must be there.
     Expect(Target, Option<String>),
     Find(String),
@@ -155,7 +156,17 @@ impl Action {
                 let lines = rest.split_whitespace().next().and_then(|n| n.parse().ok());
                 Action::Scroll(lines.ok_or("scroll needs a number of lines")?)
             }
-            "wait" => rest.trim().parse().map(Action::Pause).unwrap_or_else(|_| Action::Wait(text(rest))),
+            "wait" => match rest.trim().parse() {
+                Ok(ms) => Action::Pause(ms),
+                Err(_) => {
+                    let (words, after) = quoted(rest).unwrap_or_default();
+                    let time = after.trim().strip_suffix('s').and_then(|n| n.parse::<f64>().ok());
+                    match time {
+                        Some(s) if !words.is_empty() => Action::Wait(words, Some((s * 1000.0) as u64)),
+                        _ => Action::Wait(text(rest), None),
+                    }
+                }
+            },
             "expect" => {
                 let (t, more) = target(rest)?;
                 Action::Expect(t, (!more.is_empty()).then(|| text(more.trim_start_matches(['=', ' ']))))
@@ -230,7 +241,8 @@ mod tests {
     #[test]
     fn waiting_takes_words_or_time() {
         assert_eq!(read("wait 200"), Pause(200));
-        assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into()));
+        assert_eq!(read(r#"wait "Skip" 14s"#), Wait("Skip".into(), Some(14000)));
+        assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into(), None));
     }
     #[test]
     fn a_plan_is_its_steps_and_steps_are_ticked_by_number() {

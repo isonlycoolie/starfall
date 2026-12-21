@@ -47,7 +47,7 @@ impl Worker {
     }
 
     /// Until something new contains the words. Nobody keeps the hand while waiting if someone else needs it.
-    pub(super) fn wait(&mut self, words: &str) -> Result<(), String> {
+    pub(super) fn wait(&mut self, words: &str, patient: Option<u64>) -> Result<(), String> {
         let typed = self.typed.last.clone();
         if !self.typed.sent && !typed.is_empty() && typed.contains(&words.trim().to_lowercase()) {
             return Ok(nap(120)); // it just typed that itself
@@ -70,7 +70,8 @@ impl Worker {
                 && was.get(c.key.as_slice()).is_none_or(|w| w.name != c.name || w.value != c.value)
         };
         let (mut start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
-        while start.elapsed() < ms(12000) && self.began.elapsed() < LIMIT && !person::stopped() {
+        let most = patient.map_or(12000, |p| p.min(14500));
+        while start.elapsed() < ms(most) && self.began.elapsed() < LIMIT && !person::stopped() {
             // The time Windows' own question takes is theirs, not the program's.
             if self.let_them_answer()? {
                 (start, from, moved) = (Instant::now(), self.acted, Instant::now())
@@ -111,7 +112,7 @@ impl Worker {
                 (false, true) => ms(1200),
                 (false, false) => ms(600),
             };
-            if moved.elapsed() > patience {
+            if patient.is_none() && moved.elapsed() > patience {
                 break;
             }
             from = Instant::now();

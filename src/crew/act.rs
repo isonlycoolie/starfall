@@ -10,10 +10,13 @@ impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
         match a {
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
-            Action::Wait(words) if !worth_waiting_for(words) => {
-                return Err("those are not words a program shows. Wait for words you expect, or pause with wait 500, then see".into())
+            Action::Wait(words, _) if !worth_waiting_for(words) => {
+                return Err(
+                    "those are not words a program shows. Wait for words you expect, or pause with wait 500, then see"
+                        .into(),
+                )
             }
-            Action::Wait(words) => return self.wait(words),
+            Action::Wait(words, patient) => return self.wait(words, *patient),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
             Action::Open(name) => {
                 if let Some(out) = super::kept::listed(name) {
