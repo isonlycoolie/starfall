@@ -22,7 +22,7 @@ impl Watcher {
                 self.stats.shifted += moved as usize;
             }
             // A shift explains the change only if something moved; a new colour in place is a new scene.
-            w.cut = self.shots.step(&grey, if moved { clarity } else { 0.0 }) && share > 0.5;
+            w.cut = self.shots.step(f, &grey, if moved { clarity } else { 0.0 }) && share > 0.5;
             if w.cut {
                 self.stats.cuts += 1;
                 self.timeline.add(Event::new(f.time, "cut", ""));
@@ -36,8 +36,10 @@ impl Watcher {
             let now: Vec<(u32, f64, f64)> = self.tracker.tracks.iter().filter(|t| t.seen >= 3).map(|t| (t.id, t.at().0, t.at().1)).collect();
             self.positions.push(f.time, &now);
         }
-        if let Some(r) = &mut self.ring {
-            r.push(f)
+        // Kept pictures are at most 320 pixels wide: enough for the AI to see a moment, small enough to keep many.
+        if let Some(r) = self.ring.as_mut().filter(|r| r.wants(f.time)) {
+            let by = f.width.div_ceil(320);
+            r.push(&if by > 1 { f.shrink(by) } else { f.clone() })
         }
         w.values = self.values.clone();
         self.act(&w);

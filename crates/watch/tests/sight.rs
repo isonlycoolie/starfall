@@ -75,9 +75,13 @@ fn a_new_scene_is_a_cut_and_a_pan_is_not() {
     green.fill(Area { left: 0, top: 0, right: 160, bottom: 90 }, [40, 140, 50]);
     let mut dark = green.clone();
     dark.fill(Area { left: 0, top: 0, right: 160, bottom: 90 }, [20, 20, 30]);
-    assert!(!shots.step(&green.grey(), 0.0));
-    assert!(shots.step(&dark.grey(), 0.0));
-    assert!(!shots.step(&texture(160, 90, (0, 0)).grey(), 0.9));
+    let mut blue = green.clone();
+    blue.fill(Area { left: 0, top: 0, right: 160, bottom: 90 }, [90, 90, 120]);
+    assert!(!shots.step(&green, &green.grey(), 0.0));
+    assert!(shots.step(&dark, &dark.grey(), 0.0));
+    assert!(shots.step(&blue, &blue.grey(), 0.0), "same brightness, other colours");
+    let t = texture(160, 90, (0, 0));
+    assert!(!shots.step(&t, &t.grey(), 0.9));
 }
 
 #[test]

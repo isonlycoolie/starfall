@@ -53,7 +53,7 @@ fn a_score_only_goes_up_by_one() {
 }
 
 fn vector(seed: u64, near: Option<&[f32]>) -> Vec<f32> {
-    let mut x = seed | 1;
+    let mut x = seed * 2 + 1;
     (0..256)
         .map(|i| {
             x ^= x << 13;
