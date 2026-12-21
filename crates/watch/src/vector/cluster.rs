@@ -17,7 +17,9 @@ pub fn groups(codes: &[Code], within: u32) -> Vec<usize> {
         })
         .collect();
     let centres: Vec<Code> = (0..leaders.len())
-        .map(|g| Code::majority(&codes.iter().zip(&label).filter(|(_, &l)| l == g).map(|(c, _)| *c).collect::<Vec<_>>()))
+        .map(|g| {
+            Code::majority(&codes.iter().zip(&label).filter(|(_, &l)| l == g).map(|(c, _)| *c).collect::<Vec<_>>())
+        })
         .collect();
     for (c, l) in codes.iter().zip(label.iter_mut()) {
         *l = (0..centres.len()).min_by_key(|&g| centres[g].distance(c)).unwrap_or(0);

@@ -13,7 +13,12 @@ impl Watcher {
             Some(b) if !again => {
                 let mask = b.foreground(&small, 30.0, 0.05);
                 let scale = |t: Thing| Thing {
-                    area: Area { left: t.area.left * by, top: t.area.top * by, right: t.area.right * by, bottom: t.area.bottom * by },
+                    area: Area {
+                        left: t.area.left * by,
+                        top: t.area.top * by,
+                        right: t.area.right * by,
+                        bottom: t.area.bottom * by,
+                    },
                     pixels: t.pixels * by * by,
                 };
                 let found: Vec<Thing> = things(&mask, small.width, small.height, 6).into_iter().map(scale).collect();
@@ -25,7 +30,14 @@ impl Watcher {
 
     /// Each area in the plan that changed is read with its font codebook. What the codebook does not know goes to
     /// the AI once, within the budget, and is learned from its answer. The model then decides what to believe.
-    pub(super) fn read_areas(&mut self, f: &Frame, tiles: &Tiles, changed: &[usize], w: &mut World, oracle: &mut dyn Oracle) {
+    pub(super) fn read_areas(
+        &mut self,
+        f: &Frame,
+        tiles: &Tiles,
+        changed: &[usize],
+        w: &mut World,
+        oracle: &mut dyn Oracle,
+    ) {
         for r in &mut self.readings {
             if !changed.iter().any(|&i| tiles.area(i).overlap(&r.area) > 0.0) {
                 continue;

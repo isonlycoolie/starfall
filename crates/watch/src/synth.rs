@@ -10,8 +10,17 @@ pub const RATE: u32 = 16000;
 
 /// Digits 0 to 9 and "-", three pixels wide and five high.
 const FONT: [[u8; 5]; 11] = [
-    [7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [7, 1, 7, 4, 7], [7, 1, 7, 1, 7], [5, 5, 7, 1, 1], [7, 4, 7, 1, 7],
-    [7, 4, 7, 5, 7], [7, 1, 1, 1, 1], [7, 5, 7, 5, 7], [7, 5, 7, 1, 7], [0, 0, 7, 0, 0],
+    [7, 5, 5, 5, 7],
+    [2, 6, 2, 2, 7],
+    [7, 1, 7, 4, 7],
+    [7, 1, 7, 1, 7],
+    [5, 5, 7, 1, 1],
+    [7, 4, 7, 1, 7],
+    [7, 4, 7, 5, 7],
+    [7, 1, 1, 1, 1],
+    [7, 5, 7, 5, 7],
+    [7, 5, 7, 1, 7],
+    [0, 0, 7, 0, 0],
 ];
 
 fn noise(seed: u64) -> f32 {
@@ -113,7 +122,8 @@ impl Match {
         let mut s: Vec<f32> = (0..(self.seconds * RATE as f64) as usize)
             .map(|i| {
                 let t = i as f64 / RATE as f64;
-                let cheer: f64 = self.truth.goals.iter().filter(|&&g| t > g).map(|g| 6.0 * (-(t - g) / 1.5).exp()).sum();
+                let cheer: f64 =
+                    self.truth.goals.iter().filter(|&&g| t > g).map(|g| 6.0 * (-(t - g) / 1.5).exp()).sum();
                 noise(i as u64 + 17) * 0.02 * (1.0 + cheer) as f32
             })
             .collect();

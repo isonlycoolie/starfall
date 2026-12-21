@@ -6,7 +6,9 @@ use crate::frame::{Frame, Grey};
 /// brightness still differ here, a green pitch and a blue studio.
 fn histogram(f: &Frame) -> [f32; 64] {
     let mut h = [0f32; 64];
-    f.rgb.chunks_exact(3).for_each(|p| h[(p[0] >> 6) as usize * 16 + (p[1] >> 6) as usize * 4 + (p[2] >> 6) as usize] += 1.0);
+    f.rgb
+        .chunks_exact(3)
+        .for_each(|p| h[(p[0] >> 6) as usize * 16 + (p[1] >> 6) as usize * 4 + (p[2] >> 6) as usize] += 1.0);
     let n = (f.rgb.len() / 3).max(1) as f32;
     h.map(|c| c / n)
 }

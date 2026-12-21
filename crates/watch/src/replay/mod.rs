@@ -81,8 +81,12 @@ pub fn wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
             if bits != 16 {
                 return Err(format!("only 16-bit sound is read, not {bits}-bit"));
             }
-            let samples: Vec<f32> = body.chunks_exact(2 * channels.max(1))
-                .map(|f| f.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0).sum::<f32>() / channels.max(1) as f32)
+            let samples: Vec<f32> = body
+                .chunks_exact(2 * channels.max(1))
+                .map(|f| {
+                    f.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0).sum::<f32>()
+                        / channels.max(1) as f32
+                })
                 .collect();
             return Ok((samples, rate));
         }

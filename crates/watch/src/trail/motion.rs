@@ -68,7 +68,11 @@ impl Motion {
         let unit = |(x, y): (&Complex32, &Complex32)| {
             let c = y * x.conj();
             let m = c.norm();
-            if m > 1e-9 { c / m } else { Complex32::new(0.0, 0.0) }
+            if m > 1e-9 {
+                c / m
+            } else {
+                Complex32::new(0.0, 0.0)
+            }
         };
         let mut cross: Vec<Complex32> = a.iter().zip(&b).map(unit).collect();
         self.fft2(&mut cross, true);

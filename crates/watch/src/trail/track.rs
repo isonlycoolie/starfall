@@ -120,7 +120,14 @@ impl Tracker {
         });
         for (s, _) in things.iter().zip(&used_s).filter(|(_, &u)| !u) {
             let (x, y) = s.centre();
-            self.tracks.push(Track { id: self.next, x: Axis::new(x), y: Axis::new(y), area: s.area, missed: 0, seen: 1 });
+            self.tracks.push(Track {
+                id: self.next,
+                x: Axis::new(x),
+                y: Axis::new(y),
+                area: s.area,
+                missed: 0,
+                seen: 1,
+            });
             self.next += 1;
         }
         changes.extend(self.tracks.iter().filter(|t| t.seen == 3 && t.missed == 0).map(|t| Change::Appeared(t.id)));
