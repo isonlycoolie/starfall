@@ -10,6 +10,9 @@ impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
         match a {
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
+            Action::Wait(words) if !worth_waiting_for(words) => {
+                return Err("those are not words a program shows. Wait for words you expect, or pause, then see".into())
+            }
             Action::Wait(words) => return self.wait(words),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
             Action::Open(name) => {
@@ -213,5 +216,28 @@ impl Worker {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// "zzzz" or "..." is no word any program shows: waiting for it only loses time.
+fn worth_waiting_for(words: &str) -> bool {
+    words.split('|').any(|w| {
+        let w: Vec<char> = w.trim().to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+        !w.is_empty() && (w.len() < 3 || w.iter().any(|c| *c != w[0]))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worth_waiting_for;
+
+    #[test]
+    fn nonsense_is_not_waited_for() {
+        assert!(!worth_waiting_for("zzzz"));
+        assert!(!worth_waiting_for("..."));
+        assert!(!worth_waiting_for("zzzz|..."));
+        assert!(worth_waiting_for("Blank document"));
+        assert!(worth_waiting_for("OK"));
+        assert!(worth_waiting_for("zzzz|Saved"));
     }
 }
