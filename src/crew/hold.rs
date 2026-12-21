@@ -40,6 +40,9 @@ impl Worker {
         if w != 0 && !exists(w) {
             return Err("its window is gone".into());
         }
+        if let Some(out) = super::kept::window_listed(w) {
+            return Err(super::kept::refusal(&out));
+        }
         if f == w || w == 0 || (f != 0 && pid(f) == pid(w) && pops_from(f, w)) {
             return Ok(());
         }

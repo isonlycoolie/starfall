@@ -121,6 +121,8 @@ export component Settings inherits Rectangle {
     in property <bool> star;
     in property <bool> pictures;
     in property <bool> admin;
+    // Programs starfall never touches.
+    in property <[string]> kept-out;
     /// Only Windows keeps programs from reaching windows that run as administrator.
     in property <bool> lifts: true;
     in property <bool> ahead;
@@ -155,6 +157,8 @@ export component Settings inherits Rectangle {
     callback flip-star;
     callback flip-pictures;
     callback flip-admin;
+    callback keep-out(string);
+    callback let-in(int);
     callback flip-ahead;
     callback choose-look(int);
 
@@ -338,6 +342,16 @@ export component Settings inherits Rectangle {
                     name: "Administrator windows";
                     note: "Installers, after your yes to Windows";
                     Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
+                }
+                Line { }
+                Row {
+                    name: "Stays out of";
+                    note: "Programs starfall never touches";
+                    Field { hint: "Add a program"; send(name) => { root.keep-out(name); self.text = ""; } }
+                }
+                for name[i] in root.kept-out: Row {
+                    name: name;
+                    TextButton { text: "Let in"; clicked => { root.let-in(i); } }
                 }
                 Line { }
                 Row {
