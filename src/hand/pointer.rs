@@ -6,6 +6,14 @@ use crate::machine::Point;
 use std::time::{Duration, Instant};
 
 /// Travels there in `time`, giving way the moment the person touches the mouse.
+/// The left button, held down by a drag. Dropped, it lets go, so no button stays down after starfall is done.
+struct Held;
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = hold(false);
+    }
+}
+
 fn travel(from: Point, to: Point, time: Duration, ease: impl Fn(f64) -> f64) -> Result<(), String> {
     let start = Instant::now();
     while start.elapsed() < time {
@@ -50,13 +58,16 @@ impl Hand {
         let [first, _, ..] = points else { return Err("a drag needs two points".into()) };
         self.hover(*first, top)?;
         hold(true)?;
+        // Let go however this ends: stopped half way, refused, or a panic on the way.
+        let held = Held;
         std::thread::sleep(Duration::from_millis(12));
         let moved = points.windows(2).try_for_each(|leg| {
             let far = ((leg[1].x - leg[0].x) as f64).hypot((leg[1].y - leg[0].y) as f64);
             travel(leg[0], leg[1], Duration::from_secs_f64((far / 12000.0).clamp(0.008, 0.06)), |t| t)
         });
         std::thread::sleep(Duration::from_millis(12));
-        hold(false)?; // always let go, even when stopped half way
+        std::mem::forget(held);
+        hold(false)?;
         moved
     }
 }

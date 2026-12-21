@@ -85,9 +85,13 @@ pub fn write(u: u16) -> Result<(), String> {
     send(&out)
 }
 
-/// Presses these together, then lets them go.
+/// Presses these together, then lets them go. Should Windows take the presses but refuse the rest, the keys are let
+/// go on their own, so no Ctrl or Shift stays down for the person.
 pub fn press(keys: &[Key]) -> Result<(), String> {
+    let ups: Vec<INPUT> = keys.iter().rev().map(|k| event(*k, 0, apart(*k) | KEYEVENTF_KEYUP)).collect();
     let mut events: Vec<INPUT> = keys.iter().map(|k| event(*k, 0, apart(*k))).collect();
-    events.extend(keys.iter().rev().map(|k| event(*k, 0, apart(*k) | KEYEVENTF_KEYUP)));
-    send(&events)
+    events.extend(ups.iter().copied());
+    send(&events).inspect_err(|_| {
+        let _ = send(&ups);
+    })
 }
