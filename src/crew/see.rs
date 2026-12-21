@@ -3,11 +3,15 @@ use super::{action::*, worker::*};
 use crate::feed::{Control, Kind};
 use crate::machine::desktop::frame;
 use crate::machine::{Point, Rect};
-use crate::sight::Sight;
+use crate::sight::{self, motion, sheet, Sight};
 
 impl Worker {
     /// Takes the picture and says how to act on it.
     pub(super) fn see(&mut self, part: &Part) -> String {
+        let held = crate::hand::held::now();
+        if !held.is_empty() && *part == Part::Whole {
+            return self.see_motion(&held);
+        }
         match self.take_picture(part) {
             Ok(s) => {
                 let text = format!(
@@ -17,12 +21,34 @@ impl Worker {
                     s.height
                 );
                 (self.sight, self.unsent) = (Some(s), true);
-                let held = crate::hand::held::now();
                 if held.is_empty() {
                     text
                 } else {
                     format!("{text}Held down now: {held}.\n")
                 }
+            }
+            Err(e) => format!("No picture: {e}.\n"),
+        }
+    }
+
+    /// While something is held: the last moments of the whole window side by side, so what moves shows.
+    fn see_motion(&mut self, held: &str) -> String {
+        let moments = match motion::moments(self.window) {
+            Ok(m) => m,
+            Err(e) => return format!("No picture: {e}.\n"),
+        };
+        let cell = (moments[0].width, moments[0].height);
+        let shrunk = sight::watch_scale(self.window);
+        match sheet::grid(&moments.iter().collect::<Vec<_>>(), cell, 2, shrunk) {
+            Ok(s) => {
+                let n = moments.len();
+                (self.sight, self.unsent) = (Some(s), true);
+                format!(
+                    "MOTION: {n} moments of the whole window {} s apart, left to right then down, the last is now: what \
+                     grew or moved between them is coming that way, that fast. Not for pressing: see a part to press.\n\
+                     Held down now: {held}.\n",
+                    motion::EVERY.as_secs_f64()
+                )
             }
             Err(e) => format!("No picture: {e}.\n"),
         }

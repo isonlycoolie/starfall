@@ -54,4 +54,4 @@ key "ctrl+b"
 expect "Bold" on
 done "The new page is titled Minutes, in bold."
 
-A game, a video or anything drawn as one picture has no words to read or wait for. Control it live, as a person does: hold what must stay down, give the short presses and moves, then see at once, and so on each turn, a few actions and a look. What you hold goes on between your looks; a picture says what is still held.
+A game, a video or anything drawn as one picture has no words to read or wait for. Control it live, as a person does: hold what must stay down, give the short presses and moves, then see at once, and so on each turn, a few actions and a look. What you hold goes on between your looks; a picture says what is still held. While something is held, see shows the last moments side by side: judge from them what comes closer, which way and how fast, and act before it arrives. About 1.5 s pass between your looks, so steer by what is far ahead, and go slower when things come faster than you can answer.

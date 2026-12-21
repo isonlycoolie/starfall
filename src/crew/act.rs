@@ -47,6 +47,8 @@ impl Worker {
                 self.ready_for_keys()?;
                 self.hand()?;
                 let time = ms.map(Duration::from_millis);
+                // From now each look shows the moments before it too.
+                crate::sight::motion::follow(self.window, || !held::now().is_empty());
                 for n in names {
                     if n == "mouse" {
                         held::hold_button(time)?
