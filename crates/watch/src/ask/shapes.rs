@@ -65,3 +65,40 @@ pub fn understand(question: &str, kinds: &[String], areas: &[String]) -> Option<
     }
 }
 
+/// The bare value a query asks for: a number, a time, a name, a value, or the events around a time.
+pub fn value(q: &Query, t: &Timeline) -> Option<String> {
+    let pick = |kind: &str, n: &Nth| {
+        let all: Vec<&Event> = t.events.iter().filter(|e| e.kind == kind).collect();
+        match n {
+            Nth::Last => all.last().copied(),
+            Nth::Number(i) => all.get(i - 1).copied(),
+        }
+    };
+    match q {
+        Query::Count(k) => Some(t.of(k).count().to_string()),
+        Query::When(k, n) => pick(k, n).map(|e| clock(e.time)),
+        Query::Who(k, n) => pick(k, n)?.who.clone(),
+        Query::Value(a, at) => t.value_at(a, *at).map(String::from),
+        Query::Around(at) => Some(t.text(at - 30.0, at + 30.0)).filter(|s| !s.is_empty()),
+    }
+}
+
+/// A whole answer for the person, or nothing, and the question goes up a level.
+pub fn ask(question: &str, t: &Timeline, areas: &[String]) -> Option<String> {
+    let kinds: Vec<String> = t.kinds().into_iter().map(|(k, _)| k).filter(|k| k != "value").collect();
+    let q = understand(question, &kinds, areas)?;
+    let v = value(&q, t)?;
+    Some(match &q {
+        Query::Count(k) => format!("{k}: {v}"),
+        Query::When(k, n) => {
+            let which = match n {
+                Nth::Last => "last".to_string(),
+                Nth::Number(i) => ORDINALS.get(i - 1).map_or(format!("number {i}"), |o| o.to_string()),
+            };
+            format!("The {which} {k} was at {v}.")
+        }
+        Query::Who(k, _) => format!("{v} ({k})."),
+        Query::Value(a, at) => format!("The {a} at {} was {v}.", clock(*at)),
+        Query::Around(_) => v,
+    })
+}
