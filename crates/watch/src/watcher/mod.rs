@@ -1,11 +1,33 @@
 //! Frames and sound in; a timeline, positions and a few kept pictures out. Each frame climbs the ladder and stops
 //! at the first step with nothing new. The AI is asked only through the `Oracle`, within a budget of tokens.
-use crate::belief::{counter::Counter, surprise::{Budget, Moment}};
-use crate::echo::{fingerprint::{Library, RATE as PRINT}, level::Level, spectrum::resample, speech::{Listener, Pieces}};
+use crate::belief::{
+    counter::Counter,
+    surprise::{Budget, Moment},
+};
+use crate::echo::{
+    fingerprint::{Library, RATE as PRINT},
+    level::Level,
+    spectrum::resample,
+    speech::{Listener, Pieces},
+};
 use crate::frame::{Area, Frame, Grey};
-use crate::memory::{keep::{Keep, Ring}, positions::Positions, timeline::{Event, Timeline}};
-use crate::plan::{parse::Plan, rules::{Rules, World}};
-use crate::trail::{change::{Background, Tiles}, glyphs::Glyphs, motion::Motion, shots::Shots, things::{things, Thing}, track::Tracker};
+use crate::memory::{
+    keep::{Keep, Ring},
+    positions::Positions,
+    timeline::{Event, Timeline},
+};
+use crate::plan::{
+    parse::Plan,
+    rules::{Rules, World},
+};
+use crate::trail::{
+    change::{Background, Tiles},
+    glyphs::Glyphs,
+    motion::Motion,
+    shots::Shots,
+    things::{things, Thing},
+    track::Tracker,
+};
 use std::collections::HashMap;
 use std::time::Instant;
 

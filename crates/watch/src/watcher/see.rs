@@ -9,7 +9,12 @@ impl Watcher {
         self.last_time = Some(f.time);
         let tiles = Tiles::of(f);
         let changed = self.tiles.as_ref().map_or_else(|| (0..tiles.hashes.len()).collect(), |b| tiles.changed(b));
-        let mut w = World { time: f.time, sounds: std::mem::take(&mut self.heard), loud: f.time < self.loud_until, ..World::default() };
+        let mut w = World {
+            time: f.time,
+            sounds: std::mem::take(&mut self.heard),
+            loud: f.time < self.loud_until,
+            ..World::default()
+        };
         if changed.is_empty() {
             self.stats.still += 1;
         } else {
@@ -33,7 +38,8 @@ impl Watcher {
         }
         self.tiles = Some(tiles);
         if f.time + 1e-9 >= self.positions.start.unwrap_or(f.time) + self.positions_written() / self.positions.rate {
-            let now: Vec<(u32, f64, f64)> = self.tracker.tracks.iter().filter(|t| t.seen >= 3).map(|t| (t.id, t.at().0, t.at().1)).collect();
+            let now: Vec<(u32, f64, f64)> =
+                self.tracker.tracks.iter().filter(|t| t.seen >= 3).map(|t| (t.id, t.at().0, t.at().1)).collect();
             self.positions.push(f.time, &now);
         }
         // Kept pictures are at most 320 pixels wide: enough for the AI to see a moment, small enough to keep many.
@@ -53,9 +59,16 @@ impl Watcher {
     fn act(&mut self, w: &World) {
         for fired in self.rules.step(w) {
             if let Some(kind) = &fired.kind {
-                self.timeline.add(Event { time: fired.time, kind: kind.clone(), who: fired.who.clone(), words: fired.words.clone(), sure: 1.0 });
+                self.timeline.add(Event {
+                    time: fired.time,
+                    kind: kind.clone(),
+                    who: fired.who.clone(),
+                    words: fired.words.clone(),
+                    sure: 1.0,
+                });
                 if let Some(r) = &self.ring {
-                    self.kept.extend(r.since(fired.time - r.seconds).into_iter().map(|f| (f.time, kind.clone(), f.clone())));
+                    self.kept
+                        .extend(r.since(fired.time - r.seconds).into_iter().map(|f| (f.time, kind.clone(), f.clone())));
                 }
             }
             if let Some(s) = fired.say {
