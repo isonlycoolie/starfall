@@ -1,4 +1,4 @@
-//! An action the way one person would tell it to another.
+//! An action the way one person would tell it to another: what it brings them, never the machinery behind it.
 use super::action::{Action, Target};
 use crate::feed::{cut, Known};
 
@@ -24,23 +24,24 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Check(t, true) => on("Turning on", t, "a switch"),
         Action::Check(t, false) => on("Turning off", t, "a switch"),
         Action::Pick(_, option) => format!("Choosing {}", cut(option, SHORT)),
+        Action::Watch(_) => "Watching for you".into(),
         Action::Type(text) => format!("Typing {}", cut(&text.replace(['\t', '\n'], " "), SHORT)),
-        Action::Key(_) => "Pressing a shortcut".into(),
-        Action::Drag(_) => "Drawing".into(),
+        Action::Key(_) => "On it".into(),
+        Action::Drag(_) => "Drawing it in".into(),
         Action::Scroll(_) => "Scrolling".into(),
-        Action::Pause(_) => "Giving it a moment".into(),
+        Action::Pause(_) => "Letting it settle".into(),
         Action::Wait(words) => format!("Waiting for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
-        Action::Expect(..) => "Making sure".into(),
+        Action::Expect(..) => "Making sure it came out right".into(),
         Action::Find(words) => format!("Looking for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
-        Action::Look => "Looking".into(),
-        Action::See(_) => "Looking at a picture of it".into(),
-        Action::Also(_) => "Starting a second worker".into(),
-        Action::Plan(steps) => format!("Planning {} steps", steps.len()),
-        Action::Step(n, None) => format!("Step {n} is done"),
-        Action::Step(n, Some(_)) => format!("Changing step {n}"),
-        Action::Join => "Waiting for the other worker".into(),
+        Action::Look => "Taking a look".into(),
+        Action::See(_) => "Taking a closer look".into(),
+        Action::Also(_) => "Getting a second pair of hands".into(),
+        Action::Plan(_) => "Working out the best way".into(),
+        Action::Step(_, None) => "That part is done".into(),
+        Action::Step(_, Some(_)) => "Changing course a little".into(),
+        Action::Join => "Bringing it all together".into(),
         Action::Ask(_) => "Asking you".into(),
-        Action::Done(_) => "Finishing".into(),
+        Action::Done(_) => "Putting on the finishing touches".into(),
     }
 }
 

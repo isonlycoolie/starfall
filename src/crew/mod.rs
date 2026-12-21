@@ -7,6 +7,7 @@ mod consent;
 mod direct;
 mod high;
 mod hold;
+mod kept;
 mod long;
 mod pace;
 mod plan;
@@ -16,6 +17,7 @@ mod session;
 mod team;
 mod track;
 mod wait;
+mod watching;
 mod words;
 mod worker;
 
@@ -23,6 +25,7 @@ use crate::machine;
 use std::sync::LazyLock;
 
 pub use high::allow_admin;
+pub use kept::keep_out;
 pub use session::Session;
 pub use team::{Event, Mail, Outcome, Report};
 

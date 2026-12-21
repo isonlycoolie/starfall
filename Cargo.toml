@@ -1,6 +1,6 @@
 [package]
 name = "starfall"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 rust-version = "1.95"
 description = "Gives the AI you already pay for a pointer and a keyboard"
@@ -13,6 +13,7 @@ name = "starfall-cli"
 path = "src/bin/cli.rs"
 
 [dependencies]
+starfall-watch = { path = "crates/watch" }
 base64 = "0.23"
 ed25519-compact = { version = "2.6", default-features = false, features = ["std"] }
 png = "0.18"
@@ -96,3 +97,6 @@ inherits = "release"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[workspace]
+members = ["crates/watch"]

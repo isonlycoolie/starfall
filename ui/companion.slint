@@ -1,6 +1,6 @@
 import { Motion, Theme } from "theme.slint";
 import { Logo, Mood } from "logo.slint";
-import { IconButton, Icons, Words } from "parts.slint";
+import { IconButton, Icons, Wave, Words } from "parts.slint";
 import { Field } from "field.slint";
 import { Hearing } from "hearing.slint";
 
@@ -14,6 +14,8 @@ export component Companion inherits Window {
     // What the person is saying right now.
     in property <[string]> hearing;
     in property <string> time;
+    // The voice, as it is heard, while listening.
+    in property <[float]> voice-wave;
     // What it has to say: an answer or a question. The program writes it out bit by bit.
     in property <string> said;
     in property <bool> asks;
@@ -121,7 +123,7 @@ export component Companion inherits Window {
             clip: true;
             Rectangle {
                 x: 0;
-                width: max(0px, parent.width - (root.busy ? clock.preferred-width + 12px + 54px : 22px));
+                width: max(0px, parent.width - (root.listening ? wave.preferred-width + 12px + (root.busy ? 54px : 18px) : root.busy ? clock.preferred-width + 12px + 54px : 22px));
                 height: 100%;
                 clip: true;
                 Words {
@@ -155,10 +157,17 @@ export component Companion inherits Window {
                     animate opacity { duration: Motion.smooth; }
                 }
             }
+            // While listening, the voice shows where the time would be.
+            wave := Wave {
+                visible: root.listening;
+                x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
+                height: 100%;
+                levels: root.voice-wave;
+            }
             clock := Words {
                 x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
                 height: 100%;
-                text: root.busy ? root.time : "";
+                text: root.busy && !root.listening ? root.time : "";
                 color: Theme.faint;
                 font-size: Theme.small;
                 vertical-alignment: center;

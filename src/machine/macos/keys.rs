@@ -110,16 +110,23 @@ fn stroke(k: Key, down: bool, with: u64) -> Result<(), String> {
 /// Presses these together, then lets them go.
 pub fn press(keys: &[Key]) -> Result<(), String> {
     WRITTEN.lock().unwrap().clear();
-    let mut with = 0;
+    let (mut with, mut down, mut failed) = (0, 0, None);
     for k in keys {
         with |= k.holds | if k.shift { SHIFT.holds } else { 0 };
-        stroke(*k, true, with)?
+        if let Err(e) = stroke(*k, true, with) {
+            failed = Some(e);
+            break;
+        }
+        down += 1
     }
-    for k in keys.iter().rev() {
+    // Every key that went down comes up, even when one was refused, so none stays held for the person.
+    for k in keys[..down].iter().rev() {
         with &= !k.holds;
-        stroke(*k, false, with)?
+        if let Err(e) = stroke(*k, false, with) {
+            failed.get_or_insert(e);
+        }
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
 /// What was written since the last key that is not a letter.

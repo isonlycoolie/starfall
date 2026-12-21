@@ -33,6 +33,8 @@ pub struct Settings {
     pub agreed: bool,
     /// Where they put the companion.
     pub place: Option<(i32, i32)>,
+    /// Programs starfall must never touch, by name.
+    pub kept_out: Vec<String>,
 }
 
 impl Default for Settings {
@@ -40,7 +42,21 @@ impl Default for Settings {
         let choices = PLANS.map(Choice::of);
         let (plan, dark, ahead, agreed, picked, place, programs) = Default::default();
         let admin = true;
-        Settings { plan, choices, picked, programs, dark, star: true, pictures: true, ahead, admin, agreed, place }
+        let kept_out = vec![];
+        Settings {
+            plan,
+            choices,
+            picked,
+            programs,
+            dark,
+            star: true,
+            pictures: true,
+            ahead,
+            admin,
+            agreed,
+            place,
+            kept_out,
+        }
     }
 }
 
@@ -78,6 +94,7 @@ impl Settings {
             "admin": self.admin,
             "agreed": self.agreed,
             "place": self.place,
+            "kept_out": self.kept_out,
         });
         for (name, c) in NAMES.iter().zip(&self.choices) {
             v[name] = json!({"model": c.model, "effort": c.effort});
@@ -108,6 +125,7 @@ impl From<&Value> for Settings {
         (s.star, s.pictures, s.dark) = (v["star"] != false, v["pictures"] != false, v["dark"] == true);
         s.admin = v["admin"] != false;
         s.place = serde_json::from_value(v["place"].clone()).unwrap_or_default();
+        s.kept_out = serde_json::from_value(v["kept_out"].clone()).unwrap_or_default();
         for (name, c) in NAMES.iter().zip(&mut s.choices) {
             let text = |key: &str| v[name][key].as_str().filter(|s| !s.is_empty()).map(String::from);
             c.model = text("model").unwrap_or(std::mem::take(&mut c.model));
@@ -137,6 +155,7 @@ mod tests {
             admin: false,
             agreed: true,
             place: Some((5, -6)),
+            kept_out: vec!["Bank".into()],
             ..Settings::default()
         };
         s.choice_mut().model = "some-model".into();

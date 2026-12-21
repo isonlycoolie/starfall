@@ -2,6 +2,14 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.6
+
+- Watches a match, a film or a game in a window, and tells you what happened
+- Shows your voice as a wave while it listens
+- Tells you what it is working on in plain words, and when it waits for you
+- Never touches the programs you list in Settings
+- Never leaves a key or mouse button held down
+
 ## 0.1.5
 
 - Keeps going until long jobs are done, and stops only if stuck in a loop
