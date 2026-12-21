@@ -1,6 +1,7 @@
 //! Sound up its ladder: loudness every 10 ms, then the fingerprints of the sounds the AI named, twice a second over
 //! the last three seconds. A sound is placed at the moment it began, not when it was recognised.
 use super::*;
+use crate::echo::speech::{sound, tone};
 
 /// Seconds of sound searched each time, and how often.
 const WINDOW: f64 = 3.0;
@@ -18,6 +19,7 @@ impl Watcher {
             }
             self.was_jump = l.jump;
         }
+        self.listen(samples);
         let recent = self.audio_start - WINDOW;
         self.onsets.retain(|&t| t >= recent);
         if self.library.is_empty() {
@@ -47,5 +49,25 @@ impl Watcher {
             }
         }
         self.stats.sound_ms += start.elapsed().as_secs_f64() * 1000.0;
+    }
+
+    /// Each piece someone may speak in, to the speech model: what was said, in what tone, and sounds that are not
+    /// words, all at the moment the piece began. A sound is also heard as one the plan can name.
+    fn listen(&mut self, samples: &[f32]) {
+        let Some(listener) = self.listener.as_mut() else { return };
+        for (began, piece) in self.pieces.push(samples) {
+            let Some(h) = listener.listen(&piece, self.rate) else { continue };
+            let words = h.words.trim();
+            if !words.is_empty() {
+                self.timeline.add(Event::new(began, "said", words))
+            }
+            if let Some(tone) = tone(&h.tone) {
+                self.timeline.add(Event::new(began, "tone", tone))
+            }
+            if let Some(sound) = sound(&h.sound) {
+                self.timeline.add(Event::new(began, sound, ""));
+                self.heard.push((sound.into(), began))
+            }
+        }
     }
 }

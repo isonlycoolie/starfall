@@ -1,7 +1,7 @@
 //! Frames and sound in; a timeline, positions and a few kept pictures out. Each frame climbs the ladder and stops
 //! at the first step with nothing new. The AI is asked only through the `Oracle`, within a budget of tokens.
 use crate::belief::{counter::Counter, surprise::{Budget, Moment}};
-use crate::echo::{fingerprint::{Library, RATE as PRINT}, level::Level, spectrum::resample};
+use crate::echo::{fingerprint::{Library, RATE as PRINT}, level::Level, spectrum::resample, speech::{Listener, Pieces}};
 use crate::frame::{Area, Frame, Grey};
 use crate::memory::{keep::{Keep, Ring}, positions::Positions, timeline::{Event, Timeline}};
 use crate::plan::{parse::Plan, rules::{Rules, World}};
@@ -67,6 +67,9 @@ pub struct Watcher {
     since_search: usize,
     last_heard: HashMap<String, f64>,
     heard: Vec<(String, f64)>,
+    /// The speech model the app gave, if any, and the pieces of sound it is given.
+    listener: Option<Box<dyn Listener>>,
+    pieces: Pieces,
     loud_until: f64,
     /// When loud sounds began, over the last seconds searched.
     onsets: Vec<f64>,
@@ -114,6 +117,8 @@ impl Watcher {
             since_search: 0,
             last_heard: HashMap::new(),
             heard: vec![],
+            listener: None,
+            pieces: Pieces::new(rate),
             loud_until: f64::MIN,
             onsets: vec![],
             was_jump: false,
@@ -129,6 +134,10 @@ impl Watcher {
         }
     }
     /// A sound the AI named once; from now on it is found by its fingerprint.
+    /// Words, tone and sounds that are not words come from this, piece by piece.
+    pub fn listen_with(&mut self, listener: Box<dyn Listener>) {
+        self.listener = Some(listener)
+    }
     pub fn learn_sound(&mut self, name: &str, samples: &[f32], rate: u32) {
         self.library.learn(name, samples, rate)
     }
