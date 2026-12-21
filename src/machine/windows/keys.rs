@@ -65,6 +65,13 @@ pub fn named(key: &str) -> Option<Key> {
     })
 }
 
+/// One key down or up, for as long as a game wants it held. With the key's place on the keyboard too, which games in a
+/// browser read rather than its name.
+pub fn set(k: Key, down: bool) -> Result<(), String> {
+    let scan = unsafe { MapVirtualKeyW(k.0 as u32, MAPVK_VK_TO_VSC) } as u16;
+    send(&[event(k, scan, apart(k) | if down { DOWN } else { KEYEVENTF_KEYUP })])
+}
+
 /// One character: the keys a person would press for it on this layout, or the character itself.
 pub fn write(u: u16) -> Result<(), String> {
     let mut out = Vec::with_capacity(4);

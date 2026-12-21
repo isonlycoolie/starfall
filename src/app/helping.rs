@@ -63,10 +63,10 @@ impl Home {
     }
 
     /// A question that did not work out, as part of the conversation.
-    pub fn show_trouble(&self, t: Trouble, words: String, spent: SharedString) {
+    pub fn show_trouble(&self, t: Trouble, words: String) {
         let fixes = t.fixes().to_vec();
         let text = t.sentence().into();
-        self.said.push(Message { failed: true, text, note: spent, fixes: labels(&t, &fixes), ..Default::default() });
+        self.said.push(Message { failed: true, text, fixes: labels(&t, &fixes), ..Default::default() });
         *self.helping.last.borrow_mut() = Some((t, fixes, words))
     }
     /// The AI works now: what they asked before can be asked again.

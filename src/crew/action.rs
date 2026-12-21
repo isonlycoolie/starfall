@@ -34,9 +34,17 @@ pub enum Action {
     Type(String),
     Key(String),
     Drag(Vec<Target>),
+    /// Keys ("mouse" is its button) held down for so many ms, or until let go, while the AI goes on.
+    Hold(Vec<String>, Option<u64>),
+    LetGo(Vec<String>),
+    /// The AI's program, run on every picture until replaced; none stops it.
+    Play(Option<String>),
+    /// The mouse moved by so many pixels of the last picture from wherever it is: what turns a game's view.
+    Move(i32, i32),
     Scroll(i32),
     Pause(u64),
-    Wait(String),
+    /// Words to wait for, and how long to keep waiting even when nothing else changes.
+    Wait(String, Option<u64>),
     /// The control, and what must be true of it. Nothing means it must be there.
     Expect(Target, Option<String>),
     Find(String),
@@ -52,6 +60,23 @@ pub enum Action {
     Join,
     Ask(String),
     Done(String),
+}
+
+/// The keys of hold and let go, each word of the quotes a key, and mouse for its button; then a time, as 2s or 300ms.
+fn held(rest: &str) -> (Vec<String>, Option<u64>) {
+    let (quote, after) = quoted(rest).unwrap_or_default();
+    let mut names: Vec<String> = quote.split_whitespace().map(|k| k.to_lowercase()).collect();
+    let mut time = None;
+    for w in if quote.is_empty() { rest } else { after }.split_whitespace() {
+        if w == "mouse" {
+            names.push(w.into())
+        } else if let Some(ms) = w.strip_suffix("ms").and_then(|n| n.parse::<f64>().ok()) {
+            time = Some(ms as u64)
+        } else if let Some(s) = w.strip_suffix('s').and_then(|n| n.parse::<f64>().ok()) {
+            time = Some((s * 1000.0) as u64)
+        }
+    }
+    (names, time)
 }
 
 /// Reads a leading "quoted" string and returns it with the rest.
@@ -151,11 +176,36 @@ impl Action {
             "type" => Action::Type(text(rest)),
             "key" => Action::Key(text(rest)),
             "drag" => Action::Drag(rest.split_whitespace().map(point).collect::<Result<_, _>>()?),
+            "hold" => {
+                let (names, time) = held(rest);
+                if names.is_empty() {
+                    return Err("hold needs its keys, such as hold \"up\" 2s, or hold mouse".into());
+                }
+                Action::Hold(names, time)
+            }
+            "play" if rest.trim() == "off" => Action::Play(None),
+            "let" if rest.trim_start().starts_with("go") => Action::LetGo(held(&rest.trim_start()[2..]).0),
+            "move" => {
+                let by = rest.trim().strip_prefix("by").and_then(|p| p.trim().split_once(','));
+                let by = by.and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)));
+                let (x, y) = by.ok_or("move by x,y: pixels of the last picture, - for left and up")?;
+                Action::Move(x, y)
+            }
             "scroll" => {
                 let lines = rest.split_whitespace().next().and_then(|n| n.parse().ok());
                 Action::Scroll(lines.ok_or("scroll needs a number of lines")?)
             }
-            "wait" => rest.trim().parse().map(Action::Pause).unwrap_or_else(|_| Action::Wait(text(rest))),
+            "wait" => match rest.trim().parse() {
+                Ok(ms) => Action::Pause(ms),
+                Err(_) => {
+                    let (words, after) = quoted(rest).unwrap_or_default();
+                    let time = after.trim().strip_suffix('s').and_then(|n| n.parse::<f64>().ok());
+                    match time {
+                        Some(s) if !words.is_empty() => Action::Wait(words, Some((s * 1000.0) as u64)),
+                        _ => Action::Wait(text(rest), None),
+                    }
+                }
+            },
             "expect" => {
                 let (t, more) = target(rest)?;
                 Action::Expect(t, (!more.is_empty()).then(|| text(more.trim_start_matches(['=', ' ']))))
@@ -206,6 +256,13 @@ mod tests {
     #[test]
     fn seeing_takes_a_part_a_box_or_nothing() {
         assert_eq!(read("see"), See(Part::Whole));
+        assert_eq!(read(r#"hold "up left" 1.5s"#), Hold(vec!["up".into(), "left".into()], Some(1500)));
+        assert_eq!(read("hold mouse 300ms"), Hold(vec!["mouse".into()], Some(300)));
+        assert_eq!(read(r#"hold "w""#), Hold(vec!["w".into()], None));
+        assert_eq!(read("let go"), LetGo(vec![]));
+        assert_eq!(read(r#"let go "up""#), LetGo(vec!["up".into()]));
+        assert_eq!(read("move by -40,12"), Move(-40, 12));
+        assert_eq!(read("play off"), Play(None));
         assert_eq!(
             read(r#"watch when cut say "New scene"; until 5m"#),
             Watch(r#"when cut say "New scene"; until 5m"#.into())
@@ -230,7 +287,8 @@ mod tests {
     #[test]
     fn waiting_takes_words_or_time() {
         assert_eq!(read("wait 200"), Pause(200));
-        assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into()));
+        assert_eq!(read(r#"wait "Skip" 14s"#), Wait("Skip".into(), Some(14000)));
+        assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into(), None));
     }
     #[test]
     fn a_plan_is_its_steps_and_steps_are_ticked_by_number() {

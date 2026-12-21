@@ -54,7 +54,7 @@ fn several_things_in_one_sentence() {
     assert_eq!(all("scroll down, wait two seconds, scroll up"), [Scroll(-5), Pause(2000), Scroll(5)]);
     assert_eq!(
         all("open Word. Wait for Blank document to appear. Click Blank document."),
-        [Open("Word".into()), Wait("Blank document".into()), press("Blank document")]
+        [Open("Word".into()), Wait("Blank document".into(), None), press("Blank document")]
     );
     assert_eq!(all("scroll down and again"), [Scroll(-5), Scroll(-5)]);
 }

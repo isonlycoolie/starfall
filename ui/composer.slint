@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Field } from "field.slint";
-import { Arrive, Icon, IconButton, Icons, Wave, Words } from "parts.slint";
+import { Arrive, Icon, IconButton, Icons, Words } from "parts.slint";
 
 // A line of the menu.
 component Pick inherits Rectangle {
@@ -40,7 +40,6 @@ export component Composer inherits Rectangle {
     // What is being said right now, and anything about the voice itself.
     in property <[string]> hearing;
     in property <float> voice;
-    in property <[float]> voice-wave;
     in property <string> voice-note;
     in property <bool> busy;
     in property <string> model-name;
@@ -127,7 +126,6 @@ export component Composer inherits Rectangle {
                     }
                 }
             }
-            if root.listening: Wave { levels: root.voice-wave; }
             IconButton {
                 icon: Icons.mic;
                 label: root.listening ? "Stop listening" : "Speak";

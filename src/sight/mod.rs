@@ -1,5 +1,7 @@
 //! For what words cannot tell: a seat plan, a map, a chart. Never the feed, only when the AI asks, and only of the
 //! window it works in. A picture goes to the person's own AI and is not kept.
+pub(crate) mod motion;
+pub(crate) mod sheet;
 mod shrink;
 
 use crate::feed::Control;
@@ -36,7 +38,7 @@ pub struct Sight {
     /// From the corner of what was asked for to the corner of the picture.
     shift: Point,
     of: Option<Control>,
-    shrunk: f64,
+    pub(crate) shrunk: f64,
 }
 
 fn corner(window: Window, of: &Option<Control>) -> Option<Point> {
@@ -64,11 +66,38 @@ pub(crate) fn picture_scale(window: Window) -> f64 {
 /// The whole window as one small picture to watch, at most 640 pixels wide. Like any picture, only if the person allows
 /// them; it stays on this computer.
 pub(crate) fn frame_of(window: Window) -> Result<Picture, String> {
+    frame_at(window, watch_scale(window))
+}
+
+/// The whole window, one pixel of the picture for `by` of the window.
+pub(crate) fn frame_at(window: Window, by: f64) -> Result<Picture, String> {
     if !ALLOWED.load(SeqCst) {
         return Err("the person does not want pictures taken, so nothing can be watched".into());
     }
     let full = capture::capture(window, frame(window))?;
-    Ok(shrink::shrink(full, watch_scale(window)))
+    Ok(shrink::shrink(full, by))
+}
+
+impl Sight {
+    /// A picture made here of a part of `window` starting `shift` from its corner, so its spots can be pressed.
+    pub(crate) fn placed(mut self, window: Window, shift: Point) -> Sight {
+        (self.window, self.shift) = (window, shift);
+        self
+    }
+}
+
+impl Picture {
+    /// The part from (left, top) of so many pixels, as far as there is one.
+    pub(crate) fn part(&self, left: i32, top: i32, width: i32, height: i32) -> Picture {
+        let (left, top) = (left.clamp(0, self.width - 1), top.clamp(0, self.height - 1));
+        let (width, height) = (width.min(self.width - left).max(1), height.min(self.height - top).max(1));
+        let mut pixels = Vec::with_capacity((width * height * 3) as usize);
+        for y in top..top + height {
+            let from = ((y * self.width + left) * 3) as usize;
+            pixels.extend_from_slice(&self.pixels[from..from + (width * 3) as usize]);
+        }
+        Picture { width, height, pixels }
+    }
 }
 
 impl Sight {

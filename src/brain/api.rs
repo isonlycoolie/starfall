@@ -258,7 +258,7 @@ mod tests {
                 }
                 let head =
                     format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-                s.write_all((head + &body).as_bytes()).unwrap();
+                s.write_all((head + &*body).as_bytes()).unwrap();
                 String::from_utf8_lossy(&heard).to_string()
             };
             answers.into_iter().map(answer).collect()

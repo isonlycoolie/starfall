@@ -1,16 +1,24 @@
 //! Carrying out one action.
 use super::{action::*, aim::Aim, consent::*, worker::*};
 use crate::feed::{cut, is_surface, middle, Control, Kind};
+use crate::hand::held;
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{self, frame, front, launch, open, pid, title, visible};
-use crate::machine::{keys::for_the_system, Point};
+use crate::machine::keys::{for_the_system, named};
+use crate::machine::{pointer::nudge, Point};
 use std::time::{Duration, Instant};
 
 impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
         match a {
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
-            Action::Wait(words) => return self.wait(words),
+            Action::Wait(words, _) if !worth_waiting_for(words) => {
+                return Err(
+                    "those are not words a program shows. Wait for words you expect, or pause with wait 500, then see"
+                        .into(),
+                )
+            }
+            Action::Wait(words, patient) => return self.wait(words, *patient),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
             Action::Open(name) => {
                 if let Some(out) = super::kept::listed(name) {
@@ -41,6 +49,34 @@ impl Worker {
                 self.hand()?.keys(combo)?
             }
             Action::Drag(points) => self.drag(points)?,
+            Action::Hold(names, ms) => {
+                self.ready_for_keys()?;
+                self.hand()?;
+                let time = ms.map(Duration::from_millis);
+                // From now each look shows the moments before it too.
+                crate::sight::motion::follow(self.window, || !held::now().is_empty());
+                for n in names {
+                    if n == "mouse" {
+                        held::hold_button(time)?
+                    } else {
+                        let k = named(n).ok_or(format!("there is no key {n:?}"))?;
+                        held::hold_key(n, k, time)?
+                    }
+                }
+            }
+            Action::LetGo(names) => held::let_go(names),
+            Action::Play(None) => super::fast::stop(),
+            Action::Play(Some(code)) => {
+                self.ready_for_keys()?;
+                self.hand()?;
+                super::fast::start(self.window, code)?
+            }
+            Action::Move(x, y) => {
+                self.hand()?;
+                // Pixels of the last picture are more of the screen when it was shrunk.
+                let by = self.sight.as_ref().map_or(1.0, |s| s.shrunk);
+                nudge((*x as f64 * by).round() as i32, (*y as f64 * by).round() as i32)?
+            }
             Action::Scroll(lines) => {
                 let (at, w) = (middle(frame(self.window)), self.window);
                 self.hand()?.scroll(at, *lines, w)?
@@ -213,5 +249,29 @@ impl Worker {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// "zzzz" or "..." is no word any program shows: waiting for it only loses time.
+fn worth_waiting_for(words: &str) -> bool {
+    words.split('|').all(|w| {
+        let w: Vec<char> = w.trim().to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+        !w.is_empty() && (w.len() < 3 || w.iter().any(|c| *c != w[0]))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worth_waiting_for;
+
+    #[test]
+    fn nonsense_is_not_waited_for() {
+        assert!(!worth_waiting_for("zzzz"));
+        assert!(!worth_waiting_for("..."));
+        assert!(!worth_waiting_for("zzzz|..."));
+        assert!(worth_waiting_for("Blank document"));
+        assert!(worth_waiting_for("OK"));
+        assert!(!worth_waiting_for("zzzz|nothing"));
+        assert!(worth_waiting_for("Saved|Done"));
     }
 }

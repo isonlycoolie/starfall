@@ -59,7 +59,7 @@ fn answer(command: &mut Command) -> Result<(i32, String), String> {
     let out = read(child.stdout.take().map(|o| Box::new(o) as _));
     let errors = read(child.stderr.take().map(|o| Box::new(o) as _));
     let code = ended(&mut child, ANSWER).ok_or("it did not answer")?;
-    let said = out.join().unwrap_or_default() + &errors.join().unwrap_or_default();
+    let said = out.join().unwrap_or_default() + &*errors.join().unwrap_or_default();
     Ok((code, said.trim().into()))
 }
 

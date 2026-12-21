@@ -79,7 +79,7 @@ fn pause(said: &str) -> Option<Action> {
     }
     let comes = ["to appear", "to open", "to load", "to show up", "appears", "opens", "loads", "shows up", "is there"];
     let what = before(after(said, &["wait for", "wait until", "wait till"])?, &comes)?;
-    name(what).map(Action::Wait)
+    name(what).map(|w| Action::Wait(w, None))
 }
 
 fn short(key: &str) -> &str {

@@ -44,7 +44,7 @@ fn harmless(a: &Action) -> bool {
 fn names_something(a: &Action) -> bool {
     matches!(
         a,
-        Action::Press(_) | Action::Double(_) | Action::Right(_) | Action::Open(_) | Action::Use(_) | Action::Wait(_)
+        Action::Press(_) | Action::Double(_) | Action::Right(_) | Action::Open(_) | Action::Use(_) | Action::Wait(..)
     )
 }
 
