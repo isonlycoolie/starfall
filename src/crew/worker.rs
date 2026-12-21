@@ -21,6 +21,8 @@ pub struct Worker {
     pub(super) known: Known,
     pub(super) window: Window,
     pub(super) holding: Option<Hand>,
+    /// When the action now done began. No action may hold the job longer than `LIMIT`.
+    pub(super) began: Instant,
     /// When the last action ended, and the window as it was before it.
     pub(super) acted: Instant,
     pub(super) before: Option<Arc<Reading>>,
@@ -103,6 +105,9 @@ fn interrupted(said: &[String], turn: &Turn) -> String {
     told
 }
 
+/// Longer than this, an action is cut: what it waits for is not coming, and the AI must look again.
+pub(super) const LIMIT: Duration = Duration::from_secs(15);
+
 pub(super) fn nap(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms))
 }
@@ -119,6 +124,7 @@ impl Worker {
             known: Known::default(),
             window: 0,
             holding: None,
+            began: Instant::now(),
             acted: Instant::now(),
             before: None,
             typed: Typed::default(),
@@ -389,10 +395,16 @@ impl Worker {
         self.report.by_hand += by_hand(a);
         self.report.actions += 1;
         for _ in 0..5 {
+            self.began = Instant::now();
             match self.act(a) {
                 Err(e) if e == TAKEN && !person::stopped() && !matches!(a, Action::Drag(_)) => {
                     self.note(format!("{line}: waiting while you use the mouse"));
                     self.release()
+                }
+                // What was waited for so long is not coming. Going on blind would make it worse.
+                _ if self.began.elapsed() > LIMIT && !person::stopped() => {
+                    let s = self.began.elapsed().as_secs();
+                    return Err(format!("this took {s} s and was cut. Look again (see) and choose another way"));
                 }
                 done => return done,
             }

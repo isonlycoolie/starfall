@@ -37,7 +37,7 @@ impl Worker {
             let empty = last.is_none() && !self.known.has_met(r.window) && r.controls.len() < 12;
             let arriving = r.arriving || (empty && start.elapsed() < ms(1200));
             let longest = if r.arriving { ms(5000) } else { ms(1800) };
-            if (steady && !arriving) || start.elapsed() > longest || person::stopped() {
+            if (steady && !arriving) || start.elapsed() > longest || self.began.elapsed() > LIMIT || person::stopped() {
                 return Some(r);
             }
             last = (!empty).then_some(r.controls.len());
@@ -70,7 +70,7 @@ impl Worker {
                 && was.get(c.key.as_slice()).is_none_or(|w| w.name != c.name || w.value != c.value)
         };
         let (mut start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
-        while start.elapsed() < ms(12000) && !person::stopped() {
+        while start.elapsed() < ms(12000) && self.began.elapsed() < LIMIT && !person::stopped() {
             // The time Windows' own question takes is theirs, not the program's.
             if self.let_them_answer()? {
                 (start, from, moved) = (Instant::now(), self.acted, Instant::now())
