@@ -9,7 +9,7 @@ fn far_failed(why: String) -> windows::core::Error {
     windows::core::Error::new(windows::Win32::Foundation::E_FAIL, why)
 }
 use windows::core::{Interface, Result, BSTR};
-use windows::Win32::System::{Com::*, Ole::*, Variant::VARIANT};
+use windows::Win32::System::{Com::*, Ole::*, Variant::*};
 use windows::Win32::UI::Accessibility::*;
 
 pub struct Reader {
@@ -214,8 +214,15 @@ unsafe fn state(el: &IUIAutomationElement) -> Result<&'static str> {
     Ok(if el.CachedIsEnabled()?.as_bool() { "" } else { "disabled" })
 }
 
+/// Ids are a few numbers long. A program without one gives a marker instead of an array: reading that as an array
+/// made up lengths of millions (seen in Qt programs such as LMMS).
+const KEY_PARTS: i32 = 16;
+
 unsafe fn key(el: &IUIAutomationElement) -> Vec<i32> {
     let Ok(v) = el.GetCachedPropertyValue(UIA_RuntimeIdPropertyId) else { return vec![] };
+    if v.Anonymous.Anonymous.vt != VARENUM(VT_ARRAY.0 | VT_I4.0) {
+        return vec![];
+    }
     let array = v.Anonymous.Anonymous.Anonymous.parray;
     if array.is_null() {
         return vec![];
@@ -225,5 +232,5 @@ unsafe fn key(el: &IUIAutomationElement) -> Vec<i32> {
         let _ = SafeArrayGetElement(array, &i, &mut x as *mut _ as *mut _);
         x
     };
-    (0..=SafeArrayGetUBound(array, 1).unwrap_or(-1)).map(part).collect()
+    (0..=SafeArrayGetUBound(array, 1).unwrap_or(-1).min(KEY_PARTS - 1)).map(part).collect()
 }
