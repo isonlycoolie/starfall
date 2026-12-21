@@ -160,6 +160,7 @@ export component Companion inherits Window {
             wave := Wave {
                 visible: root.listening;
                 x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
+                width: self.preferred-width;
                 height: 100%;
                 levels: root.voice-wave;
             }

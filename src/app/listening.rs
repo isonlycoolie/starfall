@@ -14,8 +14,8 @@ use std::time::Duration;
 
 /// So many levels make one movement: about 100 ms. Something that gets a new goal with every picture never gets there.
 const LEVELS: u8 = 3;
-/// The waveform shows so many movements, newest on the right: the last two and a half seconds of the voice.
-const WAVE: usize = 24;
+/// The wave is four small bars, the size of an icon: the voice of the last moments, newest on the right.
+const WAVE: usize = 4;
 /// While the settings are open, so that they are right again as soon as something was put right.
 const CHECK: Duration = Duration::from_secs(2);
 
