@@ -54,3 +54,69 @@ pub fn point(s: &str) -> Option<(f64, f64)> {
     Some((x.parse().ok()?, y.parse().ok()?))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Source {
+    Camera,
+    Window,
+    File(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Spot(f64, f64),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cond {
+    /// "Juma" eyes open: a state of someone, as the detectors name it.
+    State { who: String, what: String },
+    Changes(String),
+    Sound(String),
+    Near { a: String, b: String, distance: f64 },
+    Appears(String),
+    Gone(String),
+    Cut,
+    Loud,
+    And(Box<Cond>, Box<Cond>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    /// An event for the timeline: its kind, and its words, which may hold {area} values.
+    Note { kind: String, words: String },
+    Say(String),
+    Key(String),
+    Stop,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rule {
+    pub when: Cond,
+    /// How long the condition must hold, in seconds.
+    pub hold: f64,
+    pub acts: Vec<Act>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Until {
+    Time(f64),
+    Words(String),
+    Stop,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plan {
+    pub source: Option<Source>,
+    pub marks: Vec<(String, Place)>,
+    pub track: Vec<String>,
+    /// Areas read every frame; `true` when the value counts (only goes up, by one).
+    pub areas: Vec<(String, Area, bool)>,
+    pub rules: Vec<Rule>,
+    pub until: Option<Until>,
+    pub keep: Vec<Keep>,
+    pub names: Vec<(u32, String)>,
+}
