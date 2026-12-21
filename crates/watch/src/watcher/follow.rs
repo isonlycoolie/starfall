@@ -1,5 +1,24 @@
 //! Things against the background, and the areas the plan reads, each with its font codebook and its model.
 use super::*;
+/// An area's look is a small grey copy of it. What it shows changed when this share of it is clearly different, more
+/// than the noise of a picture sent over the internet.
+const LOOK: (usize, usize) = (48, 24);
+const CLEARLY: u8 = 48;
+const LOOKS_NEW: f64 = 0.03;
+
+fn new_look(a: &[u8], b: &[u8]) -> bool {
+    let differ = a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > CLEARLY).count();
+    differ as f64 > LOOKS_NEW * a.len() as f64
+}
+
+/// Nothing read the area: remember how it looks, so a change counts once it holds still.
+fn looked(r: &mut Reading, g: &Grey, time: f64) {
+    let look = g.resample(LOOK.0, LOOK.1).pixels;
+    match r.shown {
+        None => r.shown = Some(look),
+        Some(_) => r.moving = Some((look, r.moving.as_ref().map_or(time, |m| m.1))),
+    }
+}
 
 /// Pictures wider than this are shrunk before things are found in them.
 const THINGS_WIDTH: usize = 320;
@@ -38,6 +57,7 @@ impl Watcher {
         w: &mut World,
         oracle: &mut dyn Oracle,
     ) {
+        self.settle(changed, tiles, w);
         for r in &mut self.readings {
             if !changed.iter().any(|&i| tiles.area(i).overlap(&r.area) > 0.0) {
                 continue;
@@ -46,6 +66,10 @@ impl Watcher {
             let g = crop.grey();
             let text = match r.glyphs.read(&g) {
                 Some((text, sure)) if sure >= 0.95 => Some(text),
+                _ if !oracle.can_read() => {
+                    looked(r, &g, f.time);
+                    None
+                }
                 _ => {
                     let tokens = (crop.width * crop.height / 750) as u32 + 60;
                     let worth = self.budget.choose(f.time, vec![Moment { time: f.time, gain: 1.0, tokens }]);
@@ -55,6 +79,9 @@ impl Watcher {
                     (self.stats.asked, self.stats.tokens) = (self.stats.asked + 1, self.stats.tokens + tokens);
                     let text = oracle.read(&crop);
                     text.iter().for_each(|t| _ = r.glyphs.teach(&g, t));
+                    if text.is_none() {
+                        looked(r, &g, f.time)
+                    }
                     text
                 }
             };
@@ -66,6 +93,22 @@ impl Watcher {
                 }
                 self.timeline.add(Event { who: Some(r.name.clone()), ..Event::new(f.time, "value", &new) });
             }
+        }
+    }
+
+    /// An area that changed without a reader and has held still since: a change of what it shows, at the moment it
+    /// began, when it looks different enough from before.
+    pub(super) fn settle(&mut self, changed: &[usize], tiles: &Tiles, w: &mut World) {
+        for r in &mut self.readings {
+            if changed.iter().any(|&i| tiles.area(i).overlap(&r.area) > 0.0) {
+                continue;
+            }
+            let Some((look, began)) = r.moving.take() else { continue };
+            if r.shown.as_ref().is_some_and(|s| new_look(s, &look)) {
+                w.changed.push(r.name.clone());
+                self.timeline.add(Event { who: Some(r.name.clone()), ..Event::new(began, "value", "changed") });
+            }
+            r.shown = Some(look)
         }
     }
 }

@@ -47,3 +47,17 @@ fn a_two_minute_match_is_followed_completely() {
     assert!(w.stats.still > 0 || w.stats.frames == m.frames());
     assert!(!w.kept.is_empty() && w.positions.bytes() > 0);
 }
+
+#[test]
+fn without_any_reader_the_score_area_still_marks_every_goal() {
+    let m = Match::new(120.0);
+    let p = plan::parse("area \"score\" 6,6 60,32\nwhen \"score\" changes note \"goal\"").unwrap();
+    let mut w = Watcher::new(&p, RATE);
+    for i in 0..m.frames() {
+        w.see(&m.frame(i), &mut starfall_watch::watcher::Nobody);
+    }
+    let goals: Vec<f64> = w.timeline.of("goal").map(|e| e.time).collect();
+    assert_eq!(goals.len(), 3, "{goals:?}");
+    assert!(goals.iter().zip(&m.truth.goals).all(|(g, t)| (g - t).abs() < 0.1), "{goals:?} {:?}", m.truth.goals);
+    assert_eq!(w.stats.asked, 0);
+}

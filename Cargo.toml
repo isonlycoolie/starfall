@@ -13,6 +13,7 @@ name = "starfall-cli"
 path = "src/bin/cli.rs"
 
 [dependencies]
+starfall-watch = { path = "crates/watch" }
 base64 = "0.23"
 ed25519-compact = { version = "2.6", default-features = false, features = ["std"] }
 png = "0.18"

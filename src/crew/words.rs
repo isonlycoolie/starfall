@@ -24,6 +24,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Check(t, true) => on("Turning on", t, "a switch"),
         Action::Check(t, false) => on("Turning off", t, "a switch"),
         Action::Pick(_, option) => format!("Choosing {}", cut(option, SHORT)),
+        Action::Watch(_) => "Watching for you".into(),
         Action::Type(text) => format!("Typing {}", cut(&text.replace(['\t', '\n'], " "), SHORT)),
         Action::Key(_) => "On it".into(),
         Action::Drag(_) => "Drawing it in".into(),
