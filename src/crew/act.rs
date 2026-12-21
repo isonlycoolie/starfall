@@ -13,6 +13,9 @@ impl Worker {
             Action::Wait(words) => return self.wait(words),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
             Action::Open(name) => {
+                if let Some(out) = super::kept::listed(name) {
+                    return Err(super::kept::refusal(&out));
+                }
                 self.before = None;
                 let opened = self.open(name);
                 self.acted = Instant::now();

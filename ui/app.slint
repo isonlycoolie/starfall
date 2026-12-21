@@ -46,6 +46,7 @@ export component App inherits Window {
     in property <bool> star: true;
     in property <bool> pictures: true;
     in property <bool> admin: true;
+    in property <[string]> kept-out;
     in property <bool> lifts: true;
     in property <bool> ahead;
     in-out property <string> address;
@@ -96,6 +97,8 @@ export component App inherits Window {
     callback flip-star;
     callback flip-pictures;
     callback flip-admin;
+    callback keep-out(string);
+    callback let-in(int);
     callback flip-ahead;
     callback choose-look(int);
     callback look-for-update;
@@ -210,6 +213,7 @@ export component App inherits Window {
             star: root.star;
             pictures: root.pictures;
             admin: root.admin;
+            kept-out: root.kept-out;
             lifts: root.lifts;
             ahead: root.ahead;
             shortcut: root.shortcut;
@@ -241,6 +245,8 @@ export component App inherits Window {
             flip-star => { root.flip-star(); }
             flip-pictures => { root.flip-pictures(); }
             flip-admin => { root.flip-admin(); }
+            keep-out(name) => { root.keep-out(name); }
+            let-in(i) => { root.let-in(i); }
             flip-ahead => { root.flip-ahead(); }
             choose-look(i) => { root.choose-look(i); }
             look-for-update => { root.look-for-update(); }

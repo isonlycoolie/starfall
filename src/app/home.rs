@@ -112,6 +112,7 @@ fn run() -> Result<(), slint::PlatformError> {
     let (app, companion, tray, settings) = (App::new()?, Companion::new()?, Tray::new()?, Settings::load());
     crate::sight::allow(settings.pictures);
     crate::crew::allow_admin(settings.admin);
+    crate::crew::keep_out(&settings.kept_out);
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
