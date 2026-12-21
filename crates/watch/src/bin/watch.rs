@@ -46,9 +46,15 @@ fn main() {
 fn compare(name: &str, truth: &[f64], found: &[f64], within: f64) -> bool {
     let hit = truth.iter().filter(|t| found.iter().any(|f| (f - *t).abs() <= within)).count();
     let extra = found.iter().filter(|f| !truth.iter().any(|t| (*f - t).abs() <= within)).count();
-    let worst = truth.iter().filter_map(|t| found.iter().map(|f| (f - t).abs()).min_by(f64::total_cmp)).fold(0.0, f64::max);
+    let worst =
+        truth.iter().filter_map(|t| found.iter().map(|f| (f - t).abs()).min_by(f64::total_cmp)).fold(0.0, f64::max);
     let ok = hit == truth.len() && extra == 0;
-    println!("{name:<9} {hit}/{} found, {extra} extra, worst {:.3} s  {}", truth.len(), worst, if ok { "RIGHT" } else { "WRONG" });
+    println!(
+        "{name:<9} {hit}/{} found, {extra} extra, worst {:.3} s  {}",
+        truth.len(),
+        worst,
+        if ok { "RIGHT" } else { "WRONG" }
+    );
     if !ok {
         let show = |v: &[f64]| v.iter().map(|t| format!("{t:.2}")).collect::<Vec<_>>().join(" ");
         println!("          truth {}\n          found {}", show(truth), show(found));
@@ -71,7 +77,12 @@ fn synth(seconds: f64) -> i32 {
     }
     let took = start.elapsed().as_secs_f64();
     let times = |kind: &str| w.timeline.of(kind).map(|e| e.time).collect::<Vec<f64>>();
-    println!("A made-up match of {}, {} frames, watched in {took:.1} s ({:.0} frames a second)\n", clock(seconds), w.stats.frames, w.stats.frames as f64 / took);
+    println!(
+        "A made-up match of {}, {} frames, watched in {took:.1} s ({:.0} frames a second)\n",
+        clock(seconds),
+        w.stats.frames,
+        w.stats.frames as f64 / took
+    );
     let mut ok = compare("goals", &m.truth.goals, &times("goal"), 0.05);
     ok &= compare("whistles", &m.truth.whistles, &times("whistle"), 0.2);
     ok &= compare("horns", &m.truth.goals, &times("horn"), 0.2);
@@ -95,23 +106,49 @@ fn synth(seconds: f64) -> i32 {
         let t = Instant::now();
         let got = shapes::ask(q, &w.timeline, &areas);
         let right = if want.is_empty() { got.is_none() } else { got.as_deref() == Some(want.as_str()) };
-        println!("  {q:<30} -> {:<36} {:>6.3} ms  {}", got.as_deref().unwrap_or("(goes up to the AI)"), t.elapsed().as_secs_f64() * 1000.0, if right { "RIGHT" } else { "WRONG" });
+        println!(
+            "  {q:<30} -> {:<36} {:>6.3} ms  {}",
+            got.as_deref().unwrap_or("(goes up to the AI)"),
+            t.elapsed().as_secs_f64() * 1000.0,
+            if right { "RIGHT" } else { "WRONG" }
+        );
         ok &= right;
     }
     let hole = "There were {how many goal}; the last came at {time of the last goal}, making it {score at 9:59}.";
     println!("\nLevel 0.5, holes filled: {:?}", holes::fill(hole, &w.timeline, &areas));
     println!("\nWhat the AI is told the data holds:\n{}", holes::schema(&w.timeline, &areas, &[]));
     println!("{}", if ok { "ALL RIGHT" } else { "SOMETHING WAS WRONG" });
-    if ok { 0 } else { 1 }
+    if ok {
+        0
+    } else {
+        1
+    }
 }
 
 fn report(w: &Watcher, seconds: f64) {
     let s = &w.stats;
-    println!("\nframes    {} in all, {} still ({:.0}%), {} shifted, {} cuts", s.frames, s.still, 100.0 * s.still as f64 / s.frames.max(1) as f64, s.shifted, s.cuts);
-    println!("time      sight {:.2} ms a frame, sound {:.2} ms a second of sound", s.sight_ms / s.frames.max(1) as f64, s.sound_ms / seconds.max(1e-9));
+    println!(
+        "\nframes    {} in all, {} still ({:.0}%), {} shifted, {} cuts",
+        s.frames,
+        s.still,
+        100.0 * s.still as f64 / s.frames.max(1) as f64,
+        s.shifted,
+        s.cuts
+    );
+    println!(
+        "time      sight {:.2} ms a frame, sound {:.2} ms a second of sound",
+        s.sight_ms / s.frames.max(1) as f64,
+        s.sound_ms / seconds.max(1e-9)
+    );
     println!("AI        asked {} times, about {} tokens", s.asked, s.tokens);
     let pictures: usize = w.kept.iter().map(|(_, _, f)| f.rgb.len()).sum();
-    println!("kept      {} events, positions {} KB, {} pictures {} KB", w.timeline.events.len(), w.positions.bytes() / 1024, w.kept.len(), pictures / 1024);
+    println!(
+        "kept      {} events, positions {} KB, {} pictures {} KB",
+        w.timeline.events.len(),
+        w.positions.bytes() / 1024,
+        w.kept.len(),
+        pictures / 1024
+    );
 }
 
 fn replay(args: &[String]) -> i32 {
@@ -120,7 +157,8 @@ fn replay(args: &[String]) -> i32 {
         eprintln!("{} is not a y4m file that can be read", args[0]);
         return 1;
     };
-    let sound = args.iter().find(|a| a.ends_with(".wav")).and_then(|p| std::fs::read(p).ok()).and_then(|b| wav(&b).ok());
+    let sound =
+        args.iter().find(|a| a.ends_with(".wav")).and_then(|p| std::fs::read(p).ok()).and_then(|b| wav(&b).ok());
     let text = args.iter().find(|a| a.ends_with(".txt")).and_then(|p| std::fs::read_to_string(p).ok());
     let plan = match plan::parse(text.as_deref().unwrap_or("watch window\ntrack things")) {
         Ok(p) => p,
@@ -139,7 +177,15 @@ fn replay(args: &[String]) -> i32 {
     }
     let took = start.elapsed().as_secs_f64();
     let seconds = w.stats.frames as f64 / video.rate;
-    println!("{} ({}x{}), {} of video watched in {took:.1} s: {:.0} frames a second, {:.1}x its own speed", args[0], video.width, video.height, clock(seconds), w.stats.frames as f64 / took, seconds / took);
+    println!(
+        "{} ({}x{}), {} of video watched in {took:.1} s: {:.0} frames a second, {:.1}x its own speed",
+        args[0],
+        video.width,
+        video.height,
+        clock(seconds),
+        w.stats.frames as f64 / took,
+        seconds / took
+    );
     report(&w, seconds);
     println!("\n{}", w.timeline.text(0.0, f64::MAX).lines().take(30).collect::<Vec<_>>().join("\n"));
     0

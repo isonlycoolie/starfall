@@ -38,10 +38,8 @@ impl Hmm {
         for s in &seen[1..] {
             let (mut next, mut from) = (vec![0.0; n], vec![0; n]);
             for j in 0..n {
-                let (i, best) = (0..n)
-                    .map(|i| (i, score[i] + ln(self.moves[i][j])))
-                    .max_by(|a, b| a.1.total_cmp(&b.1))
-                    .unwrap();
+                let (i, best) =
+                    (0..n).map(|i| (i, score[i] + ln(self.moves[i][j]))).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
                 (next[j], from[j]) = (best + ln(s[j]), i);
             }
             score = next;

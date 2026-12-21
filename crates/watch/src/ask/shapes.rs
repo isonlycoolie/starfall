@@ -18,7 +18,8 @@ pub enum Query {
     Around(f64),
 }
 
-const ORDINALS: [&str; 10] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+const ORDINALS: [&str; 10] =
+    ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 const WHO_VERBS: [&str; 7] = ["got", "had", "made", "did", "scored", "won", "took"];
 
 fn nth(w: &str) -> Option<Nth> {
@@ -26,13 +27,18 @@ fn nth(w: &str) -> Option<Nth> {
         return Some(Nth::Last);
     }
     let digits = w.trim_end_matches(|c: char| c.is_alphabetic());
-    ORDINALS.iter().position(|&o| o == w).map(|i| Nth::Number(i + 1)).or_else(|| digits.parse().ok().filter(|_| digits != w).map(Nth::Number))
+    ORDINALS
+        .iter()
+        .position(|&o| o == w)
+        .map(|i| Nth::Number(i + 1))
+        .or_else(|| digits.parse().ok().filter(|_| digits != w).map(Nth::Number))
 }
 
 /// The one known name these words are, allowing a plural; none if they are not exactly one.
 fn name(words: &[&str], known: &[String]) -> Option<String> {
     let said = words.join(" ");
-    let fits: Vec<&String> = known.iter().filter(|k| [k.to_string(), format!("{k}s"), format!("{k}es")].contains(&said)).collect();
+    let fits: Vec<&String> =
+        known.iter().filter(|k| [k.to_string(), format!("{k}s"), format!("{k}es")].contains(&said)).collect();
     (fits.len() == 1).then(|| fits[0].clone())
 }
 

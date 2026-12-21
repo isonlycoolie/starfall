@@ -18,13 +18,18 @@ pub fn fill(answer: &str, t: &Timeline, areas: &[String]) -> Result<String, Vec<
         rest = &rest[close + 1..];
     }
     out.push_str(rest);
-    if wrong.is_empty() { Ok(out) } else { Err(wrong) }
+    if wrong.is_empty() {
+        Ok(out)
+    } else {
+        Err(wrong)
+    }
 }
 
 /// What the data holds, for the AI: its names, how often each happened, and how to ask for a lookup. About 300 tokens.
 pub fn schema(t: &Timeline, areas: &[String], people: &[String]) -> String {
     let end = t.events.last().map_or(0.0, |e| e.time);
-    let kinds: Vec<String> = t.kinds().into_iter().filter(|(k, _)| k != "value").map(|(k, n)| format!("{k} ({n})")).collect();
+    let kinds: Vec<String> =
+        t.kinds().into_iter().filter(|(k, _)| k != "value").map(|(k, n)| format!("{k} ({n})")).collect();
     let mut s = format!("DATA 0:00 to {}\nevents: {}\n", clock(end), kinds.join(", "));
     if !areas.is_empty() {
         s += &format!("values: {}\n", areas.join(", "));
