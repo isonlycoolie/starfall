@@ -16,6 +16,7 @@ mod session;
 mod team;
 mod track;
 mod wait;
+mod watching;
 mod words;
 mod worker;
 
