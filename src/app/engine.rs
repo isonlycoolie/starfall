@@ -23,6 +23,8 @@ enum Order {
 pub enum News {
     Begun(usize),
     Step(usize, String),
+    /// starfall speaking for itself, such as while it waits for the person: shown even over a plan's step.
+    Aside(usize, String),
     /// Of a long job: steps done, of how many, and the one it is on, in the AI's words for the person.
     Plan(usize, usize, usize, String),
     Ended(usize, Outcome, Report),
@@ -116,6 +118,7 @@ impl Work {
         hand.on_move = Some(Box::new(move |from, to| on_move(from, to)));
         let (tell, asked) = (self.tell.clone(), self.asked.clone());
         let steps = move |e: Event| match e {
+            Event::Step { words, line, .. } if line.is_empty() => tell(News::Aside(asked.load(SeqCst), words)),
             Event::Step { words, .. } => tell(News::Step(asked.load(SeqCst), words)),
             Event::Plan { worker: 1, done, total, now } => tell(News::Plan(asked.load(SeqCst), done, total, now)),
             _ => {}

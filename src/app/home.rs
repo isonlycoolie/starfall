@@ -371,6 +371,7 @@ impl Home {
                     self.set_step(words.into())
                 }
             }
+            News::Aside(of, words) if now == Some(of) => self.set_step(words.into()),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI".into());
                 if !self.is_looking() {

@@ -1,4 +1,5 @@
 //! Taking the hand for a burst of actions, and letting it go.
+use super::team::Event;
 use super::worker::Worker;
 use crate::hand::{person, Hand};
 use crate::machine::desktop::{bring_forward, exists, front, frozen, open, pid, pops_from, Window, FROZEN};
@@ -12,7 +13,11 @@ impl Worker {
         if self.holding.is_none() {
             let hand = self.team.take_hand();
             let start = Instant::now();
-            let free = person::wait_until_still(700);
+            // An empty line is starfall speaking for itself, not an action of the AI's.
+            let (tell, worker) = (&self.team.tell, self.id);
+            let free = person::wait_until_still(700, || {
+                tell(Event::Step { worker, line: String::new(), words: "Waiting for you to finish".into() })
+            });
             if start.elapsed() > Duration::from_millis(50) {
                 self.report.polite += start.elapsed().as_secs_f64()
             }
