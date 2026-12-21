@@ -43,6 +43,10 @@ pub enum Action {
     Look,
     See(Part),
     Also(String),
+    /// The steps of a long job, in order.
+    Plan(Vec<String>),
+    /// A step finished, or, with words, changed.
+    Step(usize, Option<String>),
     Join,
     Ask(String),
     Done(String),
@@ -70,6 +74,27 @@ fn whole(s: &str) -> String {
     let s = s.trim();
     let s = s.strip_prefix('"').unwrap_or(s);
     s.strip_suffix('"').unwrap_or(s).replace("\\n", "\n").replace("\\\"", "\"")
+}
+
+/// Every "quoted" string in a row.
+fn all_quoted(mut s: &str) -> Vec<String> {
+    let mut all = vec![];
+    while let Some((one, rest)) = quoted(s) {
+        all.push(one);
+        s = rest
+    }
+    all
+}
+
+/// Anything else that begins with the word is a thought, such as "Step 1: open it".
+fn step(s: &str) -> Option<Action> {
+    let (n, rest) = s.trim().split_once(' ').unwrap_or((s.trim(), ""));
+    let n = n.parse().ok()?;
+    match rest.trim() {
+        "" | "done" => Some(Action::Step(n, None)),
+        words if words.starts_with('"') => Some(Action::Step(n, Some(text(words)))),
+        _ => None,
+    }
 }
 
 fn point(s: &str) -> Result<Target, String> {
@@ -137,6 +162,14 @@ impl Action {
             "look" => Action::Look,
             "see" => Action::See(part(rest)?),
             "also" => Action::Also(text(rest)),
+            "plan" => match all_quoted(rest) {
+                steps if steps.is_empty() => return Err("plan needs its steps, each in quotes".into()),
+                steps => Action::Plan(steps),
+            },
+            "step" => match step(rest) {
+                Some(a) => a,
+                None => return Ok(None),
+            },
             "join" => Action::Join,
             "ask" => Action::Ask(whole(rest)),
             "done" => Action::Done(whole(rest)),
@@ -190,6 +223,15 @@ mod tests {
     fn waiting_takes_words_or_time() {
         assert_eq!(read("wait 200"), Pause(200));
         assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into()));
+    }
+    #[test]
+    fn a_plan_is_its_steps_and_steps_are_ticked_by_number() {
+        assert_eq!(read(r#"plan "Set the tempo" "Add drums""#), Plan(vec!["Set the tempo".into(), "Add drums".into()]));
+        assert!(Action::read("plan").is_err());
+        assert_eq!(read("step 2 done"), Step(2, None));
+        assert_eq!(read("step 3"), Step(3, None));
+        assert_eq!(read(r#"step 4 "Add bass instead""#), Step(4, Some("Add bass instead".into())));
+        assert_eq!(Action::read("Step 1: open it").unwrap(), None);
     }
     #[test]
     fn prose_is_not_an_action() {

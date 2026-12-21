@@ -69,9 +69,16 @@ impl Worker {
             (!c.focused || was.is_empty())
                 && was.get(c.key.as_slice()).is_none_or(|w| w.name != c.name || w.value != c.value)
         };
-        let (start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
+        let (mut start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
         while start.elapsed() < ms(12000) && !person::stopped() {
+            // The time Windows' own question takes is theirs, not the program's.
+            if self.let_them_answer()? {
+                (start, from, moved) = (Instant::now(), self.acted, Instant::now())
+            }
             self.follow();
+            if let Some(why) = self.reach_high() {
+                return Err(why);
+            }
             if self.team.someone_needs_the_hand() && self.eye.latest().is_none_or(|r| r.popups == 0) {
                 self.release()
             }

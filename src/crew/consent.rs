@@ -103,6 +103,15 @@ pub(super) fn risk_of(name: &str) -> Option<Risk> {
     BUTTONS.iter().find(|(_, names)| names.iter().any(|n| begins(&name, n))).map(|b| b.0)
 }
 
+/// Titles of new work that is not saved yet, such as a project the job itself started.
+const NEW_WORK: [&str; 4] = ["untitled", "document1", "book1", "presentation1"];
+
+/// Is this window new, unsaved work? Removing parts of it is editing it, not deleting the person's things.
+pub(super) fn is_new_work(title: &str) -> bool {
+    let title = words(title);
+    title.iter().any(|w| NEW_WORK.contains(&w.as_str()))
+}
+
 fn begins(said: &str, with: &str) -> bool {
     said.strip_prefix(with).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
 }
@@ -177,6 +186,14 @@ mod tests {
         let mut c = Consent::default();
         c.begin(words);
         c
+    }
+
+    #[test]
+    fn new_work_is_known_by_its_title() {
+        assert!(is_new_work("Untitled* - LMMS 1.2.2"));
+        assert!(is_new_work("Document1 - Word"));
+        assert!(!is_new_work("beat.mmp - LMMS 1.2.2"));
+        assert!(!is_new_work("Inbox - Outlook"));
     }
 
     #[test]

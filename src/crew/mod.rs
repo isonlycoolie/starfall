@@ -5,12 +5,16 @@ mod aim;
 mod change;
 mod consent;
 mod direct;
+mod high;
 mod hold;
+mod long;
 mod pace;
+mod plan;
 mod prove;
 mod see;
 mod session;
 mod team;
+mod track;
 mod wait;
 mod words;
 mod worker;
@@ -18,6 +22,7 @@ mod worker;
 use crate::machine;
 use std::sync::LazyLock;
 
+pub use high::allow_admin;
 pub use session::Session;
 pub use team::{Event, Mail, Outcome, Report};
 
