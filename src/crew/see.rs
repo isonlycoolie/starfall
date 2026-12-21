@@ -17,7 +17,12 @@ impl Worker {
                     s.height
                 );
                 (self.sight, self.unsent) = (Some(s), true);
-                text
+                let held = crate::hand::held::now();
+                if held.is_empty() {
+                    text
+                } else {
+                    format!("{text}Held down now: {held}.\n")
+                }
             }
             Err(e) => format!("No picture: {e}.\n"),
         }

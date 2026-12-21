@@ -75,6 +75,15 @@ pub fn let_go(names: &[String]) {
     })
 }
 
+/// What is down now, and for how much longer: part of what the AI is shown at each look.
+pub fn now() -> String {
+    let all = held();
+    let each = all
+        .iter()
+        .map(|h| format!("{} {:.1}s more", h.name, h.until.saturating_duration_since(Instant::now()).as_secs_f64()));
+    each.collect::<Vec<_>>().join(", ")
+}
+
 /// Lets each go at its time, and everything at once when the person steps in.
 fn watch() {
     loop {
