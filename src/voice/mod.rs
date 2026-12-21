@@ -5,6 +5,7 @@ mod recogniser;
 mod state;
 mod turns;
 
+pub use listen::warm;
 pub use state::State;
 
 use crate::brain::{Kind, Trouble};
@@ -20,6 +21,11 @@ pub const PIECE: usize = 512;
 
 /// What the model takes, in MB, and a little more for everything else.
 const MEMORY: u64 = 900;
+
+/// The voice is read in and kept, so starting it needs no free memory.
+pub fn is_ready() -> bool {
+    listen::is_kept()
+}
 
 /// Everything that can be known without listening. The name of the microphone, if the voice can begin.
 /// `loaded`: the model is in the memory already.

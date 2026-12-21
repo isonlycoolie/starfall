@@ -28,6 +28,11 @@ pub struct Ears {
 }
 
 impl Ears {
+    /// Ready for a new person speaking, nothing kept of before.
+    fn fresh(self) -> Ears {
+        Ears { sound: vec![], before: String::new(), turns: Turns::default(), again: Instant::now(), ..self }
+    }
+
     pub fn new() -> Result<Ears, String> {
         let (sound, before, turns) = (vec![], String::new(), Turns::default());
         Ok(Ears { recogniser: Recogniser::start()?, sound, before, turns, again: Instant::now() })
@@ -97,6 +102,32 @@ const ASK: Duration = Duration::from_secs(2);
 /// The model of a microphone that was closed before it was read in may still be loading. Two would not fit.
 static ONE: Mutex<()> = Mutex::new(());
 
+/// The voice, once read in, kept until starfall closes: the next time it is there at once, even when the memory has
+/// filled up since. It is heavy, but a voice that will not start is worse.
+static KEPT: Mutex<Option<Ears>> = Mutex::new(None);
+
+fn kept() -> std::sync::MutexGuard<'static, Option<Ears>> {
+    KEPT.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+pub fn is_kept() -> bool {
+    kept().is_some()
+}
+
+/// Reads the voice in while nobody waits for it, when starfall starts and the memory is likely still free.
+pub fn warm() {
+    std::thread::spawn(|| {
+        let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
+        if is_kept() || super::free_memory() < super::MEMORY {
+            return;
+        }
+        if let Ok(mut ears) = Ears::new() {
+            ears.try_out();
+            *kept() = Some(ears)
+        }
+    });
+}
+
 /// Reads in the model, which takes seconds to a minute, while the microphone is open already.
 fn load(on: &Arc<AtomicBool>, sound: &mut Sound, tell: &dyn Fn(Heard)) -> Result<Option<Ears>, Trouble> {
     let (began, wanted) = (Instant::now(), on.clone());
@@ -104,6 +135,9 @@ fn load(on: &Arc<AtomicBool>, sound: &mut Sound, tell: &dyn Fn(Heard)) -> Result
         let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
         if !wanted.load(SeqCst) {
             return Ok(None);
+        }
+        if let Some(ears) = kept().take() {
+            return Ok(Some(ears.fresh()));
         }
         let mut ears = Ears::new().map_err(|e| Trouble::new(Kind::Voice, e))?;
         ears.try_out();
@@ -156,10 +190,16 @@ impl Sound {
 }
 
 pub fn listen(on: &Arc<AtomicBool>, tell: &dyn Fn(Heard)) -> Result<(), Trouble> {
-    super::check(false)?;
+    super::check(is_kept())?;
     let mut sound = Sound { mic: Mic::open()?, waiting: vec![], last: Instant::now(), nothing: Some(0) };
     tell(Heard::Open);
     let Some(mut ears) = load(on, &mut sound, tell)? else { return Ok(()) };
+    let heard = hear_all(on, &mut sound, &mut ears, tell);
+    *kept() = Some(ears);
+    heard
+}
+
+fn hear_all(on: &Arc<AtomicBool>, sound: &mut Sound, ears: &mut Ears, tell: &dyn Fn(Heard)) -> Result<(), Trouble> {
     let mut watch = Watch::new(Instant::now());
     let (mut shown, mut ask) = (None, Instant::now());
     while on.load(SeqCst) {
