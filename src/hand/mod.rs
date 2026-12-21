@@ -1,5 +1,6 @@
 //! The hand: one real pointer and one real keyboard, sent through the system's own input queue.
 //! Every program sees what it sees from a person: the pointer arrives, hovers, presses, and keys follow.
+pub mod held;
 mod keyboard;
 pub mod person;
 mod pointer;
