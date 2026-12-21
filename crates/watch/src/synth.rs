@@ -94,3 +94,35 @@ impl Match {
     }
 }
 
+/// The sound of the match: a crowd, louder after each goal, a whistle and a horn.
+impl Match {
+    pub fn whistle() -> Vec<f32> {
+        let mut phase = 0.0f32;
+        (0..RATE as usize / 2)
+            .map(|i| {
+                let hz = if (i / 400) % 2 == 0 { 2800.0 } else { 3300.0 };
+                phase += 2.0 * std::f32::consts::PI * hz / RATE as f32;
+                0.3 * phase.sin()
+            })
+            .collect()
+    }
+    pub fn horn() -> Vec<f32> {
+        (0..RATE as usize).map(|i| 0.25 * ((i as f32 * 220.0 / RATE as f32).fract() * 2.0 - 1.0)).collect()
+    }
+    pub fn sound(&self) -> Vec<f32> {
+        let mut s: Vec<f32> = (0..(self.seconds * RATE as f64) as usize)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                let cheer: f64 = self.truth.goals.iter().filter(|&&g| t > g).map(|g| 6.0 * (-(t - g) / 1.5).exp()).sum();
+                noise(i as u64 + 17) * 0.02 * (1.0 + cheer) as f32
+            })
+            .collect();
+        let mut add = |at: f64, sound: &[f32]| {
+            let from = (at * RATE as f64) as usize;
+            s.iter_mut().skip(from).zip(sound).for_each(|(a, b)| *a += b);
+        };
+        self.truth.whistles.iter().for_each(|&w| add(w, &Match::whistle()));
+        self.truth.goals.iter().for_each(|&g| add(g, &Match::horn()));
+        s
+    }
+}
