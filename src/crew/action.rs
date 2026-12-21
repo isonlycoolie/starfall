@@ -42,6 +42,8 @@ pub enum Action {
     Find(String),
     Look,
     See(Part),
+    /// A watch plan, its statements apart by ;
+    Watch(String),
     Also(String),
     /// The steps of a long job, in order.
     Plan(Vec<String>),
@@ -161,6 +163,8 @@ impl Action {
             "find" => Action::Find(text(rest)),
             "look" => Action::Look,
             "see" => Action::See(part(rest)?),
+            "watch" if !rest.trim().is_empty() => Action::Watch(rest.trim().into()),
+            "watch" => return Err("watch needs its plan, such as watch when cut say \"New scene\"; until 10m".into()),
             "also" => Action::Also(text(rest)),
             "plan" => match all_quoted(rest) {
                 steps if steps.is_empty() => return Err("plan needs its steps, each in quotes".into()),
@@ -179,7 +183,7 @@ impl Action {
     /// Does it end the AI's turn?
     pub fn ends_turn(&self) -> bool {
         use Action::*;
-        matches!(self, Find(_) | Look | See(_) | Join | Ask(_) | Done(_))
+        matches!(self, Find(_) | Look | See(_) | Watch(_) | Join | Ask(_) | Done(_))
     }
 }
 
@@ -202,6 +206,10 @@ mod tests {
     #[test]
     fn seeing_takes_a_part_a_box_or_nothing() {
         assert_eq!(read("see"), See(Part::Whole));
+        assert_eq!(
+            read(r#"watch when cut say "New scene"; until 5m"#),
+            Watch(r#"when cut say "New scene"; until 5m"#.into())
+        );
         assert_eq!(read(r#"see "Seat map""#), See(Part::Of(Name("Seat map".into()))));
         assert_eq!(read("see 10,20 300,400"), See(Part::Box(At(10, 20), At(300, 400))));
         assert_eq!(read("press @12,34"), Press(Seen(12, 34)));

@@ -44,6 +44,33 @@ fn corner(window: Window, of: &Option<Control>) -> Option<Point> {
     Some(Point { x: r.left, y: r.top })
 }
 
+/// How many pixels of a window one pixel of its picture stands for.
+fn shrinks(w: f64, h: f64) -> f64 {
+    (w.max(h) / LONGEST).max((w * h / MOST).sqrt()).max(1.0)
+}
+
+/// Of a picture to watch: at most 640 pixels wide.
+pub(crate) fn watch_scale(window: Window) -> f64 {
+    let r = frame(window);
+    ((r.right - r.left) as f64 / 640.0).max(1.0)
+}
+
+/// Of a picture of the whole window as `see` would take it now.
+pub(crate) fn picture_scale(window: Window) -> f64 {
+    let r = frame(window);
+    shrinks((r.right - r.left) as f64, (r.bottom - r.top) as f64)
+}
+
+/// The whole window as one small picture to watch, at most 640 pixels wide. Like any picture, only if the person allows
+/// them; it stays on this computer.
+pub(crate) fn frame_of(window: Window) -> Result<Picture, String> {
+    if !ALLOWED.load(SeqCst) {
+        return Err("the person does not want pictures taken, so nothing can be watched".into());
+    }
+    let full = capture::capture(window, frame(window))?;
+    Ok(shrink::shrink(full, watch_scale(window)))
+}
+
 impl Sight {
     /// `part` is on the screen; nothing means the whole window. `of` is the control it belongs to, if any.
     pub fn of(window: Window, part: Option<Rect>, of: Option<Control>) -> Result<Sight, String> {
@@ -65,8 +92,7 @@ impl Sight {
         if full.pixels.chunks_exact(3).all(|p| p == &full.pixels[..3]) {
             return Err("this window does not let itself be seen".into());
         }
-        let (w, h) = (full.width as f64, full.height as f64);
-        let shrunk = (w.max(h) / LONGEST).max((w * h / MOST).sqrt()).max(1.0);
+        let shrunk = shrinks(full.width as f64, full.height as f64);
         let small = shrink::shrink(full, shrunk);
         let from = corner(window, &of).ok_or("that part is gone")?;
         Ok(Sight {
