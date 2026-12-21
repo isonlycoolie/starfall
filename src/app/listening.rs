@@ -137,7 +137,6 @@ impl Home {
     }
     fn show_wave(&self) {
         let wave: Vec<f32> = self.listening.wave.borrow().iter().copied().collect();
-        self.app.set_voice_wave(ModelRc::new(VecModel::from(wave.clone())));
         self.companion.set_voice_wave(ModelRc::new(VecModel::from(wave)))
     }
     /// What the voice is doing, where one would write.
