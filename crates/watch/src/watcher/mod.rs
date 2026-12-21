@@ -79,3 +79,55 @@ pub struct Watcher {
     last_time: Option<f64>,
 }
 
+impl Watcher {
+    /// `rate` is the rate of the sound that will be heard.
+    pub fn new(plan: &Plan, rate: u32) -> Watcher {
+        let readings = plan.areas.iter().map(|(name, area, counts)| Reading {
+            name: name.clone(),
+            area: *area,
+            glyphs: Glyphs::default(),
+            counter: Counter::new(*counts),
+        });
+        let ring = plan.keep.iter().find_map(|k| match k {
+            Keep::Crops { before, .. } => Some(Ring::new(*before, 5.0)),
+            _ => None,
+        });
+        Watcher {
+            rules: Rules::new(plan.rules.clone()),
+            readings: readings.collect(),
+            values: HashMap::new(),
+            tiles: None,
+            grey: None,
+            motion: Motion::default(),
+            shots: Shots::default(),
+            background: None,
+            tracker: Tracker::default(),
+            budget: Budget::new(3000),
+            level: Level::new(rate),
+            rate,
+            library: Library::default(),
+            audio: vec![],
+            audio_start: 0.0,
+            since_search: 0,
+            last_heard: HashMap::new(),
+            heard: vec![],
+            loud_until: f64::MIN,
+            timeline: Timeline::default(),
+            positions: Positions::new(10.0),
+            ring,
+            kept: vec![],
+            said: vec![],
+            keys: vec![],
+            stopped: false,
+            stats: Stats::default(),
+            last_time: None,
+        }
+    }
+    /// A sound the AI named once; from now on it is found by its fingerprint.
+    pub fn learn_sound(&mut self, name: &str, samples: &[f32], rate: u32) {
+        self.library.learn(name, samples, rate)
+    }
+    pub fn areas(&self) -> Vec<String> {
+        self.readings.iter().map(|r| r.name.clone()).collect()
+    }
+}
