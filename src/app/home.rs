@@ -357,7 +357,8 @@ impl Home {
             News::Begun(of) if now == Some(of) => self.taken.set(true),
             News::Plan(of, done, total, aim) if now == Some(of) => {
                 let step = (done + 1).min(total);
-                *self.progress.borrow_mut() = if total == 0 { String::new() } else { format!("Step {step} of {total}") };
+                *self.progress.borrow_mut() =
+                    if total == 0 { String::new() } else { format!("Step {step} of {total}") };
                 if !aim.is_empty() {
                     self.set_step(aim.clone().into())
                 }
