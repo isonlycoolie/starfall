@@ -123,7 +123,6 @@ export component Talk inherits Flickable {
     in property <[Message]> messages;
     in property <bool> busy;
     in property <string> step;
-    in property <string> time;
     callback help(int);
     content-height: list.preferred-height;
     // Always at the newest word.
@@ -156,7 +155,6 @@ export component Talk inherits Flickable {
                 horizontal-stretch: 1;
                 overflow: elide;
             }
-            Words { text: root.time; color: Theme.faint; font-size: Theme.small; vertical-alignment: center; }
         }
     }
 }

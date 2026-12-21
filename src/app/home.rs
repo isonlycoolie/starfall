@@ -62,8 +62,6 @@ pub(super) struct Home {
     began: RefCell<Option<(usize, Instant)>>,
     /// The work on it has begun.
     taken: Cell<bool>,
-    /// Where a long job stands, as "Step 3 of 12".
-    progress: RefCell<String>,
     /// The step of the plan being worked on, as the AI wrote it for the person. While there is one, it is what
     /// they read, rather than each press and key that serves it.
     aim: RefCell<String>,
@@ -142,7 +140,6 @@ fn run() -> Result<(), slint::PlatformError> {
         said,
         began: Default::default(),
         taken: Default::default(),
-        progress: Default::default(),
         aim: Default::default(),
         asking: Default::default(),
         asked: Default::default(),
@@ -188,10 +185,6 @@ fn run() -> Result<(), slint::PlatformError> {
         replace::start_again(&program)
     }
     ended
-}
-
-fn seconds(s: f64) -> SharedString {
-    if s < 60.0 { format!("{s:.1} s") } else { format!("{:.0} min {:.0} s", (s / 60.0).floor(), s % 60.0) }.into()
 }
 
 impl Home {
@@ -293,10 +286,6 @@ impl Home {
         self.companion.set_step(step);
         self.refresh_mood()
     }
-    fn set_time(&self, time: SharedString) {
-        self.app.set_time(time.clone());
-        self.companion.set_time(time)
-    }
 
     pub fn send(&self, words: &str) {
         let words = words.trim();
@@ -319,9 +308,7 @@ impl Home {
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.taken.set(false);
-            self.progress.take();
             self.aim.take();
-            self.set_time("".into());
             self.set_busy(true)
         }
         // Without an AI they will have to do something here. Simple things still work, and then it goes.
@@ -356,10 +343,7 @@ impl Home {
         let now = self.began.borrow().map(|b| b.0);
         match news {
             News::Begun(of) if now == Some(of) => self.taken.set(true),
-            News::Plan(of, done, total, aim) if now == Some(of) => {
-                let step = (done + 1).min(total);
-                *self.progress.borrow_mut() =
-                    if total == 0 { String::new() } else { format!("Step {step} of {total}") };
+            News::Plan(of, _, _, aim) if now == Some(of) => {
                 if !aim.is_empty() {
                     self.set_step(aim.clone().into())
                 }
@@ -387,29 +371,30 @@ impl Home {
     }
     pub fn ended(&self, outcome: Outcome, report: Report) {
         // Stop was pressed: the person has already seen the end.
-        let Some((_, began)) = self.began.borrow_mut().take() else { return };
+        if self.began.borrow_mut().take().is_none() {
+            return;
+        }
         let asks = matches!(outcome, Outcome::Asks(_));
         if report.turns > 0 && !matches!(outcome, Outcome::Failed(_)) {
             self.learned(Health::Fine)
         }
-        let spent = if report.seconds > 0.0 { report.seconds } else { began.elapsed().as_secs_f64() };
         self.set_busy(false);
         self.set_step("".into());
         let text = match outcome {
             Outcome::Done(x) | Outcome::Asks(x) => x,
             Outcome::Stopped => "Stopped.".into(),
-            Outcome::Failed(t) => return self.failed(t, if spent < 1.0 { "".into() } else { seconds(spent) }),
+            Outcome::Failed(t) => return self.failed(t),
         };
         if text.is_empty() {
             // Words that were not meant for us.
             return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
         }
-        self.said.push(Message { text: text.clone().into(), note: seconds(spent), ..Default::default() });
+        self.said.push(Message { text: text.clone().into(), ..Default::default() });
         self.tuck_away(text.chars().count());
         self.say(text, asks)
     }
 
-    fn failed(&self, t: Trouble, spent: SharedString) {
+    fn failed(&self, t: Trouble) {
         if matches!(t.kind, Kind::Missing | Kind::Broken | Kind::SignedOut | Kind::Unset | Kind::LocalOff) {
             self.learned(Health::Wrong(t.clone()))
         }
@@ -420,7 +405,7 @@ impl Home {
             t
         };
         let (text, helps) = (t.sentence(), !t.fixes().is_empty());
-        self.show_trouble(t, self.asking.borrow().clone(), spent);
+        self.show_trouble(t, self.asking.borrow().clone());
         if !helps {
             self.tuck_away(text.chars().count());
             return self.say(text, false);
@@ -438,10 +423,6 @@ impl Home {
     fn tick(&self) {
         let began = self.began.borrow().map(|b| b.1.elapsed());
         if let Some(time) = began {
-            let (s, progress) = (time.as_secs(), self.progress.borrow());
-            let clock = if s < 60 { format!("{s} s") } else { format!("{} min {} s", s / 60, s % 60) };
-            let shown = if progress.is_empty() { clock } else { format!("{progress} · {clock}") };
-            self.set_time(shown.into());
             if time > LONG && self.app.get_step() == THINKING {
                 self.set_step("Still thinking".into())
             }
