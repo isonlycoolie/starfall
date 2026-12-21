@@ -65,3 +65,40 @@ fn a_rule_fires_once_while_it_holds_and_values_fill_in() {
     assert!(rules.step(&w).is_empty());
 }
 
+fn match_timeline() -> Timeline {
+    let mut t = Timeline::default();
+    for (time, score) in [(0.0, "0-0"), (120.0, "1-0"), (245.0, "1-1"), (420.0, "2-1")] {
+        t.add(Event { who: Some("score".into()), ..Event::new(time, "value", score) });
+        if time > 0.0 {
+            t.add(Event { who: Some("red 9".into()), ..Event::new(time, "goal", &format!("Goal: {score}")) });
+        }
+    }
+    t.add(Event::new(300.0, "booking", "yellow card"));
+    t
+}
+
+#[test]
+fn level_0_answers_only_questions_that_fit_exactly() {
+    let (t, areas) = (match_timeline(), vec!["score".to_string()]);
+    let ask = |q: &str| shapes::ask(q, &t, &areas);
+    assert_eq!(ask("How many goals were there?").as_deref(), Some("goal: 3"));
+    assert_eq!(ask("when was the second goal").as_deref(), Some("The second goal was at 4:05."));
+    assert_eq!(ask("When was the last goal?").as_deref(), Some("The last goal was at 7:00."));
+    assert_eq!(ask("what was the score at 5:00").as_deref(), Some("The score at 5:00 was 1-1."));
+    assert_eq!(ask("score at minute 7").as_deref(), Some("The score at 7:00 was 2-1."));
+    assert_eq!(ask("who scored the first goal").as_deref(), Some("red 9 (goal)."));
+    assert!(ask("what happened at 5:00").unwrap().contains("yellow card"));
+    for unfit in ["why did they lose", "how many corners", "when was the fifth goal", "who missed the first goal", "score at noon"] {
+        assert_eq!(ask(unfit), None, "{unfit}");
+    }
+}
+
+#[test]
+fn level_0_5_fills_the_ais_holes_or_sends_them_back() {
+    let (t, areas) = (match_timeline(), vec!["score".to_string()]);
+    let filled = holes::fill("No: the booking at {time of the first booking} came after {how many goal} goals... at {score at 5:00}.", &t, &areas);
+    assert_eq!(filled, Ok("No: the booking at 5:00 came after 3 goals... at 1-1.".into()));
+    assert_eq!(holes::fill("{time of the first corner}", &t, &areas), Err(vec!["time of the first corner".into()]));
+    let schema = holes::schema(&t, &areas, &["red 9".into()]);
+    assert!(schema.contains("goal (3)") && schema.contains("values: score") && schema.len() < 1500);
+}
