@@ -37,6 +37,8 @@ pub enum Action {
     /// Keys ("mouse" is its button) held down for so many ms, or until let go, while the AI goes on.
     Hold(Vec<String>, Option<u64>),
     LetGo(Vec<String>),
+    /// The AI's program, run on every picture until replaced; none stops it.
+    Play(Option<String>),
     /// The mouse moved by so many pixels of the last picture from wherever it is: what turns a game's view.
     Move(i32, i32),
     Scroll(i32),
@@ -180,6 +182,7 @@ impl Action {
                 }
                 Action::Hold(names, time)
             }
+            "play" if rest.trim() == "off" => Action::Play(None),
             "let" if rest.trim_start().starts_with("go") => Action::LetGo(held(&rest.trim_start()[2..]).0),
             "move" => {
                 let by = rest.trim().strip_prefix("by").and_then(|p| p.trim().split_once(','));
@@ -248,6 +251,7 @@ mod tests {
         assert_eq!(read("let go"), LetGo(vec![]));
         assert_eq!(read(r#"let go "up""#), LetGo(vec!["up".into()]));
         assert_eq!(read("move by -40,12"), Move(-40, 12));
+        assert_eq!(read("play off"), Play(None));
         assert_eq!(
             read(r#"watch when cut say "New scene"; until 5m"#),
             Watch(r#"when cut say "New scene"; until 5m"#.into())

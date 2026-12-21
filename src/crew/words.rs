@@ -28,7 +28,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Type(text) => format!("Typing {}", cut(&text.replace(['\t', '\n'], " "), SHORT)),
         Action::Key(_) => "On it".into(),
         Action::Drag(_) => "Drawing it in".into(),
-        Action::Hold(..) | Action::LetGo(_) | Action::Move(..) => "At the controls".into(),
+        Action::Hold(..) | Action::LetGo(_) | Action::Move(..) | Action::Play(_) => "At the controls".into(),
         Action::Scroll(_) => "Scrolling".into(),
         Action::Pause(_) => "Letting it settle".into(),
         Action::Wait(words) => format!("Waiting for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),

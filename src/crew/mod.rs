@@ -5,6 +5,7 @@ mod aim;
 mod change;
 mod consent;
 mod direct;
+mod fast;
 mod high;
 mod hold;
 mod kept;

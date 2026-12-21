@@ -88,6 +88,8 @@ struct Turn {
     undone: Vec<String>,
     end: Option<Action>,
     failed: Option<String>,
+    /// The lines of a program so far, between play and end play.
+    program: Option<String>,
 }
 
 /// What the person said in the middle of it, and where that left the work.
@@ -416,13 +418,25 @@ impl Turn {
             *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
             return;
         }
+        if let Some(code) = &mut self.program {
+            if line != "end play" {
+                return *code += &format!("{line}\n");
+            }
+        } else if line == "play" {
+            self.program = Some(String::new());
+            return;
+        }
         if line.is_empty() || line.starts_with("```") || self.end.is_some() || self.failed.is_some() {
             return;
         }
         if person::stopped() || w.needs_yes.is_some() {
             return self.undone.push(line.into());
         }
-        let result = match Action::read(line) {
+        let read = match self.program.take() {
+            Some(code) => Ok(Some(Action::Play(Some(code)))),
+            None => Action::read(line),
+        };
+        let result = match read {
             Ok(None) => return self.prose += line,
             Ok(Some(a)) => {
                 (w.team.tell)(Event::Step { worker: w.id, line: line.into(), words: in_words(&a, &w.known) });
@@ -452,6 +466,7 @@ impl Turn {
 impl Drop for Worker {
     fn drop(&mut self) {
         // Nothing stays held once the job is over.
+        super::fast::stop();
         crate::hand::held::let_go(&[]);
         self.release()
     }

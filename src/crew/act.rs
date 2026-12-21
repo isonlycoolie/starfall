@@ -59,6 +59,12 @@ impl Worker {
                 }
             }
             Action::LetGo(names) => held::let_go(names),
+            Action::Play(None) => super::fast::stop(),
+            Action::Play(Some(code)) => {
+                self.ready_for_keys()?;
+                self.hand()?;
+                super::fast::start(self.window, code)?
+            }
             Action::Move(x, y) => {
                 self.hand()?;
                 // Pixels of the last picture are more of the screen when it was shrunk.

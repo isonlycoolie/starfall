@@ -78,6 +78,14 @@ pub(crate) fn frame_at(window: Window, by: f64) -> Result<Picture, String> {
     Ok(shrink::shrink(full, by))
 }
 
+impl Sight {
+    /// A picture made here of a part of `window` starting `shift` from its corner, so its spots can be pressed.
+    pub(crate) fn placed(mut self, window: Window, shift: Point) -> Sight {
+        (self.window, self.shift) = (window, shift);
+        self
+    }
+}
+
 impl Picture {
     /// The part from (left, top) of so many pixels, as far as there is one.
     pub(crate) fn part(&self, left: i32, top: i32, width: i32, height: i32) -> Picture {

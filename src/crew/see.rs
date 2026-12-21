@@ -5,9 +5,17 @@ use crate::machine::desktop::frame;
 use crate::machine::{Point, Rect};
 use crate::sight::{motion, sheet, Sight};
 
+/// Shown while playing with no program of the AI's own running.
+const LATE: &str = "Your looks come about 2 s apart: anything sooner (a car ahead, a bend, a shot) needs a program \
+                    that answers each picture: write one now with play, its lines, end play.\n";
+
 impl Worker {
     /// Takes the picture and says how to act on it.
     pub(super) fn see(&mut self, part: &Part) -> String {
+        self.look_at(part) + &*super::fast::now()
+    }
+
+    fn look_at(&mut self, part: &Part) -> String {
         let held = crate::hand::held::now();
         if !held.is_empty() && !matches!(part, Part::Of(_)) {
             return self.see_motion(part, &held);
@@ -37,6 +45,7 @@ impl Worker {
             Ok(m) => m,
             Err(e) => return format!("No picture: {e}.\n"),
         };
+        let mut from = (0, 0);
         if let Part::Box(a, b) = part {
             let (Ok(a), Ok(b)) = (self.place(a), self.place(b)) else {
                 return "No picture: that part is not in view.\n".into();
@@ -46,19 +55,24 @@ impl Worker {
             let (left, top) = (at(a.x.min(b.x), edge.left), at(a.y.min(b.y), edge.top));
             let (width, height) = (at(a.x.max(b.x), edge.left) - left, at(a.y.max(b.y), edge.top) - top);
             moments = moments.iter().map(|m| m.part(left, top, width, height)).collect();
+            from = (left, top);
         }
+        // Now first, where its spots count from, then each moment before.
+        moments.reverse();
+        let shift = Point { x: (from.0 as f64 * motion::SCALE) as i32, y: (from.1 as f64 * motion::SCALE) as i32 };
         let cell = (moments[0].width, moments[0].height);
         let shrunk = motion::SCALE;
         match sheet::grid(&moments.iter().collect::<Vec<_>>(), cell, 2, shrunk) {
             Ok(s) => {
                 let n = moments.len();
-                (self.sight, self.unsent) = (Some(s), true);
+                (self.sight, self.unsent) = (Some(s.placed(self.window, shift)), true);
                 format!(
-                    "MOTION: {n} moments of {} {} s apart, left to right then down, the last is now: what \
-                     grew or moved between them is coming that way, that fast. Not for pressing: see a part to press.\n\
-                     Held down now: {held}.\n",
+                    "MOTION: {n} moments of {} {} s apart, now first (top left), then each before it, left to \
+                     right then down: what grew or moved between them is coming that way, that fast. press @x,y \
+                     counts in the first, from its top left.\nHeld down now: {held}.\n{}",
                     if *part == Part::Whole { "the whole window" } else { "that part" },
-                    motion::EVERY.as_secs_f64()
+                    motion::EVERY.as_secs_f64(),
+                    if super::fast::now().is_empty() { LATE } else { "" }
                 )
             }
             Err(e) => format!("No picture: {e}.\n"),
