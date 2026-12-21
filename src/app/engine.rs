@@ -23,8 +23,8 @@ enum Order {
 pub enum News {
     Begun(usize),
     Step(usize, String),
-    /// Of a long job: steps done, and of how many.
-    Plan(usize, usize, usize),
+    /// Of a long job: steps done, of how many, and the one it is on, in the AI's words for the person.
+    Plan(usize, usize, usize, String),
     Ended(usize, Outcome, Report),
 }
 
@@ -117,7 +117,7 @@ impl Work {
         let (tell, asked) = (self.tell.clone(), self.asked.clone());
         let steps = move |e: Event| match e {
             Event::Step { words, .. } => tell(News::Step(asked.load(SeqCst), words)),
-            Event::Plan { worker: 1, done, total, .. } => tell(News::Plan(asked.load(SeqCst), done, total)),
+            Event::Plan { worker: 1, done, total, now } => tell(News::Plan(asked.load(SeqCst), done, total, now)),
             _ => {}
         };
         self.session = Some(Session::begin(self.pool.clone(), hand, self.mail.clone(), Box::new(steps))?);
