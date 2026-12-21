@@ -1,6 +1,19 @@
 //! Step 2: one shift for the whole picture, by phase correlation: a scroll, a pan, a camera that moved.
 //! Two FFTs of a small grey copy; where the two pictures line up, the inverse has one sharp peak.
-use crate::frame::Grey;
+use crate::frame::{Area, Grey};
+
+/// The part of the picture the FFT sees, and how many full pixels each of its pixels stands for. It is
+/// shrunk by a whole number, averaging so fine texture does not alias, then its middle is cut out, so
+/// pixels stay square and a shift of two pixels reads as two.
+fn view(g: &Grey) -> (Grey, f64, f64) {
+    let by = (g.width.min(g.height) / N).max(1);
+    let small = if by > 1 { g.shrink(by) } else { g.clone() };
+    if small.width < N || small.height < N {
+        return (g.resample(N, N), g.width as f64 / N as f64, g.height as f64 / N as f64);
+    }
+    let (left, top) = ((small.width - N) / 2, (small.height - N) / 2);
+    (small.crop(Area { left, top, right: left + N, bottom: top + N }), by as f64, by as f64)
+}
 use rustfft::{num_complex::Complex32, FftPlanner};
 
 const N: usize = 128;
@@ -42,7 +55,7 @@ impl Motion {
         }
     }
     fn spectrum(&mut self, g: &Grey) -> Vec<Complex32> {
-        let small = g.resample(N, N);
+        let small = view(g).0;
         let w = &self.window;
         let at = |(i, &p): (usize, &u8)| Complex32::new(p as f32 * w[i % N] * w[i / N], 0.0);
         let mut data: Vec<Complex32> = small.pixels.iter().enumerate().map(at).collect();
@@ -66,7 +79,7 @@ impl Motion {
             }
         }
         let wrap = |v: usize| if v > N / 2 { v as f64 - N as f64 } else { v as f64 };
-        let (sx, sy) = (before.width as f64 / N as f64, before.height as f64 / N as f64);
+        let (_, sx, sy) = view(before);
         Shift { dx: wrap(at % N) * sx, dy: wrap(at / N) * sy, clarity: (best / (N * N) as f32).clamp(0.0, 1.0) as f64 }
     }
 }
