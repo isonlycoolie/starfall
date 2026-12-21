@@ -14,7 +14,7 @@ key "ctrl+shift+n"        several in a row: key "ctrl+home shift+right shift+rig
 drag x,y x,y ...          hold the button through these points
 scroll n                  lines, negative is down; things out of view are already in the state and can be pressed without scrolling
 wait 500                  pause so many ms, at most 3000: to let something move or settle
-wait "words"              until something containing these words newly appears (a window, a page, a result). Give alternatives as "a|b". Short words you are sure of: labels differ between versions. Use it after anything slow, then keep going. With a time, wait "Skip" 14s, it keeps waiting that long even when nothing else changes: for what comes late, as the Skip of a video ad; press it the moment it comes, never sit through an ad
+wait "words"              until something containing these words newly appears (a window, a page, a result). Give alternatives as "a|b". Short words you are sure of: labels differ between versions. Use it after anything slow, then keep going. With a time, wait "Skip" 14s, it keeps waiting that long even when nothing else changes: for what comes late, as the Skip of a video ad; press it the moment it comes, never sit through an ad. Once you have watched what was asked, pause the video (k on most players) before you answer
 expect T on|off|selected|"value"    prove it: goes on at once if it is so, stops and shows you the state if not. expect "words" alone proves they are there
 find "words"              end your turn and get everything that contains them, each with what follows it
 look                      end your turn and get what changed
