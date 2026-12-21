@@ -36,7 +36,7 @@ pub struct Sight {
     /// From the corner of what was asked for to the corner of the picture.
     shift: Point,
     of: Option<Control>,
-    shrunk: f64,
+    pub(crate) shrunk: f64,
 }
 
 fn corner(window: Window, of: &Option<Control>) -> Option<Point> {
