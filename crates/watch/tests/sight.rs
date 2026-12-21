@@ -80,8 +80,9 @@ fn a_new_scene_is_a_cut_and_a_pan_is_not() {
     assert!(!shots.step(&green, &green.grey(), 0.0));
     assert!(shots.step(&dark, &dark.grey(), 0.0));
     assert!(shots.step(&blue, &blue.grey(), 0.0), "same brightness, other colours");
-    let t = texture(160, 90, (0, 0));
-    assert!(!shots.step(&t, &t.grey(), 0.9));
+    let (a, b) = (texture(160, 90, (0, 0)), texture(160, 90, (6, 3)));
+    shots.step(&a, &a.grey(), 0.0);
+    assert!(!shots.step(&b, &b.grey(), 0.9), "the same picture moved is a pan");
 }
 
 #[test]
