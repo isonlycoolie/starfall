@@ -13,7 +13,6 @@ export component Companion inherits Window {
     in property <string> step;
     // What the person is saying right now.
     in property <[string]> hearing;
-    in property <string> time;
     // The voice, as it is heard, while listening.
     in property <[float]> voice-wave;
     // What it has to say: an answer or a question. The program writes it out bit by bit.
@@ -123,7 +122,7 @@ export component Companion inherits Window {
             clip: true;
             Rectangle {
                 x: 0;
-                width: max(0px, parent.width - (root.listening ? wave.preferred-width + 12px + (root.busy ? 54px : 18px) : root.busy ? clock.preferred-width + 12px + 54px : 22px));
+                width: max(0px, parent.width - (root.listening ? wave.preferred-width + 12px + (root.busy ? 54px : 18px) : root.busy ? 54px : 22px));
                 height: 100%;
                 clip: true;
                 Words {
@@ -157,20 +156,13 @@ export component Companion inherits Window {
                     animate opacity { duration: Motion.smooth; }
                 }
             }
-            // While listening, the voice shows where the time would be.
+            // While the person talks, their voice shows just left of the stop button.
             wave := Wave {
                 visible: root.listening;
                 x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
+                width: self.preferred-width;
                 height: 100%;
                 levels: root.voice-wave;
-            }
-            clock := Words {
-                x: parent.width - self.preferred-width - (root.busy ? 54px : 18px);
-                height: 100%;
-                text: root.busy && !root.listening ? root.time : "";
-                color: Theme.faint;
-                font-size: Theme.small;
-                vertical-alignment: center;
             }
         }
 

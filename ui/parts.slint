@@ -285,18 +285,18 @@ export component Field inherits Rectangle {
 export component Wave inherits HorizontalLayout {
     in property <[float]> levels;
     in property <color> tint: Theme.mark;
-    in property <length> tallest: 18px;
-    spacing: 2px;
+    in property <length> tallest: 14px;
+    spacing: 3px;
     alignment: center;
     for level in root.levels: Rectangle {
         property <float> loud: level;
         animate loud { duration: 110ms; }
-        width: 2px;
+        width: 3px;
         Rectangle {
             width: 100%;
-            height: 3px + (root.tallest - 3px) * clamp(parent.loud, 0, 1);
+            height: 4px + (root.tallest - 4px) * clamp(parent.loud, 0, 1);
             y: (parent.height - self.height) / 2;
-            border-radius: 1px;
+            border-radius: 1.5px;
             background: root.tint;
         }
     }
