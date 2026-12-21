@@ -112,7 +112,7 @@ impl Worker {
         let job = takeover(&self.jobs, &self.plan, &self.recent);
         let text = self.brief(&job, true);
         // Its window was met by the old conversation only, so all of it is told again.
-        Ok(if self.window == 0 { text } else { text + &self.state(None, false) })
+        Ok(if self.window == 0 { text } else { text + &*self.state(None, false) })
     }
     pub(super) fn remember_done(&mut self, lines: &[String]) {
         self.recent.extend(lines.iter().cloned());

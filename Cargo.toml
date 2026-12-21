@@ -15,6 +15,7 @@ path = "src/bin/cli.rs"
 [dependencies]
 starfall-watch = { path = "crates/watch" }
 base64 = "0.23"
+rhai = { version = "1", features = ["no_module", "no_custom_syntax"] }
 ed25519-compact = { version = "2.6", default-features = false, features = ["std"] }
 png = "0.18"
 raw-window-handle = "0.6"

@@ -62,6 +62,11 @@ pub fn press(button: Button) -> Result<(), String> {
     send(&[event(0, 0, 0, down), event(0, 0, 0, up)])
 }
 
+/// Moves by so many pixels from wherever it is, as a hand on a mouse does: games that turn the view read only this.
+pub fn nudge(dx: i32, dy: i32) -> Result<(), String> {
+    send(&[event(dx, dy, 0, MOUSEEVENTF_MOVE)])
+}
+
 /// Keeps the left button down, or lets it go.
 pub fn hold(on: bool) -> Result<(), String> {
     send(&[event(0, 0, 0, if on { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP })])
