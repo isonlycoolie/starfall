@@ -136,6 +136,11 @@ impl Worker {
             }
         };
         let Some((name, risk)) = name.and_then(|n| risk_of(&n).map(|r| (n, r))) else { return Ok(None) };
+        // Deleting in new work that this job opened is editing it.
+        let opened_here = !self.team.theirs.lock().unwrap().contains(&self.window);
+        if risk == Risk::Delete && opened_here && is_new_work(&title(self.window)) {
+            return Ok(None);
+        }
         let mut consent = self.team.consent.lock().unwrap();
         if !consent.allows(risk) {
             consent.ask_about(risk);

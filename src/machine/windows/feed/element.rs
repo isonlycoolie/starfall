@@ -1,16 +1,27 @@
 //! One control, the way Windows holds it.
 use crate::feed::Kind;
+use crate::machine::high;
 use crate::machine::Rect;
+use serde_json::Value;
 use windows::core::Result;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Foundation::{E_ACCESSDENIED, LPARAM, WPARAM};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_GETTEXT};
 
+/// Here, or kept by the helper for a window that runs as administrator.
 #[derive(Clone)]
-pub(crate) struct Element(pub IUIAutomationElement);
+pub(crate) enum Element {
+    Here(IUIAutomationElement),
+    Far(u64),
+}
 // Every thread here is in the same COM apartment, where these objects may be shared.
 unsafe impl Send for Element {}
 unsafe impl Sync for Element {}
+
+/// Asks the helper about an element it keeps.
+fn far(id: u64, op: &str) -> Value {
+    high::element(id, op, 0.0).unwrap_or_default()
+}
 
 pub(super) fn kind(id: UIA_CONTROLTYPE_ID) -> Option<Kind> {
     Some(match id {
@@ -42,40 +53,73 @@ pub(super) fn plain(text: &str) -> String {
 }
 
 impl Element {
+    /// The element itself. The helper's have none here.
+    pub(super) fn here(&self) -> Result<&IUIAutomationElement> {
+        match self {
+            Element::Here(el) => Ok(el),
+            Element::Far(_) => Err(E_ACCESSDENIED.into()),
+        }
+    }
     fn its_value(&self) -> Result<IUIAutomationValuePattern> {
-        unsafe { self.0.GetCurrentPatternAs(UIA_ValuePatternId) }
+        unsafe { self.here()?.GetCurrentPatternAs(UIA_ValuePatternId) }
     }
     /// Where it is now, if anywhere.
     pub fn rect(&self) -> Option<Rect> {
-        let r = unsafe { self.0.CurrentBoundingRectangle() }.ok()?;
+        let r = match self {
+            Element::Far(id) => high::rect(&far(*id, "rect"))?,
+            Element::Here(el) => unsafe { el.CurrentBoundingRectangle() }.ok()?,
+        };
         (r.right > r.left && r.bottom > r.top).then_some(r)
     }
     pub fn out_of_view(&self) -> bool {
-        unsafe { self.0.CurrentIsOffscreen() }.is_ok_and(|b| b.as_bool())
+        match self {
+            Element::Far(id) => far(*id, "out_of_view").as_bool().unwrap_or(false),
+            Element::Here(el) => unsafe { el.CurrentIsOffscreen() }.is_ok_and(|b| b.as_bool()),
+        }
     }
     pub fn scroll_into_view(&self) -> bool {
-        unsafe {
-            let p = self.0.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
-            p.and_then(|p| p.ScrollIntoView()).is_ok()
+        match self {
+            Element::Far(id) => far(*id, "scroll_into_view").as_bool().unwrap_or(false),
+            Element::Here(el) => unsafe {
+                let p = el.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+                p.and_then(|p| p.ScrollIntoView()).is_ok()
+            },
         }
     }
     pub fn has_keyboard(&self) -> bool {
-        unsafe { self.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
+        match self {
+            Element::Far(id) => far(*id, "has_keyboard").as_bool().unwrap_or(false),
+            Element::Here(el) => unsafe { el.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool()),
+        }
     }
     pub fn value(&self) -> String {
+        if let Element::Far(id) = self {
+            return far(*id, "value").as_str().unwrap_or_default().into();
+        }
         let v = self.its_value().and_then(|p| unsafe { p.CurrentValue() }).unwrap_or_default();
         plain(&v.to_string())
     }
     pub fn writable(&self) -> bool {
+        if let Element::Far(id) = self {
+            return far(*id, "writable").as_bool().unwrap_or(true);
+        }
         self.its_value().and_then(|p| unsafe { p.CurrentIsReadOnly() }).map_or(true, |r| !r.as_bool())
     }
     pub fn is_on(&self) -> Option<bool> {
-        let p = unsafe { self.0.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) }.ok()?;
+        let el = match self {
+            Element::Far(id) => return far(*id, "is_on").as_bool(),
+            Element::Here(el) => el,
+        };
+        let p = unsafe { el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) }.ok()?;
         unsafe { p.CurrentToggleState() }.ok().map(|s| s == ToggleState_On)
     }
     /// What a list shows as chosen. Old ones only say it to whoever asks their window.
     pub fn chosen(&self) -> String {
-        let own = unsafe { self.0.CurrentNativeWindowHandle() }.unwrap_or_default();
+        let el = match self {
+            Element::Far(id) => return far(*id, "chosen").as_str().unwrap_or_default().into(),
+            Element::Here(el) => el,
+        };
+        let own = unsafe { el.CurrentNativeWindowHandle() }.unwrap_or_default();
         if own.is_invalid() {
             return self.value();
         }
@@ -84,14 +128,22 @@ impl Element {
         String::from_utf16_lossy(&b[..(n.0 as usize).min(256)])
     }
     pub fn set_number(&self, v: f64) -> std::result::Result<(), String> {
-        let p = unsafe { self.0.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId) };
+        if let Element::Far(id) = self {
+            return high::element(*id, "set_number", v).map(drop);
+        }
+        let p = unsafe {
+            self.here().and_then(|el| el.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId))
+        };
         p.and_then(|p| unsafe { p.SetValue(v) }).map_err(|e| e.to_string())
     }
     pub(super) fn whole(&self) -> Result<IUIAutomationTextRange> {
-        unsafe { self.0.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?.DocumentRange() }
+        unsafe { self.here()?.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?.DocumentRange() }
     }
     /// Every word in a page, in view or not.
     pub fn all_text(&self) -> String {
+        if let Element::Far(id) = self {
+            return far(*id, "all_text").as_str().unwrap_or_default().into();
+        }
         self.whole().and_then(|r| unsafe { r.GetText(-1) }).unwrap_or_default().to_string()
     }
 }

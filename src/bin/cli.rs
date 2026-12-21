@@ -14,6 +14,10 @@ starfall-cli places <window title>   where everything in a window is, and what l
 starfall-cli programs                what this machine can open";
 
 fn main() {
+    // A copy started as administrator only helps the one that started it.
+    if starfall::machine::high::serves() {
+        return;
+    }
     use_real_pixels();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let command = if args.is_empty() { String::new() } else { args.remove(0) };
@@ -56,6 +60,8 @@ fn go(mut args: Vec<String>) {
                     println!("{told}")
                 }
             }
+            Event::Plan { total: 0, .. } => {}
+            Event::Plan { worker, done, total, now } => println!("{at:>6.2}s {worker}  [plan {done}/{total}] {now}"),
         }
     };
     let hand = match Hand::new(Duration::from_millis(12)) {

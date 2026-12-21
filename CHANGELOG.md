@@ -2,6 +2,15 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.5
+
+- Keeps going until long jobs are done, and stops only if stuck in a loop
+- Breaks big jobs into steps and shows the step it is on
+- Works in installers and other administrator windows, after your yes to Windows
+- Gets past pop-ups and everyday surprises without asking you
+- Can be kept out of administrator windows in Settings
+- Reads programs made with Qt, such as LMMS, much faster
+
 ## 0.1.4
 
 - Understands what you say more accurately, accents too

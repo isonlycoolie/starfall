@@ -1,5 +1,5 @@
 //! One worker: its own conversation, its own window, its own eyes.
-use super::{action::Action, direct::Early, pace::by_hand, team::*, words::in_words};
+use super::{action::Action, direct::Early, long::*, pace::by_hand, plan::Plan, team::*, track::*, words::in_words};
 use crate::brain::Brain;
 use crate::feed::{cut, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
@@ -7,12 +7,10 @@ use crate::machine::desktop::{exists, front, frozen, open, program_of, title, Wi
 pub(super) use crate::machine::until;
 use crate::machine::NAME;
 use crate::sight::Sight;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const MOST_TURNS: usize = 30;
-const TOO_LONG: &str = "This took too many steps, so starfall stopped. Ask for it in smaller parts.";
 const IDLE: &str = "The AI answered, but did nothing. Say it in other words, or choose another model.";
 
 pub struct Worker {
@@ -49,6 +47,19 @@ pub struct Worker {
     idle: usize,
     /// It has been told once that it can act.
     tried: bool,
+    /// What the person asked for, then what they answered along the way.
+    pub(super) jobs: Vec<String>,
+    pub(super) plan: Plan,
+    pub(super) track: Track,
+    /// What its window held when it was last read.
+    pub(super) screen: u64,
+    pub(super) room: Room,
+    /// The last lines carried out, for a conversation that takes over.
+    pub(super) recent: VecDeque<String>,
+    /// A question was sent back once already.
+    pub(super) asked_back: bool,
+    /// Steps left were pointed out once already.
+    pub(super) plan_checked: bool,
     pub report: Report,
 }
 
@@ -68,6 +79,10 @@ struct Turn {
     /// What it said besides actions.
     prose: String,
     acted: bool,
+    /// Every line that was carried out.
+    acts: Vec<String>,
+    /// A step of the plan was finished.
+    ticked: bool,
     /// The last line that was carried out, and those the person's words came before.
     last: String,
     undone: Vec<String>,
@@ -119,6 +134,14 @@ impl Worker {
             sight: None,
             unsent: false,
             tried: false,
+            jobs: vec![],
+            plan: Plan::default(),
+            track: Track::default(),
+            screen: 0,
+            room: Room::default(),
+            recent: VecDeque::new(),
+            asked_back: false,
+            plan_checked: false,
             report: Report::default(),
         })
     }
@@ -127,26 +150,40 @@ impl Worker {
     }
 
     /// Works on a job, or goes on with the conversation, until there is an answer.
-    pub fn run(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
+    pub fn run(&mut self, brain: &mut Box<dyn Brain>, job: &str) -> Outcome {
         let outcome = self.converse(brain, job);
         self.release();
         outcome
     }
 
-    fn converse(&mut self, brain: &mut dyn Brain, job: &str) -> Outcome {
-        let mut text = self.brief(job);
+    /// As long as it takes: it ends when it is done, stopped, or going round in circles.
+    fn converse(&mut self, brain: &mut Box<dyn Brain>, job: &str) -> Outcome {
+        if self.jobs.is_empty() {
+            self.jobs.push(job.into())
+        }
+        let mut text = self.brief(job, self.report.turns == 0);
         self.last = None; // "again" would now mean what the AI does
-        for _ in 0..MOST_TURNS {
-            let (start, mut first) = (Instant::now(), None);
+        loop {
+            if self.room.is_full() {
+                text = match self.hand_over(brain) {
+                    Ok(fresh) => fresh,
+                    Err(outcome) => return outcome,
+                };
+            }
+            self.room.turns += 1;
+            self.room.size += text.len();
+            let (start, mut first, mut size) = (Instant::now(), None, 0);
             let mut turn = Turn::default();
             let unsent = std::mem::take(&mut self.unsent);
             let picture = self.sight.as_ref().filter(|_| unsent).map(|s| s.png.clone());
             let said = brain.ask(&text, picture.as_deref(), &mut |words| {
                 first.get_or_insert_with(|| start.elapsed());
+                size += words.len();
                 turn.hear(words, self)
             });
             turn.hear("\n", self);
             self.report.turns += 1;
+            self.room.size += size;
             if person::gave_up() {
                 return Outcome::Stopped;
             }
@@ -162,17 +199,16 @@ impl Worker {
             let told = text.clone();
             (self.team.tell)(Event::Turn { worker: self.id, told, thought, read: reading.elapsed() });
         }
-        Outcome::Failed(TOO_LONG.into())
     }
 
-    fn brief(&mut self, job: &str) -> String {
+    pub(super) fn brief(&mut self, job: &str, first: bool) -> String {
         let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
         let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
         let done = std::mem::take(&mut self.meanwhile);
         // A program that was opened ahead of the AI. It is as new to the person.
         let opened = !done.is_empty() && !self.team.theirs.lock().unwrap().contains(&self.window);
         let state = self.news(opened);
-        if self.report.turns > 0 {
+        if !first {
             return format!("OPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
@@ -225,6 +261,17 @@ impl Worker {
         if silent {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
+        self.remember_done(&turn.acts);
+        if matches!(&turn.end, Some(Action::Ask(_))) && turn.failed.is_none() {
+            if let Some(back) = self.sends_back() {
+                return Ok(back + &self.plan.header());
+            }
+        }
+        if matches!(&turn.end, Some(Action::Done(_))) && turn.failed.is_none() && self.helpers == 0 {
+            if let Some(left) = self.steps_left() {
+                return Ok(left + &self.plan.header() + &self.state(None, false));
+            }
+        }
         let (mut join, mut find, mut see) = (false, None, None);
         match turn.end {
             Some(Action::Ask(question)) => {
@@ -250,30 +297,39 @@ impl Worker {
             self.release();
             text += &self.team.answers(std::mem::take(&mut self.helpers))
         }
+        let mark =
+            Mark { acts: turn.acts.join("\n"), screen: self.screen, failed: turn.failed.clone(), ticked: turn.ticked };
+        text += &self.heading(mark)?;
         if let Some(why) = turn.failed {
-            text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.")
+            text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.\n")
         }
-        Ok(text)
+        Ok(self.plan.header() + &text)
     }
 
-    fn state(&mut self, find: Option<&str>, join: bool) -> String {
+    pub(super) fn state(&mut self, find: Option<&str>, join: bool) -> String {
         if self.window == 0 && self.coming.is_some() {
             until(8000, || {
                 self.follow();
                 self.window != 0 || person::stopped()
             });
         }
+        let answered = self.let_them_answer().err().unwrap_or_default();
         if self.window == 0 {
-            return "You have no window. Open a program or use an open window.\n".into();
+            return answered + "You have no window. Open a program or use an open window.\n";
+        }
+        if let Some(why) = self.reach_high() {
+            return answered + &why;
         }
         // A frozen program cannot be read. Give it a moment, then say so instead of repeating what it last showed.
         until(4000, || !frozen(self.window) || person::stopped());
         if frozen(self.window) {
             self.release();
-            return format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
+            return answered
+                + &format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
         }
-        let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
-        let mut notes = self.led_elsewhere();
+        let Some(r) = self.settled() else { return answered + "This window does not say what is in it.\n" };
+        self.screen = screen_of(&r);
+        let mut notes = answered + &self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
             self.release()
@@ -309,6 +365,9 @@ impl Worker {
 
     /// Does one action, giving way to the person as often as they need.
     pub(super) fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
+        if matches!(a, Action::Plan(_) | Action::Step(..)) {
+            return self.keep_plan(a);
+        }
         if let Action::Also(job) = a {
             if self.id != 1 {
                 return Err("only the first worker can start others".into());
@@ -368,7 +427,9 @@ impl Turn {
                     return;
                 }
                 self.acted = true;
+                self.acts.push(line.into());
                 let done = w.perform(line, &a);
+                self.ticked |= done.is_ok() && matches!(a, Action::Step(_, None));
                 if done.is_err() && (person::stopped() || w.needs_yes.is_some()) {
                     return self.undone.push(line.into());
                 }

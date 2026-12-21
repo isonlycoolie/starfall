@@ -27,6 +27,8 @@ pub struct Settings {
     pub pictures: bool,
     /// It may begin with what is safe while they still speak.
     pub ahead: bool,
+    /// It may ask Windows to reach windows that run as administrator, such as installers.
+    pub admin: bool,
     /// They know what is sent to their AI.
     pub agreed: bool,
     /// Where they put the companion.
@@ -37,7 +39,8 @@ impl Default for Settings {
     fn default() -> Settings {
         let choices = PLANS.map(Choice::of);
         let (plan, dark, ahead, agreed, picked, place, programs) = Default::default();
-        Settings { plan, choices, picked, programs, dark, star: true, pictures: true, ahead, agreed, place }
+        let admin = true;
+        Settings { plan, choices, picked, programs, dark, star: true, pictures: true, ahead, admin, agreed, place }
     }
 }
 
@@ -72,6 +75,7 @@ impl Settings {
             "star": self.star,
             "pictures": self.pictures,
             "ahead": self.ahead,
+            "admin": self.admin,
             "agreed": self.agreed,
             "place": self.place,
         });
@@ -102,6 +106,7 @@ impl From<&Value> for Settings {
             *program = v[name]["program"].as_str().unwrap_or("").into()
         }
         (s.star, s.pictures, s.dark) = (v["star"] != false, v["pictures"] != false, v["dark"] == true);
+        s.admin = v["admin"] != false;
         s.place = serde_json::from_value(v["place"].clone()).unwrap_or_default();
         for (name, c) in NAMES.iter().zip(&mut s.choices) {
             let text = |key: &str| v[name][key].as_str().filter(|s| !s.is_empty()).map(String::from);
@@ -129,6 +134,7 @@ mod tests {
             dark: true,
             star: false,
             ahead: true,
+            admin: false,
             agreed: true,
             place: Some((5, -6)),
             ..Settings::default()
