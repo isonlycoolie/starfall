@@ -64,6 +64,9 @@ pub(super) struct Home {
     taken: Cell<bool>,
     /// Where a long job stands, as "Step 3 of 12".
     progress: RefCell<String>,
+    /// The step of the plan being worked on, as the AI wrote it for the person. While there is one, it is what
+    /// they read, rather than each press and key that serves it.
+    aim: RefCell<String>,
     asked: Cell<usize>,
     seen: Cell<bool>,
     /// How large the screen draws everything, when the window was last made to fit. Another screen may differ.
@@ -139,6 +142,7 @@ fn run() -> Result<(), slint::PlatformError> {
         began: Default::default(),
         taken: Default::default(),
         progress: Default::default(),
+        aim: Default::default(),
         asking: Default::default(),
         asked: Default::default(),
         seen: Default::default(),
@@ -314,6 +318,8 @@ impl Home {
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.taken.set(false);
+            self.progress.take();
+            self.aim.take();
             self.set_time("".into());
             self.set_busy(true)
         }
@@ -349,16 +355,24 @@ impl Home {
         let now = self.began.borrow().map(|b| b.0);
         match news {
             News::Begun(of) if now == Some(of) => self.taken.set(true),
-            News::Plan(of, done, total) if now == Some(of) => {
+            News::Plan(of, done, total, aim) if now == Some(of) => {
                 let step = (done + 1).min(total);
-                *self.progress.borrow_mut() = if total == 0 { String::new() } else { format!("Step {step} of {total}") }
+                *self.progress.borrow_mut() =
+                    if total == 0 { String::new() } else { format!("Step {step} of {total}") };
+                if !aim.is_empty() {
+                    self.set_step(aim.clone().into())
+                }
+                *self.aim.borrow_mut() = aim
             }
             News::Step(of, words) if now == Some(of) => {
                 if self.app.window().is_visible() && !self.companion.window().is_visible() {
                     self.step_aside()
                 }
-                self.set_step(words.into())
+                if self.aim.borrow().is_empty() {
+                    self.set_step(words.into())
+                }
             }
+            News::Aside(of, words) if now == Some(of) => self.set_step(words.into()),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI".into());
                 if !self.is_looking() {

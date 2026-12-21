@@ -21,6 +21,7 @@ export component App inherits Window {
     in property <string> time;
     in property <bool> listening;
     in property <float> voice;
+    in property <[float]> voice-wave;
     in property <[string]> hearing;
     in property <string> voice-note;
     // The AI that is connected. Empty while there is none.
@@ -292,6 +293,7 @@ export component App inherits Window {
                 listening: root.listening;
                 hearing: root.hearing;
                 voice: root.voice;
+                voice-wave: root.voice-wave;
                 voice-note: root.voice-note;
                 busy: root.busy;
                 model-name: root.model-name;

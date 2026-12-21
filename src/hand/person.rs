@@ -83,9 +83,19 @@ pub(super) fn still_ours() -> Result<(), String> {
     }
 }
 
-/// Waits until the person has been still for `ms`. False if they stopped the job.
-pub fn wait_until_still(ms: u64) -> bool {
+/// After this long of waiting for them, they are told why nothing moves.
+const TELL_AFTER: Duration = Duration::from_secs(1);
+
+/// Waits until the person has been still for `ms`, and calls `waiting` once if that takes a while. False if they
+/// stopped the job.
+pub fn wait_until_still(ms: u64, waiting: impl FnOnce()) -> bool {
+    let (start, mut waiting) = (std::time::Instant::now(), Some(waiting));
     while !stopped() && active_within(ms) {
+        if start.elapsed() > TELL_AFTER {
+            if let Some(tell) = waiting.take() {
+                tell()
+            }
+        }
         std::thread::sleep(Duration::from_millis(20))
     }
     !stopped()
