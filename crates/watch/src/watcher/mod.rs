@@ -39,6 +39,10 @@ mod see;
 pub trait Oracle {
     /// The text in a small crop that the font codebook does not know yet.
     fn read(&mut self, crop: &Frame) -> Option<String>;
+    /// Whether asking is worth anything at all. Without a reader, areas are followed by how they look.
+    fn can_read(&self) -> bool {
+        true
+    }
 }
 
 /// No AI at all: what cannot be read stays unread.
@@ -47,6 +51,9 @@ pub struct Nobody;
 impl Oracle for Nobody {
     fn read(&mut self, _: &Frame) -> Option<String> {
         None
+    }
+    fn can_read(&self) -> bool {
+        false
     }
 }
 
@@ -68,6 +75,10 @@ struct Reading {
     area: Area,
     glyphs: Glyphs,
     counter: Counter,
+    /// Without a reader: the look of the area as it last held still, and the look and time of a change not yet
+    /// settled.
+    shown: Option<Vec<u8>>,
+    moving: Option<(Vec<u8>, f64)>,
 }
 
 pub struct Watcher {
@@ -115,6 +126,8 @@ impl Watcher {
             area: *area,
             glyphs: Glyphs::default(),
             counter: Counter::new(*counts),
+            shown: None,
+            moving: None,
         });
         let ring = plan.keep.iter().find_map(|k| match k {
             Keep::Crops { before, .. } => Some(Ring::new(*before, 5.0)),

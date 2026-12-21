@@ -17,6 +17,7 @@ impl Watcher {
         };
         if changed.is_empty() {
             self.stats.still += 1;
+            self.settle(&[], &tiles, &mut w);
         } else {
             let share = changed.len() as f64 / tiles.hashes.len() as f64;
             let grey = f.grey();
