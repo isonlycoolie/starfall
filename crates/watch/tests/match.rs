@@ -32,7 +32,8 @@ fn a_two_minute_match_is_followed_completely() {
         w.see(&f, &mut ai);
         asked += ai.2;
     }
-    let near = |a: &[f64], b: &[f64], within: f64| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= within);
+    let near =
+        |a: &[f64], b: &[f64], within: f64| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= within);
     let times = |kind: &str| w.timeline.of(kind).map(|e| e.time).collect::<Vec<_>>();
     assert!(near(&times("goal"), &m.truth.goals, 0.05), "{:?} {:?}", times("goal"), m.truth.goals);
     assert!(near(&times("whistle"), &m.truth.whistles, 0.2), "{:?}", times("whistle"));

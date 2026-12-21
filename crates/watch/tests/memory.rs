@@ -5,7 +5,10 @@ use starfall_watch::replay::{wav, Y4m};
 #[test]
 fn clocks_read_and_write() {
     assert_eq!((clock(42.0), clock(3790.0)), ("0:42".into(), "1:03:10".into()));
-    assert_eq!((parse_clock("63:10"), parse_clock("1:05:12"), parse_clock("45")), (Some(3790.0), Some(3912.0), Some(2700.0)));
+    assert_eq!(
+        (parse_clock("63:10"), parse_clock("1:05:12"), parse_clock("45")),
+        (Some(3790.0), Some(3912.0), Some(2700.0))
+    );
     assert_eq!(parse_clock("1:75"), None);
 }
 
@@ -24,11 +27,18 @@ fn the_timeline_keeps_order_and_knows_values_at_any_time() {
 #[test]
 fn positions_come_back_exactly_and_take_little_room() {
     let mut p = Positions::new(10.0);
-    let at = |s: usize| (0..23).map(|k| (k as u32, 50.0 + k as f64 * 3.0 + s as f64 * 0.3, 20.0 + (s as f64 * 0.1).sin() * 9.0)).collect::<Vec<_>>();
+    let at = |s: usize| {
+        (0..23)
+            .map(|k| (k as u32, 50.0 + k as f64 * 3.0 + s as f64 * 0.3, 20.0 + (s as f64 * 0.1).sin() * 9.0))
+            .collect::<Vec<_>>()
+    };
     (0..54_000).for_each(|s| p.push(s as f64 / 10.0, &at(s)));
     for s in [0, 1, 99, 100, 4321, 53_999] {
         let (got, want) = (p.at(s as f64 / 10.0), at(s));
-        assert!(got.iter().zip(&want).all(|(g, w)| g.0 == w.0 && (g.1 - w.1).abs() < 0.051 && (g.2 - w.2).abs() < 0.051));
+        assert!(got
+            .iter()
+            .zip(&want)
+            .all(|(g, w)| g.0 == w.0 && (g.1 - w.1).abs() < 0.051 && (g.2 - w.2).abs() < 0.051));
     }
     // 23 things, 10 times a second, 90 minutes.
     assert!(p.bytes() < 5_000_000, "{}", p.bytes());

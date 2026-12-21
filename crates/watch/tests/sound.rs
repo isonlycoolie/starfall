@@ -3,7 +3,9 @@ use starfall_watch::echo::{fingerprint::Library, level::Level, spectrum::stft, s
 const RATE: u32 = 16000;
 
 fn tone(hz: f32, seconds: f32, amp: f32) -> Vec<f32> {
-    (0..(seconds * RATE as f32) as usize).map(|i| amp * (2.0 * std::f32::consts::PI * hz * i as f32 / RATE as f32).sin()).collect()
+    (0..(seconds * RATE as f32) as usize)
+        .map(|i| amp * (2.0 * std::f32::consts::PI * hz * i as f32 / RATE as f32).sin())
+        .collect()
 }
 
 fn noise(n: usize, amp: f32, seed: u64) -> Vec<f32> {

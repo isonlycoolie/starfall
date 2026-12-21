@@ -24,7 +24,8 @@ fn bursts(seconds: f64, at: &[(f64, f64)]) -> Vec<f32> {
 fn pieces_begin_where_the_sound_does_and_a_click_is_not_one() {
     let sound = bursts(8.0, &[(1.0, 1.2), (3.0, 0.05), (4.5, 2.0)]);
     let mut pieces = Pieces::new(RATE);
-    let found: Vec<(f64, f64)> = sound.chunks(640).flat_map(|c| pieces.push(c)).map(|(t, s)| (t, s.len() as f64 / RATE as f64)).collect();
+    let found: Vec<(f64, f64)> =
+        sound.chunks(640).flat_map(|c| pieces.push(c)).map(|(t, s)| (t, s.len() as f64 / RATE as f64)).collect();
     assert_eq!(found.len(), 2, "{found:?}");
     assert!((found[0].0 - 1.0).abs() < 0.03 && (found[1].0 - 4.5).abs() < 0.03, "{found:?}");
     assert!((found[0].1 - 1.6).abs() < 0.05, "a piece holds its sound and the quiet that ended it: {found:?}");
@@ -43,7 +44,8 @@ impl Listener for Model {
     fn listen(&mut self, samples: &[f32], _: u32) -> Option<Heard> {
         self.0 += 1;
         let (words, sound) = if self.0 == 2 { ("", "Laughter") } else { ("Get me the paper", "Speech") };
-        Some(Heard { words: words.into(), language: "en".into(), tone: "HAPPY".into(), sound: sound.into() }).filter(|_| !samples.is_empty())
+        Some(Heard { words: words.into(), language: "en".into(), tone: "HAPPY".into(), sound: sound.into() })
+            .filter(|_| !samples.is_empty())
     }
 }
 

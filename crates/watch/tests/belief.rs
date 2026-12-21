@@ -7,7 +7,11 @@ fn one_noisy_frame_does_not_open_an_eye() {
     let seen: Vec<Vec<f64>> = (0..100)
         .map(|i| {
             let open = i >= 50 || i == 10 || i == 30;
-            if open { vec![0.2, 0.8] } else { vec![0.8, 0.2] }
+            if open {
+                vec![0.2, 0.8]
+            } else {
+                vec![0.8, 0.2]
+            }
         })
         .collect();
     let path = Hmm::sticky(2, 0.98).path(&seen);

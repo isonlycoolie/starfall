@@ -1,5 +1,7 @@
 use starfall_watch::frame::{Area, Frame};
-use starfall_watch::trail::{change::*, glyphs::Glyphs, hash::*, homography, motion::Motion, periodic, shots::Shots, things, track};
+use starfall_watch::trail::{
+    change::*, glyphs::Glyphs, hash::*, homography, motion::Motion, periodic, shots::Shots, things, track,
+};
 
 fn texture(w: usize, h: usize, shift: (usize, usize)) -> Frame {
     let mut f = Frame::blank(w, h, 0.0);
@@ -87,7 +89,8 @@ fn a_new_scene_is_a_cut_and_a_pan_is_not() {
 
 #[test]
 fn a_wave_of_two_hertz_is_found_as_two_hertz() {
-    let path: Vec<f64> = (0..150).map(|i| 100.0 + 20.0 * (2.0 * std::f64::consts::PI * 2.0 * i as f64 / 30.0).sin()).collect();
+    let path: Vec<f64> =
+        (0..150).map(|i| 100.0 + 20.0 * (2.0 * std::f64::consts::PI * 2.0 * i as f64 / 30.0).sin()).collect();
     let hz = periodic::frequency(&path, 30.0).unwrap();
     assert!((hz - 2.0).abs() < 0.25, "{hz}");
     assert_eq!(periodic::frequency(&(0..150).map(|i| i as f64).collect::<Vec<_>>(), 30.0), None);
@@ -96,10 +99,12 @@ fn a_wave_of_two_hertz_is_found_as_two_hertz() {
 #[test]
 fn a_homography_is_found_despite_wrong_pairs() {
     let truth = [1.2, 0.1, 30.0, -0.05, 0.9, 12.0, 0.0004, 0.0002, 1.0];
-    let mut pairs: Vec<_> = (0..40).map(|i| {
-        let p = ((i * 37 % 300) as f64, (i * 53 % 200) as f64);
-        (p, homography::apply(&truth, p))
-    }).collect();
+    let mut pairs: Vec<_> = (0..40)
+        .map(|i| {
+            let p = ((i * 37 % 300) as f64, (i * 53 % 200) as f64);
+            (p, homography::apply(&truth, p))
+        })
+        .collect();
     (0..8).for_each(|i| pairs[i * 5].1 = (500.0 + i as f64, 3.0));
     let (h, agree) = homography::robust(&pairs, 1.0, 300).unwrap();
     assert_eq!(agree.len(), 32);
@@ -114,7 +119,11 @@ fn a_font_is_learned_once_and_read_after() {
         let font: [[u8; 5]; 3] = [[7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [0, 0, 7, 0, 0]];
         let mut f = Frame::blank(60, 30, 0.0);
         for (n, ch) in text.chars().enumerate() {
-            let g = font[match ch { '0' => 0, '1' => 1, _ => 2 }];
+            let g = font[match ch {
+                '0' => 0,
+                '1' => 1,
+                _ => 2,
+            }];
             for (row, bits) in g.iter().enumerate() {
                 (0..3).filter(|c| bits >> (2 - c) & 1 == 1).for_each(|c| {
                     let (x, y) = (4 + n * 16 + c * 4, 4 + row * 4);
