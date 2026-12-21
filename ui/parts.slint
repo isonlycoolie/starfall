@@ -246,6 +246,8 @@ export component Field inherits Rectangle {
     in property <string> hint;
     in property <bool> secret;
     callback changed-by-hand(string);
+    // Enter was pressed.
+    callback accepted(string);
     height: 36px;
     border-radius: 10px;
     background: Theme.canvas;
@@ -275,5 +277,6 @@ export component Field inherits Rectangle {
         font-size: 13px;
         accessible-label: root.hint;
         edited => { root.changed-by-hand(self.text); }
+        accepted => { root.accepted(self.text); }
     }
 }

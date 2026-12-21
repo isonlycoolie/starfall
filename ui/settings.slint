@@ -347,7 +347,7 @@ export component Settings inherits Rectangle {
                 Row {
                     name: "Stays out of";
                     note: "Programs starfall never touches";
-                    Field { hint: "Add a program"; send(name) => { root.keep-out(name); self.text = ""; } }
+                    Field { hint: "Add a program"; accepted(name) => { root.keep-out(name); self.text = ""; } }
                 }
                 for name[i] in root.kept-out: Row {
                     name: name;
