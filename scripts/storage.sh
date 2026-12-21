@@ -53,3 +53,26 @@ echo "== telling the workflow"
 gh secret set BUILDS_BUCKET --body "$bucket"
 gh variable set BUILDS_REGION --body "$region"
 gh secret set BUILDS_ROLE --body "arn:aws:iam::$account:role/$role"
+
+echo "== starfall-releases, for the release environment"
+# A second role, so test builds can never touch what people get.
+repo_api="repos/$repo/environments/release"
+gh api -X PUT "$repo_api" --input - >/dev/null <<<'{"deployment_branch_policy":
+  {"protected_branches": false, "custom_branch_policies": true}}'
+have=$(gh api "$repo_api/deployment-branch-policies" -q '.branch_policies[] | .type + ":" + .name')
+grep -qx "branch:main" <<<"$have" || gh api -X POST "$repo_api/deployment-branch-policies" -f name=main -f type=branch >/dev/null
+grep -qx "tag:v*" <<<"$have" || gh api -X POST "$repo_api/deployment-branch-policies" -f name='v*' -f type=tag >/dev/null
+trust='{"Version": "2012-10-17", "Statement": [{
+  "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity", "Principal": {"Federated": "'"$provider"'"},
+  "Condition": {"StringEquals": {"'"$issuer"':aud": "sts.amazonaws.com",
+                                 "'"$issuer"':sub": "'"$us"':environment:release"}}}]}'
+if aws iam get-role --role-name starfall-releases >/dev/null 2>&1; then
+  aws iam update-assume-role-policy --role-name starfall-releases --policy-document "$trust"
+else
+  aws iam create-role --role-name starfall-releases --assume-role-policy-document "$trust" \
+    --description "The publish workflow of starfall copies what people get" >/dev/null
+fi
+aws iam put-role-policy --role-name starfall-releases --policy-name add-releases --policy-document '{"Version": "2012-10-17",
+  "Statement": [{"Effect": "Allow", "Action": ["s3:PutObject", "s3:AbortMultipartUpload"],
+                 "Resource": "arn:aws:s3:::'"$bucket"'/releases/*"}]}'
+gh secret set RELEASES_ROLE --body "arn:aws:iam::$account:role/starfall-releases"
