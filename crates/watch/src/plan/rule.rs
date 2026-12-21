@@ -25,7 +25,9 @@ pub(super) fn keep(t: &[Token]) -> Result<Keep, String> {
         Some("data") => Keep::Data,
         Some("low") => Keep::Low,
         Some("stills") => Keep::Stills,
-        Some("crops") => Keep::Crops { before: times.first().copied().unwrap_or(2.0), after: times.get(1).copied().unwrap_or(2.0) },
+        Some("crops") => {
+            Keep::Crops { before: times.first().copied().unwrap_or(2.0), after: times.get(1).copied().unwrap_or(2.0) }
+        }
         Some("clips") => Keep::Clips(times.first().copied().unwrap_or(3.0)),
         Some("state") => Keep::State(quoted(t.get(1)).ok_or("keep state \"what\"")?),
         Some(d) => Keep::For(duration(d).ok_or("keep pointer, data, crops, clips, low, stills, state or a time")?),
@@ -87,7 +89,9 @@ fn cond(t: &[Token]) -> Result<Cond, String> {
             let distance = word(t.get(3)).and_then(|w| w.parse().ok()).ok_or("near needs a distance")?;
             Cond::Near { a, b, distance }
         }
-        (_, Some(_), Some(who)) => Cond::State { who, what: t[1..].iter().filter_map(|t| word(Some(t))).collect::<Vec<_>>().join(" ") },
+        (_, Some(_), Some(who)) => {
+            Cond::State { who, what: t[1..].iter().filter_map(|t| word(Some(t))).collect::<Vec<_>>().join(" ") }
+        }
         _ => return Err("a condition is \"who\" state, \"area\" changes, sound \"name\", cut or loud".into()),
     })
 }

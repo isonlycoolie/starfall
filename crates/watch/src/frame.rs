@@ -28,7 +28,11 @@ impl Area {
         let h = self.bottom.min(o.bottom).saturating_sub(self.top.max(o.top));
         let both = (w * h) as f64;
         let either = (self.size() + o.size()) as f64 - both;
-        if either > 0.0 { both / either } else { 0.0 }
+        if either > 0.0 {
+            both / either
+        } else {
+            0.0
+        }
     }
 }
 

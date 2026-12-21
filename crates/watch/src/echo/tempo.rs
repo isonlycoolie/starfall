@@ -35,7 +35,9 @@ pub fn chroma(s: &Spectrogram) -> Vec<[f32; 12]> {
     let pitch: Vec<Option<usize>> = (0..s.size / 2 + 1)
         .map(|bin| {
             let f = s.hz(bin);
-            (50.0..5000.0).contains(&f).then(|| ((69.0 + 12.0 * (f / 440.0).log2()).round() as i64).rem_euclid(12) as usize)
+            (50.0..5000.0)
+                .contains(&f)
+                .then(|| ((69.0 + 12.0 * (f / 440.0).log2()).round() as i64).rem_euclid(12) as usize)
         })
         .collect();
     s.frames

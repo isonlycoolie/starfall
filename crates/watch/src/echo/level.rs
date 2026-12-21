@@ -40,7 +40,11 @@ impl Level {
             let mut sorted: Vec<f32> = self.recent.iter().copied().collect();
             sorted.sort_by(f32::total_cmp);
             let median = sorted.get(sorted.len() / 2).copied().unwrap_or(db);
-            out.push(Loud { time: self.time, db, jump: self.recent.len() >= 50 && db - median > self.jump && db > -50.0 });
+            out.push(Loud {
+                time: self.time,
+                db,
+                jump: self.recent.len() >= 50 && db - median > self.jump && db > -50.0,
+            });
             self.recent.push_back(db);
             if self.recent.len() > 100 {
                 self.recent.pop_front();

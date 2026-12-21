@@ -28,7 +28,8 @@ fn hashes(samples: &[f32]) -> Vec<(u32, usize)> {
     let p = peaks(samples);
     let mut out = vec![];
     for (i, &(t1, f1)) in p.iter().enumerate() {
-        let near = p[i + 1..].iter().filter(|&&(t2, f2)| (1..=40).contains(&(t2 - t1)) && f2.abs_diff(f1) <= 64).take(5);
+        let near =
+            p[i + 1..].iter().filter(|&&(t2, f2)| (1..=40).contains(&(t2 - t1)) && f2.abs_diff(f1) <= 64).take(5);
         out.extend(near.map(|&(t2, f2)| (((f1 as u32) << 15) | ((f2 as u32) << 6) | (t2 - t1) as u32, t1)));
     }
     out
@@ -80,7 +81,9 @@ impl Library {
         for ((id, offset), v) in ranked {
             let at = offset as f64 * HOP as f64 / RATE as f64;
             let enough = v >= 6 && v * 5 >= self.sizes[id];
-            if enough && !found.iter().any(|f| f.name == self.names[id] && (f.at - at).abs() < self.lengths[id].max(0.5)) {
+            if enough
+                && !found.iter().any(|f| f.name == self.names[id] && (f.at - at).abs() < self.lengths[id].max(0.5))
+            {
                 found.push(Found { name: self.names[id].clone(), at, votes: v, length: self.lengths[id] })
             }
         }

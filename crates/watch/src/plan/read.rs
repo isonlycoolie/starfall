@@ -1,7 +1,7 @@
 //! Reading a watch plan, statement by statement. Several may share a line; `when` takes the rest of its line.
 use super::parse::*;
-use crate::frame::Area;
 use super::rule::{keep, rule};
+use crate::frame::Area;
 use Token::{Quoted, Word};
 
 const STARTS: [&str; 8] = ["watch", "mark", "track", "area", "until", "keep", "name", "when"];

@@ -95,7 +95,15 @@ impl Rules {
                 continue;
             }
             *fired = true;
-            let mut f = Fired { time: moment(&rule.when, w).unwrap_or(start), kind: None, who: who(&rule.when), words: String::new(), say: None, keys: vec![], stop: false };
+            let mut f = Fired {
+                time: moment(&rule.when, w).unwrap_or(start),
+                kind: None,
+                who: who(&rule.when),
+                words: String::new(),
+                say: None,
+                keys: vec![],
+                stop: false,
+            };
             for act in &rule.acts {
                 match act {
                     Act::Note { kind, words } => (f.kind, f.words) = (Some(fill(kind, w)), fill(words, w)),

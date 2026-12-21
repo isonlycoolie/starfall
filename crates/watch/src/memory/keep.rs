@@ -9,7 +9,10 @@ pub enum Keep {
     Pointer,
     Data,
     /// Pictures from `before` seconds ahead of each event to `after` it.
-    Crops { before: f64, after: f64 },
+    Crops {
+        before: f64,
+        after: f64,
+    },
     Clips(f64),
     Low,
     Stills,

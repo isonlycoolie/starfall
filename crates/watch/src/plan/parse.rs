@@ -41,12 +41,14 @@ pub fn tokens(line: &str) -> Vec<Token> {
 pub fn duration(s: &str) -> Option<f64> {
     let (n, unit) = s.find(|c: char| c.is_alphabetic()).map_or((s, ""), |i| s.split_at(i));
     let n: f64 = n.parse().ok()?;
-    Some(n * match unit {
-        "" | "s" => 1.0,
-        "m" => 60.0,
-        "h" => 3600.0,
-        _ => return None,
-    })
+    Some(
+        n * match unit {
+            "" | "s" => 1.0,
+            "m" => 60.0,
+            "h" => 3600.0,
+            _ => return None,
+        },
+    )
 }
 
 pub fn point(s: &str) -> Option<(f64, f64)> {
@@ -73,10 +75,17 @@ pub enum Place {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cond {
     /// "Juma" eyes open: a state of someone, as the detectors name it.
-    State { who: String, what: String },
+    State {
+        who: String,
+        what: String,
+    },
     Changes(String),
     Sound(String),
-    Near { a: String, b: String, distance: f64 },
+    Near {
+        a: String,
+        b: String,
+        distance: f64,
+    },
     Appears(String),
     Gone(String),
     Cut,
@@ -87,7 +96,10 @@ pub enum Cond {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     /// An event for the timeline: its kind, and its words, which may hold {area} values.
-    Note { kind: String, words: String },
+    Note {
+        kind: String,
+        words: String,
+    },
     Say(String),
     Key(String),
     Stop,

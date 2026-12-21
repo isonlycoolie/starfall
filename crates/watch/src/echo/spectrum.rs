@@ -20,7 +20,8 @@ impl Spectrogram {
 
 pub fn stft(samples: &[f32], rate: u32, size: usize, hop: usize) -> Spectrogram {
     let fft = FftPlanner::new().plan_fft_forward(size);
-    let hann: Vec<f32> = (0..size).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / size as f32).cos()).collect();
+    let hann: Vec<f32> =
+        (0..size).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / size as f32).cos()).collect();
     let mut frames = vec![];
     let mut at = 0;
     while at + size <= samples.len() {

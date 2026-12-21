@@ -17,7 +17,8 @@ impl Event {
     }
     pub fn line(&self) -> String {
         let who = self.who.as_ref().map(|w| format!(" ({w})")).unwrap_or_default();
-        let words = if self.words.is_empty() || self.words == self.kind { String::new() } else { format!(": {}", self.words) };
+        let words =
+            if self.words.is_empty() || self.words == self.kind { String::new() } else { format!(": {}", self.words) };
         format!("{} {}{who}{words}", clock(self.time), self.kind)
     }
 }
