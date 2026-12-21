@@ -63,7 +63,7 @@ impl Home {
         if self.app.get_page() != Page::Settings {
             return;
         }
-        let loaded = self.is_listening();
+        let loaded = self.is_listening() || voice::is_ready();
         std::thread::spawn(move || {
             let found = voice::check(loaded);
             on_window(move |h| h.show_voice(found))
