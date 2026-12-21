@@ -1,4 +1,5 @@
 //! The thread that does the work, so the window never waits.
+use super::journal;
 use crate::brain::{Choice, Kind, Pool, Trouble};
 use crate::crew::{Event, Mail, Outcome, Report, Session, RULES};
 use crate::hand::{person, Hand};
@@ -103,6 +104,24 @@ struct Work {
     fresh: bool,
 }
 
+/// Every step, note and turn goes into the log on its way to the person.
+fn journal_of(e: Event) -> Event {
+    journal::write(&match &e {
+        Event::Step { worker, line, .. } => format!("{worker} do   {line}"),
+        Event::Note { worker, text } => format!("{worker} note {text}"),
+        Event::Turn { worker, told, thought, read } => {
+            format!(
+                "{worker} turn ai {:.1}s, looking {:.1}s, told: {}",
+                thought.as_secs_f64(),
+                read.as_secs_f64(),
+                journal::told(told)
+            )
+        }
+        Event::Plan { worker, done, total, now } => format!("{worker} plan {done}/{total} {now}"),
+    });
+    e
+}
+
 /// Whatever breaks inside of it ends only what was asked, not starfall.
 fn safely<T>(act: impl FnOnce() -> T) -> Result<T, Trouble> {
     catch_unwind(AssertUnwindSafe(act)).map_err(|e| {
@@ -117,7 +136,7 @@ impl Work {
         let on_move = self.on_move.clone();
         hand.on_move = Some(Box::new(move |from, to| on_move(from, to)));
         let (tell, asked) = (self.tell.clone(), self.asked.clone());
-        let steps = move |e: Event| match e {
+        let steps = move |e: Event| match journal_of(e) {
             Event::Step { words, line, .. } if line.is_empty() => tell(News::Aside(asked.load(SeqCst), words)),
             Event::Step { words, .. } => tell(News::Step(asked.load(SeqCst), words)),
             Event::Plan { worker: 1, done, total, now } => tell(News::Plan(asked.load(SeqCst), done, total, now)),
@@ -140,9 +159,15 @@ impl Work {
                 return (Outcome::Failed(e), Report::default());
             }
         }
+        journal::write(&format!("job  {}", journal::told(words)));
         let earlier = if self.fresh { recall(&self.past) } else { String::new() };
         let Some(session) = &mut self.session else { return (Outcome::Stopped, Report::default()) };
         let ended = session.ask(words, &earlier);
+        let r = &ended.1;
+        journal::write(&format!(
+            "end  {:?} after {:.1}s, {} turns, {} actions",
+            ended.0, r.seconds, r.turns, r.actions
+        ));
         // What was done without the AI is still news to it.
         self.fresh &= ended.1.turns == 0;
         // An AI that is gone cannot go on; the next question starts a new conversation.

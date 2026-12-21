@@ -7,6 +7,7 @@ mod engine;
 mod hearing;
 mod helping;
 mod home;
+mod journal;
 mod listening;
 mod own_key;
 mod permissions;

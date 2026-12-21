@@ -30,7 +30,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Drag(_) => "Drawing it in".into(),
         Action::Scroll(_) => "Scrolling".into(),
         Action::Pause(_) => "Letting it settle".into(),
-        Action::Wait(words) => format!("Waiting for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
+        Action::Wait(words, _) => format!("Waiting for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
         Action::Expect(..) => "Making sure it came out right".into(),
         Action::Find(words) => format!("Looking for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
         Action::Look => "Taking a look".into(),
