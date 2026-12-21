@@ -96,3 +96,6 @@ inherits = "release"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[workspace]
+members = ["crates/watch"]
