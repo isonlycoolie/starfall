@@ -66,11 +66,30 @@ pub(crate) fn picture_scale(window: Window) -> f64 {
 /// The whole window as one small picture to watch, at most 640 pixels wide. Like any picture, only if the person allows
 /// them; it stays on this computer.
 pub(crate) fn frame_of(window: Window) -> Result<Picture, String> {
+    frame_at(window, watch_scale(window))
+}
+
+/// The whole window, one pixel of the picture for `by` of the window.
+pub(crate) fn frame_at(window: Window, by: f64) -> Result<Picture, String> {
     if !ALLOWED.load(SeqCst) {
         return Err("the person does not want pictures taken, so nothing can be watched".into());
     }
     let full = capture::capture(window, frame(window))?;
-    Ok(shrink::shrink(full, watch_scale(window)))
+    Ok(shrink::shrink(full, by))
+}
+
+impl Picture {
+    /// The part from (left, top) of so many pixels, as far as there is one.
+    pub(crate) fn part(&self, left: i32, top: i32, width: i32, height: i32) -> Picture {
+        let (left, top) = (left.clamp(0, self.width - 1), top.clamp(0, self.height - 1));
+        let (width, height) = (width.min(self.width - left).max(1), height.min(self.height - top).max(1));
+        let mut pixels = Vec::with_capacity((width * height * 3) as usize);
+        for y in top..top + height {
+            let from = ((y * self.width + left) * 3) as usize;
+            pixels.extend_from_slice(&self.pixels[from..from + (width * 3) as usize]);
+        }
+        Picture { width, height, pixels }
+    }
 }
 
 impl Sight {

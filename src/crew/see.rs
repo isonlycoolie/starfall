@@ -3,14 +3,14 @@ use super::{action::*, worker::*};
 use crate::feed::{Control, Kind};
 use crate::machine::desktop::frame;
 use crate::machine::{Point, Rect};
-use crate::sight::{self, motion, sheet, Sight};
+use crate::sight::{motion, sheet, Sight};
 
 impl Worker {
     /// Takes the picture and says how to act on it.
     pub(super) fn see(&mut self, part: &Part) -> String {
         let held = crate::hand::held::now();
-        if !held.is_empty() && *part == Part::Whole {
-            return self.see_motion(&held);
+        if !held.is_empty() && !matches!(part, Part::Of(_)) {
+            return self.see_motion(part, &held);
         }
         match self.take_picture(part) {
             Ok(s) => {
@@ -32,21 +32,32 @@ impl Worker {
     }
 
     /// While something is held: the last moments of the whole window side by side, so what moves shows.
-    fn see_motion(&mut self, held: &str) -> String {
-        let moments = match motion::moments(self.window) {
+    fn see_motion(&mut self, part: &Part, held: &str) -> String {
+        let mut moments = match motion::moments(self.window) {
             Ok(m) => m,
             Err(e) => return format!("No picture: {e}.\n"),
         };
+        if let Part::Box(a, b) = part {
+            let (Ok(a), Ok(b)) = (self.place(a), self.place(b)) else {
+                return "No picture: that part is not in view.\n".into();
+            };
+            let (edge, by) = (frame(self.window), motion::SCALE);
+            let at = |v: i32, from: i32| ((v - from) as f64 / by) as i32;
+            let (left, top) = (at(a.x.min(b.x), edge.left), at(a.y.min(b.y), edge.top));
+            let (width, height) = (at(a.x.max(b.x), edge.left) - left, at(a.y.max(b.y), edge.top) - top);
+            moments = moments.iter().map(|m| m.part(left, top, width, height)).collect();
+        }
         let cell = (moments[0].width, moments[0].height);
-        let shrunk = sight::watch_scale(self.window);
+        let shrunk = motion::SCALE;
         match sheet::grid(&moments.iter().collect::<Vec<_>>(), cell, 2, shrunk) {
             Ok(s) => {
                 let n = moments.len();
                 (self.sight, self.unsent) = (Some(s), true);
                 format!(
-                    "MOTION: {n} moments of the whole window {} s apart, left to right then down, the last is now: what \
+                    "MOTION: {n} moments of {} {} s apart, left to right then down, the last is now: what \
                      grew or moved between them is coming that way, that fast. Not for pressing: see a part to press.\n\
                      Held down now: {held}.\n",
+                    if *part == Part::Whole { "the whole window" } else { "that part" },
                     motion::EVERY.as_secs_f64()
                 )
             }
