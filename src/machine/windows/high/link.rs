@@ -51,7 +51,8 @@ fn meet(h: HANDLE, name: &str, helper: u32) -> Result<File, String> {
         let _ = done.send(());
     });
     if came.recv_timeout(Duration::from_secs(20)).is_err() {
-        let _ = File::open(name); // lets the waiting thread go
+        // Comes to the pipe itself, so the waiting thread ends before the pipe is closed.
+        let _ = std::fs::OpenOptions::new().write(true).open(name);
         let _ = unsafe { CloseHandle(h) };
         return Err("the helper did not start".into());
     }

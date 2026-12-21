@@ -18,9 +18,10 @@ use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
 /// Readings whose elements are kept. Older ones are gone from the screen anyway.
 const KEPT: usize = 8;
 
-fn open(name: &str, parent: u32) -> Option<File> {
+/// The news pipe only carries what the helper writes, so it is opened for writing alone.
+fn open(name: &str, parent: u32, read: bool) -> Option<File> {
     let file = (0..50).find_map(|_| {
-        let f = OpenOptions::new().read(true).write(true).open(name);
+        let f = OpenOptions::new().read(read).write(true).open(name);
         f.map_err(|_| std::thread::sleep(Duration::from_millis(100))).ok()
     })?;
     let mut server = 0;
@@ -131,7 +132,9 @@ fn tell_changes(mut news: File, parent: u32) {
 }
 
 pub fn serve(name: &str, parent: u32) {
-    let (Some(talk), Some(news)) = (open(name, parent), open(&format!("{name}-news"), parent)) else { return };
+    let (Some(talk), Some(news)) = (open(name, parent, true), open(&format!("{name}-news"), parent, false)) else {
+        return;
+    };
     std::thread::spawn(move || tell_changes(news, parent));
     let Ok(reader) = Reader::new() else { return };
     let (mut to, mut kept) = (talk.try_clone().expect("pipe"), Kept::default());
