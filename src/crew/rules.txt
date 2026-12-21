@@ -13,6 +13,7 @@ type "text"               \n is Enter
 key "ctrl+shift+n"        several in a row: key "ctrl+home shift+right shift+right"
 drag x,y x,y ...          hold the button through these points
 scroll n                  lines, negative is down; things out of view are already in the state and can be pressed without scrolling
+wait 500                  pause so many ms, at most 3000: to let something move or settle
 wait "words"              until something containing these words newly appears (a window, a page, a result). Give alternatives as "a|b". Short words you are sure of: labels differ between versions. Use it after anything slow, then keep going
 expect T on|off|selected|"value"    prove it: goes on at once if it is so, stops and shows you the state if not. expect "words" alone proves they are there
 find "words"              end your turn and get everything that contains them, each with what follows it

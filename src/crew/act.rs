@@ -11,7 +11,7 @@ impl Worker {
         match a {
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
             Action::Wait(words) if !worth_waiting_for(words) => {
-                return Err("those are not words a program shows. Wait for words you expect, or pause, then see".into())
+                return Err("those are not words a program shows. Wait for words you expect, or pause with wait 500, then see".into())
             }
             Action::Wait(words) => return self.wait(words),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
