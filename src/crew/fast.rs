@@ -168,3 +168,80 @@ fn engine(seen: Rc<RefCell<Seen>>, told: Arc<Mutex<Told>>) -> Engine {
 }
 
 /// Starts the program on the window, in place of any other. A mistake in how it is written comes back at once.
+pub fn start(window: Window, code: &str) -> Result<(), String> {
+    let first = frame_at(window, SCALE)?;
+    let check = Engine::new();
+    check.compile(code).map_err(|e| format!("the program does not read: {e}"))?;
+    stop();
+    let (stop, told) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Told::default())));
+    *running() = Some(Running { stop: stop.clone(), told: told.clone() });
+    let code = code.to_string();
+    std::thread::spawn(move || {
+        let ended = run(window, &code, first, &stop, &told);
+        held::let_go(&[]);
+        told.lock().unwrap_or_else(|b| b.into_inner()).ended = Some(ended);
+    });
+    Ok(())
+}
+
+fn run(window: Window, code: &str, first: Picture, stop: &AtomicBool, told: &Arc<Mutex<Told>>) -> String {
+    let blank = Picture { width: first.width, height: first.height, pixels: vec![] };
+    let seen = Rc::new(RefCell::new(Seen { now: first, before: blank, began: Instant::now(), stop: false }));
+    let engine = engine(seen.clone(), told.clone());
+    let Ok(ast) = engine.compile(code) else { return "it did not read".into() };
+    let mut scope = Scope::new();
+    scope.push("mem", rhai::Map::new());
+    told.lock().unwrap_or_else(|b| b.into_inner()).began = Some(Instant::now());
+    loop {
+        let began = Instant::now();
+        if stop.load(SeqCst) {
+            return "it was replaced or stopped".into();
+        }
+        if person::stopped() || person::active_within(100) {
+            return "the person took over".into();
+        }
+        if seen.borrow().began.elapsed() > LONGEST {
+            return format!("it ran its {} s; write it again to go on", LONGEST.as_secs());
+        }
+        if let Err(e) = engine.run_ast_with_scope(&mut scope, &ast) {
+            return format!("it failed: {e}");
+        }
+        scope.rewind(1);
+        if seen.borrow().stop {
+            return "it called stop()".into();
+        }
+        told.lock().unwrap_or_else(|b| b.into_inner()).frames += 1;
+        std::thread::sleep(Duration::from_secs_f64(1.0 / RATE).saturating_sub(began.elapsed()));
+        match frame_at(window, SCALE) {
+            Ok(p) => {
+                let mut s = seen.borrow_mut();
+                s.before = std::mem::replace(&mut s.now, p);
+            }
+            Err(e) => return format!("the window could not be seen: {e}"),
+        }
+    }
+}
+
+pub fn stop() {
+    if let Some(r) = running().take() {
+        r.stop.store(true, SeqCst)
+    }
+}
+
+/// How the program is doing: part of what the AI is shown at each look.
+pub fn now() -> String {
+    let all = running();
+    let Some(r) = all.as_ref() else { return String::new() };
+    let t = r.told.lock().unwrap_or_else(|b| b.into_inner());
+    let secs = t.began.map_or(0.0, |b| b.elapsed().as_secs_f64());
+    let state = match &t.ended {
+        Some(why) => format!("PROGRAM ended: {why}."),
+        None => format!("PROGRAM running {secs:.0} s, {:.0} pictures a second.", t.frames as f64 / secs.max(0.1)),
+    };
+    let notes = if t.notes.is_empty() {
+        String::new()
+    } else {
+        format!(" Its notes, last first: {}.", t.notes.iter().rev().cloned().collect::<Vec<_>>().join(" | "))
+    };
+    format!("{state}{notes}\n")
+}
