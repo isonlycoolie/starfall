@@ -34,6 +34,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Find(words) => format!("Looking for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
         Action::Look => "Looking".into(),
         Action::See(_) => "Looking at a picture of it".into(),
+        Action::Watch(_) => "Watching for you".into(),
         Action::Also(_) => "Starting a second worker".into(),
         Action::Plan(steps) => format!("Planning {} steps", steps.len()),
         Action::Step(n, None) => format!("Step {n} is done"),
