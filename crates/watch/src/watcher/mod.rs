@@ -68,6 +68,9 @@ pub struct Watcher {
     last_heard: HashMap<String, f64>,
     heard: Vec<(String, f64)>,
     loud_until: f64,
+    /// When loud sounds began, over the last seconds searched.
+    onsets: Vec<f64>,
+    was_jump: bool,
     pub timeline: Timeline,
     pub positions: Positions,
     ring: Option<Ring>,
@@ -112,6 +115,8 @@ impl Watcher {
             last_heard: HashMap::new(),
             heard: vec![],
             loud_until: f64::MIN,
+            onsets: vec![],
+            was_jump: false,
             timeline: Timeline::default(),
             positions: Positions::new(10.0),
             ring,

@@ -11,9 +11,15 @@ impl Watcher {
         let start = Instant::now();
         for l in self.level.push(samples) {
             if l.jump {
-                self.loud_until = l.time + 1.0
+                self.loud_until = l.time + 1.0;
+                if !self.was_jump {
+                    self.onsets.push(l.time)
+                }
             }
+            self.was_jump = l.jump;
         }
+        let recent = self.audio_start - WINDOW;
+        self.onsets.retain(|&t| t >= recent);
         if self.library.is_empty() {
             return;
         }
@@ -23,7 +29,10 @@ impl Watcher {
         if self.since_search as f64 >= EVERY * PRINT as f64 {
             self.since_search = 0;
             for found in self.library.find(&self.audio, PRINT) {
-                let at = self.audio_start + found.at;
+                // The fingerprint says what it is; the loudness says when it began, closer than a fingerprint can.
+                let rough = self.audio_start + found.at;
+                let onset = self.onsets.iter().copied().filter(|t| (t - rough).abs() < 0.5).min_by(|a, b| (a - rough).abs().total_cmp(&(b - rough).abs()));
+                let at = onset.unwrap_or(rough);
                 if self.last_heard.get(&found.name).is_some_and(|&t| (at - t).abs() < 1.5) {
                     continue;
                 }

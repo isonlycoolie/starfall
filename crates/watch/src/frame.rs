@@ -88,6 +88,19 @@ impl Frame {
         }
         Frame { width: a.width(), height: a.height(), rgb, time: self.time }
     }
+    /// A copy `by` times smaller each way, each pixel the average of those it stands for: a picture to keep.
+    pub fn shrink(&self, by: usize) -> Frame {
+        let by = by.max(1);
+        let (w, h) = (self.width / by, self.height / by);
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let a = Area { left: x * by, top: y * by, right: (x + 1) * by, bottom: (y + 1) * by };
+                rgb.extend(self.colour(a));
+            }
+        }
+        Frame { width: w, height: h, rgb, time: self.time }
+    }
     /// The average colour of a part, which is enough to tell a shirt or a scarf.
     pub fn colour(&self, a: Area) -> [u8; 3] {
         let part = self.crop(a);

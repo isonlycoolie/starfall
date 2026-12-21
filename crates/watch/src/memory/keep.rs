@@ -29,8 +29,12 @@ impl Ring {
     pub fn new(seconds: f64, per_second: f64) -> Ring {
         Ring { seconds, per_second, frames: VecDeque::new() }
     }
+    /// Whether a frame at `time` would be kept, so a small copy is only made when it will be.
+    pub fn wants(&self, time: f64) -> bool {
+        self.frames.back().is_none_or(|b| time - b.time >= 1.0 / self.per_second - 1e-6)
+    }
     pub fn push(&mut self, f: &Frame) {
-        if self.frames.back().is_some_and(|b| f.time - b.time < 1.0 / self.per_second - 1e-6) {
+        if !self.wants(f.time) {
             return;
         }
         self.frames.push_back(f.clone());
