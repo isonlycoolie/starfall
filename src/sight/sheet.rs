@@ -26,20 +26,25 @@ pub fn choose(count: usize) -> Vec<usize> {
 }
 
 pub fn sheet(moments: &[&Picture]) -> Result<Sight, String> {
-    let (cols, rows) = (moments.len().clamp(1, ROW), moments.len().div_ceil(ROW).max(1));
-    let (width, height) = (CELL.0 * cols as i32, CELL.1 * rows as i32);
+    grid(moments, CELL, ROW, 1.0)
+}
+
+/// Moments in cells of `cell`, `row` to a row; `shrunk` is how many pixels of the window one of a cell stands for.
+pub fn grid(moments: &[&Picture], cell: (i32, i32), row: usize, shrunk: f64) -> Result<Sight, String> {
+    let (cols, rows) = (moments.len().clamp(1, row), moments.len().div_ceil(row).max(1));
+    let (width, height) = (cell.0 * cols as i32, cell.1 * rows as i32);
     let mut pixels = vec![24u8; (width * height * 3) as usize];
     for (i, p) in moments.iter().enumerate() {
-        let (left, top) = ((i % ROW) as i32 * CELL.0, (i / ROW) as i32 * CELL.1);
-        for y in 0..p.height.min(CELL.1) {
+        let (left, top) = ((i % row) as i32 * cell.0, (i / row) as i32 * cell.1);
+        for y in 0..p.height.min(cell.1) {
             let from = (y * p.width * 3) as usize;
             let to = (((top + y) * width + left) * 3) as usize;
-            let n = (p.width.min(CELL.0) * 3) as usize;
+            let n = (p.width.min(cell.0) * 3) as usize;
             pixels[to..to + n].copy_from_slice(&p.pixels[from..from + n]);
         }
     }
     let png = shrink::png(&Picture { width, height, pixels })?;
-    Ok(Sight { png: STANDARD.encode(png), width, height, window: 0, shift: Default::default(), of: None, shrunk: 1.0 })
+    Ok(Sight { png: STANDARD.encode(png), width, height, window: 0, shift: Default::default(), of: None, shrunk })
 }
 
 #[cfg(test)]

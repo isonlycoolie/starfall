@@ -1,5 +1,6 @@
 //! For what words cannot tell: a seat plan, a map, a chart. Never the feed, only when the AI asks, and only of the
 //! window it works in. A picture goes to the person's own AI and is not kept.
+pub(crate) mod motion;
 pub(crate) mod sheet;
 mod shrink;
 
