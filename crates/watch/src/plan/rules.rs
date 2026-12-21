@@ -75,3 +75,37 @@ pub fn fill(text: &str, w: &World) -> String {
     out
 }
 
+pub struct Rules {
+    rules: Vec<(Rule, Option<f64>, bool)>,
+}
+
+impl Rules {
+    pub fn new(rules: Vec<Rule>) -> Rules {
+        Rules { rules: rules.into_iter().map(|r| (r, None, false)).collect() }
+    }
+    pub fn step(&mut self, w: &World) -> Vec<Fired> {
+        let mut out = vec![];
+        for (rule, since, fired) in &mut self.rules {
+            if !holds(&rule.when, w) {
+                (*since, *fired) = (None, false);
+                continue;
+            }
+            let start = *since.get_or_insert(w.time);
+            if *fired || w.time - start + 1e-9 < rule.hold {
+                continue;
+            }
+            *fired = true;
+            let mut f = Fired { time: moment(&rule.when, w).unwrap_or(start), kind: None, who: who(&rule.when), words: String::new(), say: None, keys: vec![], stop: false };
+            for act in &rule.acts {
+                match act {
+                    Act::Note { kind, words } => (f.kind, f.words) = (Some(fill(kind, w)), fill(words, w)),
+                    Act::Say(s) => f.say = Some(fill(s, w)),
+                    Act::Key(k) => f.keys.push(k.clone()),
+                    Act::Stop => f.stop = true,
+                }
+            }
+            out.push(f);
+        }
+        out
+    }
+}
