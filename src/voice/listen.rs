@@ -104,10 +104,10 @@ static ONE: Mutex<()> = Mutex::new(());
 
 /// The voice, once read in, kept until starfall closes: the next time it is there at once, even when the memory has
 /// filled up since. It is heavy, but a voice that will not start is worse.
-static KEPT: Mutex<Option<Ears>> = Mutex::new(None);
+static SAVED: Mutex<Option<Ears>> = Mutex::new(None);
 
 fn kept() -> std::sync::MutexGuard<'static, Option<Ears>> {
-    KEPT.lock().unwrap_or_else(|broken| broken.into_inner())
+    SAVED.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
 pub fn is_kept() -> bool {
