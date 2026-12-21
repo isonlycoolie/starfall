@@ -4,11 +4,10 @@ starfall shows the points of a version when it offers it, so each is one short l
 
 ## 0.1.5
 
-- Keeps going on long jobs until they are done
-- Stops by itself only when the work goes round in circles
+- Keeps going until long jobs are done, and stops only if stuck in a loop
 - Breaks big jobs into steps and shows the step it is on
-- Gets past pop-ups and everyday surprises without asking you
 - Works in installers and other administrator windows, after your yes to Windows
+- Gets past pop-ups and everyday surprises without asking you
 - Can be kept out of administrator windows in Settings
 - Reads programs made with Qt, such as LMMS, much faster
 
