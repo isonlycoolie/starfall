@@ -40,6 +40,8 @@ pub struct Found {
     /// Seconds from the start of what was searched to where the sound begins.
     pub at: f64,
     pub votes: usize,
+    /// How long the known sound lasts: a steady sound matches anywhere along itself, so `at` is only this sure.
+    pub length: f64,
 }
 
 #[derive(Default)]
@@ -79,7 +81,7 @@ impl Library {
             let at = offset as f64 * HOP as f64 / RATE as f64;
             let enough = v >= 6 && v * 5 >= self.sizes[id];
             if enough && !found.iter().any(|f| f.name == self.names[id] && (f.at - at).abs() < self.lengths[id].max(0.5)) {
-                found.push(Found { name: self.names[id].clone(), at, votes: v })
+                found.push(Found { name: self.names[id].clone(), at, votes: v, length: self.lengths[id] })
             }
         }
         found

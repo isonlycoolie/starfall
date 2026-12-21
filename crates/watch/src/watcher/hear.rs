@@ -31,7 +31,7 @@ impl Watcher {
             for found in self.library.find(&self.audio, PRINT) {
                 // The fingerprint says what it is; the loudness says when it began, closer than a fingerprint can.
                 let rough = self.audio_start + found.at;
-                let onset = self.onsets.iter().copied().filter(|t| (t - rough).abs() < 0.5).min_by(|a, b| (a - rough).abs().total_cmp(&(b - rough).abs()));
+                let onset = self.onsets.iter().copied().filter(|t| (t - rough).abs() <= found.length.max(0.5)).min_by(|a, b| (a - rough).abs().total_cmp(&(b - rough).abs()));
                 let at = onset.unwrap_or(rough);
                 if self.last_heard.get(&found.name).is_some_and(|&t| (at - t).abs() < 1.5) {
                     continue;

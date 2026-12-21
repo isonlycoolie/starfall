@@ -49,6 +49,10 @@ fn compare(name: &str, truth: &[f64], found: &[f64], within: f64) -> bool {
     let worst = truth.iter().filter_map(|t| found.iter().map(|f| (f - t).abs()).min_by(f64::total_cmp)).fold(0.0, f64::max);
     let ok = hit == truth.len() && extra == 0;
     println!("{name:<9} {hit}/{} found, {extra} extra, worst {:.3} s  {}", truth.len(), worst, if ok { "RIGHT" } else { "WRONG" });
+    if !ok {
+        let show = |v: &[f64]| v.iter().map(|t| format!("{t:.2}")).collect::<Vec<_>>().join(" ");
+        println!("          truth {}\n          found {}", show(truth), show(found));
+    }
     ok
 }
 
