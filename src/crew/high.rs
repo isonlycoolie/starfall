@@ -15,6 +15,7 @@ pub fn allow_admin(on: bool) {
 }
 
 const PROMPT: &str = "Windows is asking you. Press Yes to go on";
+const UNANSWERED: &str = "Windows showed a screen of its own, which only the person can answer (allowing a program to run as administrator, or the lock screen), and nothing that runs as administrator came after it. If you started an installer or another program that needs administrator, the person did not allow it or did not answer: do not start it again. Ask them.\n";
 const LIFT: &str = "Press Yes on the Windows prompt so starfall can use this window";
 /// How long the person may take to answer Windows.
 const ANSWER_MS: u64 = 180_000;
@@ -24,10 +25,10 @@ impl Worker {
         (self.team.tell)(Event::Step { worker: self.id, line: format!("({words})"), words: words.into() })
     }
     /// While Windows asks the person on its own screen, nothing can be read or pressed: wait for their answer.
-    /// True if it waited.
-    pub(super) fn let_them_answer(&mut self) -> bool {
+    /// True if it waited and something came after; what to tell the AI if nothing did.
+    pub(super) fn let_them_answer(&mut self) -> Result<bool, String> {
         if !high::asking() {
-            return false;
+            return Ok(false);
         }
         self.release();
         self.tell_person(PROMPT);
@@ -36,14 +37,17 @@ impl Worker {
         self.report.polite += start.elapsed().as_secs_f64();
         self.acted = Instant::now();
         // What came forward after their yes is what our action started, such as an installer.
-        let (f, theirs) = (front(), self.team.theirs.lock().unwrap().clone());
-        until(3000, || high::is_high(front()) || person::stopped());
-        let f = if high::is_high(front()) { front() } else { f };
-        if f != 0 && !theirs.contains(&f) && !self.team.belongs_to_another(f, self.id) {
+        let theirs = self.team.theirs.lock().unwrap().clone();
+        until(15_000, || high::is_high(front()) || person::stopped());
+        if high::asking() || !high::is_high(front()) {
+            return Err(UNANSWERED.into());
+        }
+        let f = front();
+        if !theirs.contains(&f) && !self.team.belongs_to_another(f, self.id) {
             self.window = f;
             self.team.claim(f, self.id)
         }
-        true
+        Ok(true)
     }
     /// A window that runs as administrator is reached through the helper, after the person's yes. What to tell the
     /// AI if it cannot be.

@@ -313,22 +313,23 @@ impl Worker {
                 self.window != 0 || person::stopped()
             });
         }
-        self.let_them_answer();
+        let answered = self.let_them_answer().err().unwrap_or_default();
         if self.window == 0 {
-            return "You have no window. Open a program or use an open window.\n".into();
+            return answered + "You have no window. Open a program or use an open window.\n";
         }
         if let Some(why) = self.reach_high() {
-            return why;
+            return answered + &why;
         }
         // A frozen program cannot be read. Give it a moment, then say so instead of repeating what it last showed.
         until(4000, || !frozen(self.window) || person::stopped());
         if frozen(self.window) {
             self.release();
-            return format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
+            return answered
+                + &format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
         }
-        let Some(r) = self.settled() else { return "This window does not say what is in it.\n".into() };
+        let Some(r) = self.settled() else { return answered + "This window does not say what is in it.\n" };
         self.screen = screen_of(&r);
-        let mut notes = self.led_elsewhere();
+        let mut notes = answered + &self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
             self.release()

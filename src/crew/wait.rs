@@ -72,7 +72,7 @@ impl Worker {
         let (mut start, mut from, mut size, mut moved) = (Instant::now(), self.acted, 0, Instant::now());
         while start.elapsed() < ms(12000) && !person::stopped() {
             // The time Windows' own question takes is theirs, not the program's.
-            if self.let_them_answer() {
+            if self.let_them_answer()? {
                 (start, from, moved) = (Instant::now(), self.acted, Instant::now())
             }
             self.follow();
