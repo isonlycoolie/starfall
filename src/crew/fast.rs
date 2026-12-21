@@ -72,3 +72,99 @@ fn near(p: &[u8], r: f64, g: f64, b: f64, by: f64) -> bool {
     (p[0] as f64 - r).abs() + (p[1] as f64 - g).abs() + (p[2] as f64 - b).abs() <= by
 }
 
+fn engine(seen: Rc<RefCell<Seen>>, told: Arc<Mutex<Told>>) -> Engine {
+    let mut e = Engine::new();
+    e.set_max_operations(MOST).set_max_call_levels(16).set_max_string_size(4000).set_max_array_size(4000);
+    e.disable_symbol("eval");
+    let s = seen.clone();
+    e.register_fn("mean", move |x1: Dynamic, y1: Dynamic, x2: Dynamic, y2: Dynamic| -> Array {
+        let s = s.borrow();
+        let (mut sum, mut n) = ([0f64; 3], 0f64);
+        for (_, p) in each(&s.now, [&x1, &y1, &x2, &y2]) {
+            (0..3).for_each(|c| sum[c] += p[c] as f64);
+            n += 1.0;
+        }
+        sum.iter().map(|v| Dynamic::from_float(v / n.max(1.0))).collect()
+    });
+    let s = seen.clone();
+    e.register_fn("pixel", move |x: Dynamic, y: Dynamic| -> Array {
+        let s = s.borrow();
+        let i = ((at(&y, s.now.height) * s.now.width + at(&x, s.now.width)) * 3) as usize;
+        s.now.pixels[i..i + 3].iter().map(|v| Dynamic::from_int(*v as i64)).collect()
+    });
+    let s = seen.clone();
+    e.register_fn(
+        "share",
+        move |x1: Dynamic, y1: Dynamic, x2: Dynamic, y2: Dynamic, r: Dynamic, g: Dynamic, b: Dynamic, by: Dynamic| {
+            let s = s.borrow();
+            let (r, g, b, by) = (number(&r), number(&g), number(&b), number(&by));
+            let (mut hit, mut n) = (0f64, 0f64);
+            for (_, p) in each(&s.now, [&x1, &y1, &x2, &y2]) {
+                hit += near(p, r, g, b, by) as u8 as f64;
+                n += 1.0;
+            }
+            hit / n.max(1.0)
+        },
+    );
+    let s = seen.clone();
+    e.register_fn("changed", move |x1: Dynamic, y1: Dynamic, x2: Dynamic, y2: Dynamic| {
+        let s = s.borrow();
+        if s.before.pixels.len() != s.now.pixels.len() {
+            return 0.0;
+        }
+        let (mut hit, mut n) = (0f64, 0f64);
+        for (i, p) in each(&s.now, [&x1, &y1, &x2, &y2]) {
+            let q = &s.before.pixels[i..i + 3];
+            hit += (p.iter().zip(q).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>() > 90) as u8 as f64;
+            n += 1.0;
+        }
+        hit / n.max(1.0)
+    });
+    let s = seen.clone();
+    e.register_fn("runs", move |y: Dynamic, r: Dynamic, g: Dynamic, b: Dynamic, by: Dynamic| -> Array {
+        let s = s.borrow();
+        let (p, y) = (&s.now, at(&y, s.now.height));
+        let (r, g, b, by) = (number(&r), number(&g), number(&b), number(&by));
+        let (mut out, mut from) = (Array::new(), None);
+        for x in 0..=p.width {
+            let i = ((y * p.width + x.min(p.width - 1)) * 3) as usize;
+            let hit = x < p.width && near(&p.pixels[i..i + 3], r, g, b, by);
+            match (hit, from) {
+                (true, None) => from = Some(x),
+                (false, Some(f)) => {
+                    let w = p.width as f64;
+                    out.push(Dynamic::from_array(vec![(f as f64 / w).into(), (x as f64 / w).into()]));
+                    from = None
+                }
+                _ => {}
+            }
+        }
+        out
+    });
+    let s = seen.clone();
+    e.register_fn("time", move || s.borrow().began.elapsed().as_secs_f64());
+    let s = seen.clone();
+    e.register_fn("stop", move || s.borrow_mut().stop = true);
+    let hold = |key: &str, ms: u64| -> Result<(), Box<EvalAltResult>> {
+        let k = named(key).ok_or(format!("there is no key {key:?}"))?;
+        Ok(held::hold_key(key, k, Some(Duration::from_millis(ms)))?)
+    };
+    e.register_fn("hold", move |key: &str| hold(key, KEEP));
+    e.register_fn("hold", move |key: &str, ms: Dynamic| hold(key, number(&ms) as u64));
+    e.register_fn("tap", move |key: &str| hold(key, 60));
+    e.register_fn("up", |key: &str| held::let_go(&[key.to_string()]));
+    e.register_fn("move_by", |x: Dynamic, y: Dynamic| -> Result<(), Box<EvalAltResult>> {
+        Ok(nudge(number(&x) as i32, number(&y) as i32)?)
+    });
+    e.register_fn("note", move |words: &str| {
+        let mut t = told.lock().unwrap_or_else(|b| b.into_inner());
+        if t.notes.last().is_none_or(|l| l != words) {
+            t.notes.push(words.chars().take(200).collect());
+            let extra = t.notes.len().saturating_sub(8);
+            t.notes.drain(..extra);
+        }
+    });
+    e
+}
+
+/// Starts the program on the window, in place of any other. A mistake in how it is written comes back at once.
