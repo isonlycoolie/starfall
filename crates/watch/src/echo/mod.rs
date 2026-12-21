@@ -2,5 +2,6 @@
 pub mod fingerprint;
 pub mod level;
 pub mod spectrum;
+pub mod speech;
 pub mod sync;
 pub mod tempo;
