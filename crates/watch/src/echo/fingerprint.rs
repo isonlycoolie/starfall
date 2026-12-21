@@ -46,6 +46,8 @@ pub struct Found {
 pub struct Library {
     names: Vec<String>,
     sizes: Vec<usize>,
+    /// How long each sound lasts, in seconds: two finds closer than this are one sound.
+    lengths: Vec<f64>,
     index: HashMap<u32, Vec<(usize, usize)>>,
 }
 
@@ -54,6 +56,7 @@ impl Library {
         let id = self.names.len();
         let h = hashes(&resample(samples, rate, RATE));
         self.sizes.push(h.len());
+        self.lengths.push(samples.len() as f64 / rate as f64);
         self.names.push(name.into());
         h.into_iter().for_each(|(k, t)| self.index.entry(k).or_default().push((id, t)));
     }
@@ -70,11 +73,12 @@ impl Library {
         }
         let mut found: Vec<Found> = vec![];
         let mut ranked: Vec<_> = votes.into_iter().collect();
-        ranked.sort_by_key(|&(_, v)| std::cmp::Reverse(v));
+        // Most votes first; on a tie the earlier offset, so the same sound gives the same answer every run.
+        ranked.sort_by_key(|&((id, offset), v)| (std::cmp::Reverse(v), offset, id));
         for ((id, offset), v) in ranked {
             let at = offset as f64 * HOP as f64 / RATE as f64;
             let enough = v >= 6 && v * 5 >= self.sizes[id];
-            if enough && !found.iter().any(|f| f.name == self.names[id] && (f.at - at).abs() < 0.5) {
+            if enough && !found.iter().any(|f| f.name == self.names[id] && (f.at - at).abs() < self.lengths[id].max(0.5)) {
                 found.push(Found { name: self.names[id].clone(), at, votes: v })
             }
         }
