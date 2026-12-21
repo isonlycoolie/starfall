@@ -95,6 +95,18 @@ pub fn press(button: Button) -> Result<(), String> {
     mouse(up, at, button, times)
 }
 
+/// Moves by so many pixels from wherever it is, as a hand on a mouse does: games that turn the view read only this.
+pub fn nudge(dx: i32, dy: i32) -> Result<(), String> {
+    let from = here();
+    let to = Point { x: from.x + dx, y: from.y + dy };
+    *AT.lock().unwrap() = Some(to);
+    let what = if HELD.load(SeqCst) { CGEventType::LeftMouseDragged } else { CGEventType::MouseMoved };
+    let event = CGEvent::new_mouse_event(source(), what, to.into(), CGMouseButton::Left);
+    CGEvent::set_integer_value_field(event.as_deref(), CGEventField::MouseEventDeltaX, dx as i64);
+    CGEvent::set_integer_value_field(event.as_deref(), CGEventField::MouseEventDeltaY, dy as i64);
+    post(event)
+}
+
 /// Keeps the left button down, or lets it go.
 pub fn hold(on: bool) -> Result<(), String> {
     HELD.store(on, SeqCst);

@@ -107,6 +107,11 @@ fn stroke(k: Key, down: bool, with: u64) -> Result<(), String> {
     post(event)
 }
 
+/// One key down or up, for as long as a game wants it held.
+pub fn set(k: Key, down: bool) -> Result<(), String> {
+    stroke(k, down, if down { k.holds } else { 0 })
+}
+
 /// Presses these together, then lets them go.
 pub fn press(keys: &[Key]) -> Result<(), String> {
     WRITTEN.lock().unwrap().clear();
