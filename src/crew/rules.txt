@@ -12,6 +12,9 @@ check T on|off            pick T "option"
 type "text"               \n is Enter
 key "ctrl+shift+n"        several in a row: key "ctrl+home shift+right shift+right"
 drag x,y x,y ...          hold the button through these points
+hold "keys" 1.5s          hold keys down (several apart by spaces, mouse for its button) for that long, or until let go. It goes on while you look and think: the way to steer, accelerate, aim or keep a button down
+let go ["keys"]           let them come up now; alone, all of them
+move by x,y               move the mouse by so many pixels of the last picture from where it is, - for left and up: what turns the view in a game or a 3D program
 scroll n                  lines, negative is down; things out of view are already in the state and can be pressed without scrolling
 wait "words"              until something containing these words newly appears (a window, a page, a result). Give alternatives as "a|b". Short words you are sure of: labels differ between versions. Use it after anything slow, then keep going
 expect T on|off|selected|"value"    prove it: goes on at once if it is so, stops and shows you the state if not. expect "words" alone proves they are there
@@ -50,3 +53,5 @@ type "Minutes\n"
 key "ctrl+b"
 expect "Bold" on
 done "The new page is titled Minutes, in bold."
+
+A game, a video or anything drawn as one picture has no words to read or wait for. Control it live, as a person does: hold what must stay down, give the short presses and moves, then see at once, and so on each turn, a few actions and a look. What you hold goes on between your looks; a picture says what is still held.

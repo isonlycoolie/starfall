@@ -451,6 +451,8 @@ impl Turn {
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        // Nothing stays held once the job is over.
+        crate::hand::held::let_go(&[]);
         self.release()
     }
 }

@@ -1,9 +1,11 @@
 //! Carrying out one action.
 use super::{action::*, aim::Aim, consent::*, worker::*};
 use crate::feed::{cut, is_surface, middle, Control, Kind};
+use crate::hand::held;
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{self, frame, front, launch, open, pid, title, visible};
-use crate::machine::{keys::for_the_system, Point};
+use crate::machine::keys::{for_the_system, named};
+use crate::machine::{pointer::nudge, Point};
 use std::time::{Duration, Instant};
 
 impl Worker {
@@ -41,6 +43,26 @@ impl Worker {
                 self.hand()?.keys(combo)?
             }
             Action::Drag(points) => self.drag(points)?,
+            Action::Hold(names, ms) => {
+                self.ready_for_keys()?;
+                self.hand()?;
+                let time = ms.map(Duration::from_millis);
+                for n in names {
+                    if n == "mouse" {
+                        held::hold_button(time)?
+                    } else {
+                        let k = named(n).ok_or(format!("there is no key {n:?}"))?;
+                        held::hold_key(n, k, time)?
+                    }
+                }
+            }
+            Action::LetGo(names) => held::let_go(names),
+            Action::Move(x, y) => {
+                self.hand()?;
+                // Pixels of the last picture are more of the screen when it was shrunk.
+                let by = self.sight.as_ref().map_or(1.0, |s| s.shrunk);
+                nudge((*x as f64 * by).round() as i32, (*y as f64 * by).round() as i32)?
+            }
             Action::Scroll(lines) => {
                 let (at, w) = (middle(frame(self.window)), self.window);
                 self.hand()?.scroll(at, *lines, w)?
