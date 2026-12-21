@@ -46,9 +46,23 @@ impl Home {
         app.on_flip_star(|| on_window(|h| h.change(|s| s.star = !s.star)));
         app.on_keep_out(|name| {
             let name = name.trim().to_string();
-            on_window(move |h| h.change(|s| if !name.is_empty() && !s.kept_out.iter().any(|n| n.eq_ignore_ascii_case(&name)) { s.kept_out.push(name) }))
+            on_window(move |h| {
+                h.change(|s| {
+                    if !name.is_empty() && !s.kept_out.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                        s.kept_out.push(name)
+                    }
+                })
+            })
         });
-        app.on_let_in(|i| on_window(move |h| h.change(|s| if (i as usize) < s.kept_out.len() { s.kept_out.remove(i as usize); })));
+        app.on_let_in(|i| {
+            on_window(move |h| {
+                h.change(|s| {
+                    if (i as usize) < s.kept_out.len() {
+                        s.kept_out.remove(i as usize);
+                    }
+                })
+            })
+        });
         self.connect_own_key()
     }
 

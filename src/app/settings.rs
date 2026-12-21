@@ -43,7 +43,20 @@ impl Default for Settings {
         let (plan, dark, ahead, agreed, picked, place, programs) = Default::default();
         let admin = true;
         let kept_out = vec![];
-        Settings { plan, choices, picked, programs, dark, star: true, pictures: true, ahead, admin, agreed, place, kept_out }
+        Settings {
+            plan,
+            choices,
+            picked,
+            programs,
+            dark,
+            star: true,
+            pictures: true,
+            ahead,
+            admin,
+            agreed,
+            place,
+            kept_out,
+        }
     }
 }
 
