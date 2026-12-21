@@ -236,7 +236,7 @@ impl Worker {
         if !said.is_empty() {
             (turn.end, turn.failed, self.needs_yes) = (None, None, None);
             self.team.consent.lock().unwrap().hear(&said.join("\n"));
-            return Ok(interrupted(&said, &turn) + &self.state(None, false));
+            return Ok(interrupted(&said, &turn) + &*self.state(None, false));
         }
         if let Some(question) = self.needs_yes.take() {
             let left: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
@@ -264,12 +264,12 @@ impl Worker {
         self.remember_done(&turn.acts);
         if matches!(&turn.end, Some(Action::Ask(_))) && turn.failed.is_none() {
             if let Some(back) = self.sends_back() {
-                return Ok(back + &self.plan.header());
+                return Ok(back + &*self.plan.header());
             }
         }
         if matches!(&turn.end, Some(Action::Done(_))) && turn.failed.is_none() && self.helpers == 0 {
             if let Some(left) = self.steps_left() {
-                return Ok(left + &self.plan.header() + &self.state(None, false));
+                return Ok(left + &*self.plan.header() + &*self.state(None, false));
             }
         }
         let (mut join, mut find, mut see, mut watch) = (false, None, None, None);
@@ -307,7 +307,7 @@ impl Worker {
         if let Some(why) = turn.failed {
             text += &format!("STOPPED at {why}\nNothing after it ran. Go on from here.\n")
         }
-        Ok(self.plan.header() + &text)
+        Ok(self.plan.header() + &*text)
     }
 
     pub(super) fn state(&mut self, find: Option<&str>, join: bool) -> String {
@@ -322,18 +322,18 @@ impl Worker {
             return answered + "You have no window. Open a program or use an open window.\n";
         }
         if let Some(why) = self.reach_high() {
-            return answered + &why;
+            return answered + &*why;
         }
         // A frozen program cannot be read. Give it a moment, then say so instead of repeating what it last showed.
         until(4000, || !frozen(self.window) || person::stopped());
         if frozen(self.window) {
             self.release();
             return answered
-                + &format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
+                + &*format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
         }
         let Some(r) = self.settled() else { return answered + "This window does not say what is in it.\n" };
         self.screen = screen_of(&r);
-        let mut notes = answered + &self.led_elsewhere();
+        let mut notes = answered + &*self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
             self.release()
@@ -345,7 +345,7 @@ impl Worker {
             notes += "This window was open before the job and may hold the person's own work: do not change that unless the job is about it. open \"App\" gives a fresh window.\n"
         }
         let lost = self.lost(&r);
-        notes + &self.known.state(&r, find) + &lost
+        notes + &*self.known.state(&r, find) + &*lost
     }
 
     /// An action may bring forward a window the person already had open. Its content is not read unasked.
