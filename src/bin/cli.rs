@@ -60,6 +60,7 @@ fn go(mut args: Vec<String>) {
                     println!("{told}")
                 }
             }
+            Event::Plan { total: 0, .. } => {}
             Event::Plan { worker, done, total, now } => println!("{at:>6.2}s {worker}  [plan {done}/{total}] {now}"),
         }
     };
