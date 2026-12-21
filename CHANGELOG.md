@@ -2,6 +2,14 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.7
+
+- Holds keys, moves the mouse and plays live, seeing what moves
+- Tells you what a video showed, from stills of all of it
+- Skips video ads and never sits on a wait that cannot come
+- Your voice always starts, even with big apps open
+- The floating bar is cleaner: no step count, a small wave by stop
+
 ## 0.1.6
 
 - Watches a match, a film or a game in a window, and tells you what happened
