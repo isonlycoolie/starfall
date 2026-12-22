@@ -22,7 +22,7 @@ function answer(told) {
   const newest = Math.max(0, ...[...told.matchAll(/\btask (\d+)/gi)].map((m) => +m[1]));
   if (newest > task) [task, part] = [newest, 0];
   if (task >= 100) return "wait 30\nlook\n"; // over and over, until they stop it
-  if (task === 27 || task === 47) return 'done "' + "A long answer, with é, 日本語 and 🎉. ".repeat(60) + '"\n';
+  if (task >= 20 && task % 10 === 7) return 'done "' + "A long answer, with é, 日本語 and 🎉. ".repeat(60) + '"\n';
   const parts = TASKS[task] ?? [`done "Task ${task} is done."`];
   return parts[Math.min(part++, parts.length - 1)] + "\n"; // told to say it again, it does
 }

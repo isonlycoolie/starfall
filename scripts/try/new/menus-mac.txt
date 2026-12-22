@@ -32,4 +32,58 @@ look
 press "Edit > Find > Find Next"
 look
 ---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
 done "Tried."

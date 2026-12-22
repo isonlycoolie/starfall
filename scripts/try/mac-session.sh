@@ -63,12 +63,18 @@ if [ "$how" = many ]; then
   size; finish
 fi
 if [ "$how" = quick ]; then
-  # Somebody who does not wait: right after a short answer, and right after a very long one.
-  for round in 1 2; do
-    step "three requests after a short answer, $round"; ask "task $((round * 20)), first"; expect "end  " 40; sleep 4
-    for n in 1 2 3; do ask "task $((round * 20 + n)), quickly" 0.2; done; sleep 8; picture; echo "taken: $(said | grep -c "job  task $((round * 20))\|job  task $((round * 20 + 1))\|job  task $((round * 20 + 2))\|job  task $((round * 20 + 3))") of 4"
-    step "three requests after a long answer, $round"; ask "task $((round * 20 + 7)), long"; expect "end  " 40; sleep 4
-    for n in 11 12 13; do ask "task $((round * 20 + n)), quickly" 0.2; done; sleep 8; picture; echo "taken: $(said | grep -c "job  task $((round * 20 + 7))\|job  task $((round * 20 + 11))\|job  task $((round * 20 + 12))\|job  task $((round * 20 + 13))") of 4"
+  # Somebody who does not wait: right after a short answer, and right after a very long one. Every request must be read.
+  everything() { # numbers
+    for t in "$@"; do said | grep -q "task $t[,. ]" && echo "taken $t" || fault "task $t was lost"; done
+  }
+  for round in 1 2 3; do
+    r=$((round * 20))
+    step "three requests after a short answer, $round"; ask "task $r, first"; expect "end  " 40; sleep 4
+    for n in 1 2 3; do ask "task $((r + n)), quickly" 0.2; done; sleep 10; picture; everything $r $((r + 1)) $((r + 2)) $((r + 3))
+    step "three requests after a long answer, $round"; ask "task $((r + 7)), long"; expect "end  " 40; sleep 4
+    for n in 11 12 13; do ask "task $((r + n)), quickly" 0.2; done; sleep 10; picture; everything $((r + 7)) $((r + 11)) $((r + 12)) $((r + 13))
+    step "written at once after a long answer, $round"; ask "task $((r + 17)), long"; expect "end  " 40
+    open "$app"; type_in "task $((r + 18)), quickly" 0.2; sleep 10; picture; everything $((r + 18))
   done
   finish
 fi
