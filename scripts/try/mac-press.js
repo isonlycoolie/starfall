@@ -1,6 +1,6 @@
-// Presses a control of starfall by its name, as VoiceOver would. Without a name it tells all there are.
-function run([name]) {
-  const app = Application("System Events").processes.byName("starfall");
+// Presses a control of starfall, or of another program, by its name, as VoiceOver would. Without a name it tells all there are.
+function run([name, program]) {
+  const app = Application("System Events").processes.byName(program ?? "starfall");
   const seen = [];
   const look = (e, deep) => {
     for (const c of deep < 12 ? e.uiElements() : []) {
