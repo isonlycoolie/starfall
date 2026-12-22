@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>starfall test page</title>
+<style>header{position:fixed;top:0;left:0;right:0;background:#fff;border-bottom:1px solid;padding:8px}main{margin-top:120px;font:18px sans-serif}</style>
+<header><button id="load">Load the report</button> <span id="state">Nothing asked yet</span><p id="at">Near 0</p><p id="marked">Marked nothing</p></header>
+<main></main>
+<script>
+  const get = (id) => document.getElementById(id), main = document.querySelector("main");
+  for (let i = 1; i <= 90; i++) {
+    const p = document.createElement("p");
+    p.textContent = i === 3 ? "Every evening the blue elephants dance beside the river." : i === 5 ? "Begin marking here, please."
+      : i === 7 ? "Then stop marking there, thanks." : `Part ${i} of the long story, with some words to fill the line.`;
+    main.append(p);
+  }
+  // The page says itself where it stands and what is marked, so nobody has to believe starfall.
+  addEventListener("scroll", () => {
+    const e = document.documentElement;
+    get("at").textContent = "Near " + Math.round((e.scrollTop / (e.scrollHeight - e.clientHeight)) * 20) * 5;
+  });
+  document.addEventListener("selectionchange", () => {
+    const words = getSelection().toString().trim().replace(/\s+/g, " ");
+    if (words) get("marked").textContent = "Marked: " + words;
+  });
+  get("load").onclick = () => {
+    get("state").textContent = "Loading, please wait";
+    setTimeout(() => (get("state").textContent = "The report is ready"), 4000);
+  };
+</script>

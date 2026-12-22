@@ -1,0 +1,46 @@
+use "starfall test page"
+wait "Load the report"
+look
+---
+press "Load the report"
+wait gone "Loading, please wait"
+expect "The report is ready"
+look
+---
+scroll to 80%
+wait "Near 80" 5s
+look
+---
+scroll to bottom
+wait "Near 100" 5s
+look
+---
+scroll to top
+wait "Near 0" 5s
+look
+---
+select "blue elephants dance"
+wait "Marked: blue elephants dance" 5s
+look
+---
+select "Begin marking here" to "stop marking there"
+wait "stop marking there" 5s
+look
+---
+read "Part 60"
+---
+open "Notepad"
+wait "Untitled"
+type "Dear Asha\nthe green tractors are here\nBye"
+look
+---
+select "green tractors"
+type "red tractors"
+look
+---
+press "View > Zoom > Zoom In"
+look
+---
+read
+---
+done "All of it was tried."
