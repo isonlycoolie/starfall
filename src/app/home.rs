@@ -1,4 +1,5 @@
 //! Puts the parts together: what the person does, and what they see.
+use super::agents::Helpers;
 use super::companion::Spoken;
 use super::connect::{Connecting, Health};
 use super::drawing;
@@ -55,6 +56,7 @@ pub(super) struct Home {
     pub updating: Updating,
     pub connecting: Connecting,
     pub helping: Helping,
+    pub helpers: Helpers,
     pub said: Rc<VecModel<Message>>,
     /// What they asked last.
     asking: RefCell<String>,
@@ -138,6 +140,7 @@ fn run() -> Result<(), slint::PlatformError> {
         updating: Default::default(),
         connecting: Default::default(),
         helping: Default::default(),
+        helpers: Default::default(),
         said,
         began: Default::default(),
         taken: Default::default(),
@@ -155,6 +158,7 @@ fn run() -> Result<(), slint::PlatformError> {
     home.connect_permissions();
     home.connect_updates();
     home.connect_helping();
+    home.connect_agents();
     home.connect_listening();
     home.refresh_settings();
     home.connect_connecting();
@@ -216,6 +220,7 @@ impl Home {
                 h.stop();
                 h.engine.start_over();
                 h.said.clear();
+                h.leave_agent();
                 h.forget_trouble();
                 h.hide_companion();
                 h.app.invoke_take_keyboard()
@@ -301,10 +306,12 @@ impl Home {
         if words.is_empty() {
             return;
         }
-        self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
+        let job = self.take_call(words);
         self.app.set_words("".into());
         self.companion.set_words("".into());
-        self.begin(words)
+        let Some(job) = job else { return };
+        self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
+        self.begin(&job)
     }
     pub fn begin(&self, words: &str) {
         self.set_step(THINKING.into());
@@ -314,7 +321,7 @@ impl Home {
             self.asked.set(self.asked.get() + 1);
             self.engine.left();
             self.forget_trouble();
-            self.engine.ask(self.asked.get(), words.into(), None);
+            self.engine.ask(self.asked.get(), words.into(), self.agent_begins());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.taken.set(false);
@@ -349,7 +356,7 @@ impl Home {
         *self.began.borrow_mut() = Some((self.asked.get(), began));
         self.taken.set(true);
         self.set_step(THINKING.into());
-        self.engine.ask(self.asked.get(), self.asking.borrow().clone(), None)
+        self.engine.ask(self.asked.get(), self.asking.borrow().clone(), self.agent_role())
     }
     fn hear(&self, news: News) {
         // Word of a question that was stopped may still come while the next one runs.
@@ -370,7 +377,10 @@ impl Home {
                     self.set_step(words.into())
                 }
             }
-            News::Learned(..) => {}
+            News::Learned(of, line, notes) if now == Some(of) => {
+                self.set_step("I'll remember that".into());
+                self.agent_learned(line, notes)
+            }
             News::Aside(of, words) if now == Some(of) => self.set_step(words.into()),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI".into());
@@ -402,6 +412,15 @@ impl Home {
         }
         self.set_busy(false);
         self.set_step("".into());
+        let said = match &outcome {
+            Outcome::Done(x) | Outcome::Asks(x) => x.clone(),
+            // The step it was on is where the next time begins.
+            Outcome::Stopped | Outcome::Failed(_) => format!("(stopped before the end) {}", self.aim.borrow()),
+        };
+        let note = self.agent_ended(&self.asking.borrow(), &said);
+        if matches!(outcome, Outcome::Failed(_)) && !note.is_empty() {
+            self.said.push(Message { note: note.as_str().into(), ..Default::default() })
+        }
         let text = match outcome {
             Outcome::Done(x) | Outcome::Asks(x) => x,
             Outcome::Stopped => "Stopped.".into(),
@@ -411,7 +430,7 @@ impl Home {
             // Words that were not meant for us.
             return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
         }
-        self.said.push(Message { text: text.clone().into(), ..Default::default() });
+        self.said.push(Message { text: text.clone().into(), note: note.into(), ..Default::default() });
         self.tuck_away(text.chars().count());
         self.say(text, asks)
     }

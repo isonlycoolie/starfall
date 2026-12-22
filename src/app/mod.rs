@@ -1,4 +1,5 @@
 //! The window: the conversation, settings, the companion, the tray and the star.
+mod agents;
 mod choices;
 mod companion;
 mod connect;
