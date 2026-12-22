@@ -13,9 +13,9 @@ jobs:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - run: python scripts/try/probe/trace-menus.py .
-      - run: cargo build --release --locked --bin starfall-cli
+      - run: cargo build --profile dist --locked --bin starfall-cli
       - shell: powershell
-        run: ./scripts/try/probe/menus.ps1 "$PWD\tried" target\release\starfall-cli.exe
+        run: ./scripts/try/probe/menus.ps1 "$PWD\tried" target\dist\starfall-cli.exe
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: tried-menus, path: tried, retention-days: 3 }
