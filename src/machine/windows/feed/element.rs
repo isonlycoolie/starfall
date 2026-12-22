@@ -71,6 +71,13 @@ impl Element {
             Element::Far(_) => Err(E_ACCESSDENIED.into()),
         }
     }
+    /// The number the helper keeps it by.
+    pub(in crate::machine) fn number(&self) -> Option<u64> {
+        match self {
+            Element::Far(id) => Some(*id),
+            Element::Here(_) => None,
+        }
+    }
     fn its_value(&self) -> Result<IUIAutomationValuePattern> {
         unsafe { self.here()?.GetCurrentPatternAs(UIA_ValuePatternId) }
     }

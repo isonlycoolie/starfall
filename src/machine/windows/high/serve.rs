@@ -86,6 +86,13 @@ fn answer(reader: &Reader, kept: &mut Kept, q: &Value) -> Result<Value, String> 
                 json!(reader.covering(&c, at))
             }
         }
+        "scroll_to" => {
+            let c = super::wire::back(&q["control"]).map(|c| {
+                let el = kept.get(&q["control"]["id"])?.clone();
+                Ok::<_, String>(Control { el, ..c })
+            });
+            json!(reader.scroll_to(window, c.transpose()?.as_ref(), q["number"].as_f64().unwrap_or(0.0)))
+        }
         "element" => element(kept.get(&q["id"])?, q)?,
         "input" => {
             let bytes: Vec<u8> =
