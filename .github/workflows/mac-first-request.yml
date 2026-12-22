@@ -13,21 +13,42 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: cargo build --profile dist --locked --bin starfall
+      - run: cargo build --profile dist --locked --bins
+      - run: cp target/dist/starfall target/dist/starfall-cli .
       - uses: actions/upload-artifact@v4
-        with: { name: fixed, path: target/dist/starfall, retention-days: 3 }
+        with: { name: fixed, path: "starfall*", retention-days: 3 }
+      - run: bash scripts/try/new/mac.sh tried target/dist/starfall-cli
+        timeout-minutes: 8
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-mac-new, path: tried, retention-days: 3 }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: cargo build --profile dist --locked --bins
+      - shell: powershell
+        run: ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
+      - shell: powershell
+        run: ./scripts/try/windows.ps1 tried-before
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-windows, path: "tried*", retention-days: 3 }
   ask:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [macos-26, macos-15]
-        how: [race, voice, new, codex, claude, other]
+        how: [race, voice, claude, codex, new, other]
         app: [fixed]
         include:
-          - { os: macos-26, how: race, app: released }
           - { os: macos-15, how: race, app: released }
           - { os: macos-15, how: image, app: fixed }
+          - { os: macos-26, how: many, app: fixed }
+          - { os: macos-15, how: service, app: fixed }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
