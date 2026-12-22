@@ -22,6 +22,39 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: tried-mac-new, path: tried, retention-days: 3 }
+  stress:
+    strategy:
+      fail-fast: false
+      matrix: { ref: [v0.1.7, "${{ github.sha }}"] }
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}", path: app }
+      - run: gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: python3 scripts/try/stress.py app
+      - run: cargo build --profile dist --locked --bin starfall
+        working-directory: app
+      - run: mkdir /tmp/fixed && cp app/target/dist/starfall /tmp/fixed/ && bash scripts/try/mac-stress.sh tried
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "tried-stress-${{ matrix.ref }}", path: tried, retention-days: 3 }
+  lines:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, ref: v0.1.7 }
+      - run: cargo build --profile dist --locked --bins
+        env: { CARGO_PROFILE_DIST_STRIP: none, CARGO_PROFILE_DIST_DEBUG: line-tables-only }
+      - run: |
+          dwarfdump --uuid target/dist/starfall
+          for at in 0x28c44 0x7f1518 0x83eb50 0x7aa808 0x7ab234 0x7b5928 0x7b0350 0x7b845c 0x7ba8a0 0x819248 0x7043cc 0x78b77c; do
+            echo "AT $at"; atos -i -o target/dist/starfall -arch arm64 -l 0x100000000 $(printf '0x%x' $((0x100000000 + at)))
+          done
   windows:
     runs-on: windows-latest
     timeout-minutes: 45

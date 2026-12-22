@@ -44,7 +44,7 @@ if [ "$how" = race ]; then
   # Our own window is in front and changes all the time while the AI looks again and again.
   for i in $(seq 100 107); do
     step "window and AI at once, $((i - 99))"
-    ask "task $i, look and look" 0.2
+    ask "task $i, look and look"; sleep 1; picture; expect "job " 10
     for _ in $(seq 8); do
       open "$app"; running || break
       osascript -e 'tell application "System Events" to keystroke "all of these letters change the window again and again "'
