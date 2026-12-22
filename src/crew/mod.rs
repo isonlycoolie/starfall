@@ -6,6 +6,7 @@ mod change;
 mod consent;
 mod direct;
 mod fast;
+mod gone;
 mod high;
 mod hold;
 mod kept;
