@@ -2,7 +2,7 @@
 # A long visit to starfall on a Mac, with the app people download: many requests, waits, stops, windows coming and going.
 # When it closes itself the report is kept, it is opened again, and the visit goes on: so all faults show in one run.
 cd "$(dirname "$0")/../.."
-out="$PWD/${1:?where to}"; how="${2:?claude, codex, service, new, signed-out, image, other, many or voice}"
+out="$PWD/${1:?where to}"; how="${2:?claude, codex, service, new, signed-out, image, other, many, race or voice}"
 app=/Applications/starfall.app; bin="$HOME/.local/bin"
 home="$HOME/Library/Application Support/starfall"
 mkdir -p "$out" "$home" "$bin"
@@ -40,6 +40,19 @@ if [ "$how" = signed-out ]; then
   step "asked again"; ask "task 1, say hello"; expect "end  Failed" 60; finish
 fi
 [ "$how" = voice ] && . scripts/try/mac-voice.sh
+if [ "$how" = race ]; then
+  # Our own window is in front and changes all the time while the AI looks again and again.
+  for i in $(seq 100 107); do
+    step "window and AI at once, $((i - 99))"
+    ask "task $i, look and look" 0.2
+    for _ in $(seq 8); do
+      open "$app"; running || break
+      osascript -e 'tell application "System Events" to keystroke "all of these letters change the window again and again "'
+    done
+    alive; key 53; sleep 1
+  done
+  finish
+fi
 if [ "$how" = many ]; then
   size
   for i in $(seq 20 59); do

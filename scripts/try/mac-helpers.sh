@@ -18,10 +18,14 @@ install_app() {
   sw_vers; uname -m
   hdiutil attach -quiet -nobrowse -mountpoint /tmp/starfall-image /tmp/starfall-mac.dmg || exit 2
   cp -R /tmp/starfall-image/starfall.app "$app" && hdiutil detach -quiet /tmp/starfall-image
+  if [ -f /tmp/fixed/starfall ]; then # the app people have, with a new program inside
+    install -m 755 /tmp/fixed/starfall "$app/Contents/MacOS/starfall" && codesign --force --sign - "$app"
+  fi
 }
 # Many open it in the disk image and never move it. That is a place nobody can write to.
 from_the_image() {
-  rm -rf "$app"; hdiutil attach -quiet -nobrowse -readonly -mountpoint /Volumes/starfall /tmp/starfall-mac.dmg
+  mkdir /tmp/image && mv "$app" /tmp/image/ && hdiutil create -quiet -volname starfall -srcfolder /tmp/image -format UDZO /tmp/this.dmg
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint /Volumes/starfall /tmp/this.dmg
   app=/Volumes/starfall/starfall.app
 }
 # Another language, another way to write numbers, a dark screen, less motion, larger letters.
@@ -36,9 +40,15 @@ size() { note "- starfall uses $(ps -o rss= -p "$(pgrep -x starfall)" | awk '{pr
 a_microphone() {
   brew install --quiet --cask blackhole-2ch > /dev/null; brew install --quiet switchaudio-osx > /dev/null
   sudo killall coreaudiod; sleep 3
-  SwitchAudioSource -t input -s "BlackHole 2ch"
+  SwitchAudioSource -t input -s "BlackHole 2ch"; SwitchAudioSource -t output -s "BlackHole 2ch"
+  # A room is never perfectly still, and starfall takes perfect silence for a microphone that is off.
+  python3 -c '
+import random, struct, wave
+w = wave.open("/tmp/room.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+w.writeframes(b"".join(struct.pack("<h", random.randint(-12, 12)) for _ in range(16000 * 1500)))'
+  afplay /tmp/room.wav &
 }
-speak() { mark=$(said | wc -l); say -a "BlackHole 2ch" "$1"; }
+speak() { mark=$(said | wc -l); say "$1"; }
 # A window that stopped answering is as bad as one that is gone.
 answers() { perl -e 'alarm 12; exec @ARGV' osascript -e 'tell application "System Events" to count windows of process "starfall"' > /dev/null 2>&1; }
 

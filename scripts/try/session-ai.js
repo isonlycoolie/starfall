@@ -21,11 +21,12 @@ let task = 0, part = 0;
 function answer(told) {
   const newest = Math.max(0, ...[...told.matchAll(/\btask (\d+)/gi)].map((m) => +m[1]));
   if (newest > task) [task, part] = [newest, 0];
+  if (task >= 100) return "wait 30\nlook\n"; // over and over, until they stop it
   const parts = TASKS[task] ?? [`done "Task ${task} is done."`];
   return parts[Math.min(part++, parts.length - 1)] + "\n"; // told to say it again, it does
 }
 const codex = require("path").basename(process.argv[1]) === "codex";
-const later = (f) => setTimeout(f, 700); // a real one thinks
+const later = (f) => setTimeout(f, task >= 100 ? 5 : 700); // a real one thinks
 
 if (words.includes("--version")) console.log(codex ? "codex-cli 0.160.0" : "2.1.351 (Claude Code)");
 else if (words[0] === "login") console.log("Logged in using ChatGPT");
