@@ -5,6 +5,7 @@ use crate::feed::{cut, in_menus, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
 use crate::machine::desktop::{exists, front, frozen, open, program_of, title, Window, FROZEN};
 pub(super) use crate::machine::until;
+use crate::machine::Rect;
 use crate::machine::NAME;
 use crate::sight::Sight;
 use std::collections::{HashSet, VecDeque};
@@ -32,6 +33,10 @@ pub struct Worker {
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
+    /// The last press was on a menu.
+    pub(super) on_menu: bool,
+    /// What there was before a menu opened, while the next press has to be in it.
+    pub(super) behind: Option<Vec<(String, Rect)>>,
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
     /// Windows of the person's it was sent to. What they do there later is read only when the AI asks.
@@ -133,6 +138,8 @@ impl Worker {
             before: None,
             bare: false,
             typed: Typed::default(),
+            on_menu: false,
+            behind: None,
             coming: None,
             lent: HashSet::new(),
             direct: false,
