@@ -12,5 +12,5 @@ function run([name, program]) {
     return false;
   };
   const pressed = app.windows().some((w) => look(w, 0));
-  return pressed ? "pressed " + name : `no "${name ?? ""}" among: ` + seen.filter(Boolean).join(", ").slice(0, 900);
+  return pressed ? "pressed " + name : `no "${name ?? ""}" among: ` + seen.filter(Boolean).join(", ").slice(0, 4000);
 }
