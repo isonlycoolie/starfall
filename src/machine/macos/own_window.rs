@@ -154,6 +154,16 @@ pub fn bring_forward(w: Window) {
     }
 }
 
+/// What they type goes here when another window of ours closes. Never takes the keyboard from another program.
+pub fn take_over(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    if NSApplication::sharedApplication(here).isActive() {
+        if let Some(w) = ours(w, here) {
+            w.makeKeyWindow()
+        }
+    }
+}
+
 /// How the mark on the screen is being used.
 #[derive(Default)]
 struct Mark {

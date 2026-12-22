@@ -81,6 +81,7 @@ impl Home {
         self.companion.set_said("".into());
         self.companion.set_asks(false);
         self.companion.set_writing(false);
+        self.companion.invoke_await_letters();
         self.refresh_mood();
         self.appear()
     }

@@ -329,7 +329,10 @@ impl Home {
     /// Out of the way: the person watches the work itself.
     fn step_aside(&self) {
         let _ = self.app.hide();
-        self.show_companion()
+        self.show_companion();
+        if let Some(w) = self.handle(Spot::Companion) {
+            window::take_over(w)
+        }
     }
     pub fn stop(&self) {
         if self.busy() {
