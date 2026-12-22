@@ -1,4 +1,5 @@
 //! starfall from the command line.
+use starfall::agents::{Agent, READY};
 use starfall::brain::{Choice, Plan, Pool, Server};
 use starfall::crew::{Event, Outcome, Session, RULES};
 use starfall::feed::{Filling, Known, Reader, Watch};
@@ -7,7 +8,7 @@ use starfall::machine::desktop::{family, open, programs, title, use_real_pixels}
 use starfall::sight::Sight;
 use std::time::{Duration, Instant};
 
-const HELP: &str = "starfall-cli go [--chatgpt | --at address] [-m model] [-e effort] [-v] <job>
+const HELP: &str = "starfall-cli go [--chatgpt | --at address] [-m model] [-e effort] [--as researcher] [-v] <job>
 starfall-cli state <window title>    what the AI would be told about a window
 starfall-cli see <window title> <file.png>    what it would be shown if it asked
 starfall-cli places <window title>   where everything in a window is, and what lies over it
@@ -46,6 +47,8 @@ fn go(mut args: Vec<String>) {
     choice.model = option("-m").unwrap_or(choice.model);
     choice.effort = option("-e").unwrap_or(choice.effort);
 
+    let role = option("--as").and_then(|key| READY.iter().find(|r| r.key == key));
+    let role = role.map(|r| Agent::from_ready(r).role(false));
     let pool = Pool::new(choice, &RULES, 1);
     let start = Instant::now();
     let show = move |e: Event| {
@@ -74,7 +77,7 @@ fn go(mut args: Vec<String>) {
         Err(e) => return println!("{e}"),
     };
     println!("{:>6.2}s    ready", start.elapsed().as_secs_f64());
-    let (outcome, r) = session.ask(&args.join(" "), "", None);
+    let (outcome, r) = session.ask(&args.join(" "), "", role.as_ref());
     match outcome {
         Outcome::Done(x) => println!("\n{x}"),
         Outcome::Asks(x) => println!("\nIt asks: {x}"),
