@@ -76,3 +76,25 @@ impl Worker {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_text_comes_in_portions_that_follow_each_other() {
+        let text: String = (0..4000).map(|n| format!("word{n} ")).collect();
+        let first = portion(&text, "").unwrap();
+        assert!(first.chars().count() < MOST + 200);
+        let from = first.rsplit("from \"").next().unwrap().trim_end_matches("\")");
+        let next = portion(&text, from).unwrap();
+        assert!(next.starts_with(from) && next.contains("word2000"), "{from}");
+    }
+
+    #[test]
+    fn a_short_text_comes_whole_or_from_the_words_asked_for() {
+        assert_eq!(portion("one two three", "").unwrap(), "one two three");
+        assert_eq!(portion("one two three", "two").unwrap(), "two three");
+        assert!(portion("one two three", "four").is_err());
+    }
+}
