@@ -65,7 +65,9 @@ impl Worker {
             let read = if self.window == 0 { None } else { self.eye.since(self.window, from) };
             let here = read.and_then(|r| {
                 let here = says(&title(self.window), "", Kind::Text, &wanted) || r.controls.iter().any(there);
-                (here || !(r.partial || r.arriving)).then_some(here)
+                // A page drawn as a picture always looks as if it were still to come.
+                let coming = r.arriving && start.elapsed() < Duration::from_secs(5);
+                (here || !(r.partial || coming)).then_some(here)
             });
             if leaving.over(here, Instant::now()) {
                 return Ok(());
