@@ -1,5 +1,5 @@
 //! On some systems the person has to allow things first. They see what for, and what is still missing.
-use super::home::Home;
+use super::home::{on_window, Home};
 use super::{Page, Wanted};
 use crate::machine::permissions::ALL;
 use slint::{Model, ModelRc, VecModel};
@@ -13,9 +13,14 @@ impl Home {
     pub fn connect_permissions(&self) {
         self.app.on_allow(|i| {
             if let Some(p) = ALL.get(i as usize) {
-                (p.ask)()
+                (p.ask)();
+                if p.needed {
+                    on_window(|h| h.app.set_asked(true))
+                }
             }
         });
+        // The system does not always tell a program that runs already.
+        self.app.on_reopen(|| on_window(|h| h.restart()));
         self.refresh_permissions()
     }
     /// The person allows things in the system's own settings, and comes back.

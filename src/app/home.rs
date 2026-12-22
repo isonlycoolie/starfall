@@ -155,6 +155,8 @@ fn run() -> Result<(), slint::PlatformError> {
         moved: Default::default(),
     });
     HOME.set(Some(home.clone()));
+    window::follow_command(home.app.window());
+    window::follow_command(home.companion.window());
     home.connect();
     home.connect_companion();
     home.connect_settings();

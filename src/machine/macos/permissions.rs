@@ -1,10 +1,13 @@
 //! What a person has to allow on a Mac before starfall can work, each asked for by its own name.
 use super::ax;
+use super::replace::ID;
 use super::run::show_page;
 use crate::machine::Permission;
 use objc2_application_services::{kAXTrustedCheckOptionPrompt, AXIsProcessTrustedWithOptions};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFString};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Answer {
@@ -49,7 +52,21 @@ pub fn show_sound() {
 
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
 
+/// A yes given to an earlier copy of starfall stays in the list, switched on, but no longer counts: the person would
+/// find everything allowed already and be stuck. It is taken out, so the system asks anew. Only once, as the yes they
+/// give now may be seen only when starfall opens again.
+fn forget_the_old_yes(service: &str, done: &AtomicBool) {
+    if !done.swap(true, SeqCst) {
+        let _ = Command::new("/usr/bin/tccutil").args(["reset", service, ID]).output();
+    }
+}
+
 fn ask_for_control() {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if ax::allowed() {
+        return;
+    }
+    forget_the_old_yes("Accessibility", &DONE);
     // The first time this makes the system add starfall to the list the person then sees.
     let options = unsafe {
         CFDictionary::<CFString, CFBoolean>::from_slices(&[kAXTrustedCheckOptionPrompt], &[CFBoolean::new(true)])
@@ -60,6 +77,11 @@ fn ask_for_control() {
 }
 
 fn ask_for_pictures() {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if CGPreflightScreenCaptureAccess() {
+        return;
+    }
+    forget_the_old_yes("ScreenCapture", &DONE);
     if !CGRequestScreenCaptureAccess() {
         show_page(&format!("{SETTINGS}ScreenCapture"))
     }

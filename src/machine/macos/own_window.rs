@@ -8,6 +8,8 @@ use objc2_app_kit::*;
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSObject};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::platform::{Key, WindowEvent};
+use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::LogicalPosition;
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
@@ -22,6 +24,17 @@ pub fn handle(w: &slint::Window) -> Option<Window> {
         }
         _ => None,
     }
+}
+
+/// A program for the clipboard or for dictation pastes with a V that only says Command is down. That key itself never
+/// comes, so a "v" would be written.
+pub fn follow_command(w: &slint::Window) {
+    w.on_winit_window_event(|w, event| {
+        if matches!(event, winit::event::WindowEvent::ModifiersChanged(m) if m.state().super_key()) {
+            w.dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() })
+        }
+        EventResult::Propagate
+    })
 }
 
 static OPEN: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
