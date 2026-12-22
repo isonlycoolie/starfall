@@ -64,6 +64,8 @@ windows = { version = "0.62.2", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Only to see the Command key of other programs. It may change with any version, so this one is pinned.
+slint = { version = "=1.19.1", default-features = false, features = ["unstable-winit-030"] }
 block2 = "0.6.2"
 dispatch2 = "0.3.1"
 objc2 = "0.6.5"
