@@ -1,5 +1,7 @@
 //! One worker: its own conversation, its own window, its own eyes.
-use super::{action::Action, direct::Early, long::*, pace::by_hand, plan::Plan, team::*, track::*, words::in_words};
+use super::{
+    action::Action, direct::Early, long::*, pace::by_hand, plan::Plan, role::Role, team::*, track::*, words::in_words,
+};
 use crate::brain::Brain;
 use crate::feed::{cut, in_menus, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
@@ -71,6 +73,12 @@ pub struct Worker {
     pub(super) asked_back: bool,
     /// Steps left were pointed out once already.
     pub(super) plan_checked: bool,
+    /// Which of the person's agents it is, and if the AI knows that. And which it was before.
+    pub(super) role: Option<Role>,
+    pub(super) introduced: bool,
+    pub(super) was: String,
+    /// What had been done when the job began.
+    pub(super) before_job: usize,
     pub report: Report,
 }
 
@@ -163,6 +171,10 @@ impl Worker {
             recent: VecDeque::new(),
             asked_back: false,
             plan_checked: false,
+            role: None,
+            introduced: true,
+            was: String::new(),
+            before_job: 0,
             report: Report::default(),
         })
     }
@@ -269,7 +281,10 @@ impl Worker {
         }
         // Some give up before they have tried anything. Once, they are told that they can.
         let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x)) if !x.is_empty());
-        if gave_up && !self.tried && self.report.actions == 0 {
+        let clarifies = matches!(&turn.end, Some(Action::Ask(_))) && self.may_clarify();
+        // Keeping what they said may be all there was to do.
+        let kept = turn.acts.iter().any(|l| l.starts_with("remember "));
+        if gave_up && !clarifies && !kept && !self.tried && self.report.actions == 0 {
             self.tried = true;
             return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
         }
@@ -283,7 +298,7 @@ impl Worker {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
         self.remember_done(&turn.acts);
-        if matches!(&turn.end, Some(Action::Ask(_))) && turn.failed.is_none() {
+        if matches!(&turn.end, Some(Action::Ask(_))) && !clarifies && turn.failed.is_none() {
             if let Some(back) = self.sends_back() {
                 return Ok(back + &*self.plan.header());
             }
@@ -400,6 +415,9 @@ impl Worker {
     pub(super) fn perform(&mut self, line: &str, a: &Action) -> Result<(), String> {
         if matches!(a, Action::Plan(_) | Action::Step(..)) {
             return self.keep_plan(a);
+        }
+        if matches!(a, Action::Remember(..)) {
+            return self.learn(a);
         }
         if let Action::Also(job) = a {
             if self.id != 1 {

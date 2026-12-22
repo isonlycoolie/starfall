@@ -1,7 +1,7 @@
 //! The thread that does the work, so the window never waits.
 use super::journal;
 use crate::brain::{Choice, Kind, Pool, Trouble};
-use crate::crew::{Event, Mail, Outcome, Report, Session, RULES};
+use crate::crew::{Event, Mail, Outcome, Report, Role, Session, RULES};
 use crate::hand::{person, Hand};
 use crate::machine::Point;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -13,7 +13,8 @@ use std::time::Duration;
 const GLIDE: Duration = Duration::from_millis(12);
 
 enum Order {
-    Ask(usize, String),
+    /// Its number, the words, and which of their agents does it.
+    Ask(usize, String, Option<Role>),
     Ahead(String),
     StartOver,
     /// Also if nothing about it changed: the person did something to make it work.
@@ -28,6 +29,8 @@ pub enum News {
     Aside(usize, String),
     /// Of a long job: steps done, of how many, and the one it is on, in the AI's words for the person.
     Plan(usize, usize, usize, String),
+    /// The agent keeps a line about the person; and all it knows now.
+    Learned(usize, String, Vec<String>),
     Ended(usize, Outcome, Report),
 }
 
@@ -51,9 +54,9 @@ impl Engine {
         std::thread::spawn(move || work(orders, choice, theirs, counts, tell, on_move));
         Engine { orders: send, mail, wanted }
     }
-    pub fn ask(&self, number: usize, words: String) {
+    pub fn ask(&self, number: usize, words: String, role: Option<Role>) {
         self.wanted.store(number, SeqCst);
-        let _ = self.orders.send(Order::Ask(number, words));
+        let _ = self.orders.send(Order::Ask(number, words, role));
     }
     /// They do not want it any more, also if it has not begun.
     pub fn forget(&self) {
@@ -104,6 +107,7 @@ struct Work {
     wanted: Arc<AtomicUsize>,
     session: Option<Session>,
     past: Vec<(String, String)>,
+    role: Option<Role>,
     /// The AI does not know the past yet.
     fresh: bool,
 }
@@ -122,6 +126,8 @@ fn journal_of(e: Event) -> Event {
             )
         }
         Event::Plan { worker, done, total, now } => format!("{worker} plan {done}/{total} {now}"),
+        // What is known about the person stays out of the log.
+        Event::Learned { notes, .. } => format!("1 keeps {} lines", notes.len()),
     });
     e
 }
@@ -144,6 +150,7 @@ impl Work {
             Event::Step { words, line, .. } if line.is_empty() => tell(News::Aside(asked.load(SeqCst), words)),
             Event::Step { words, .. } => tell(News::Step(asked.load(SeqCst), words)),
             Event::Plan { worker: 1, done, total, now } => tell(News::Plan(asked.load(SeqCst), done, total, now)),
+            Event::Learned { line, notes } => tell(News::Learned(asked.load(SeqCst), line, notes)),
             _ => {}
         };
         self.session = Some(Session::begin(self.pool.clone(), hand, self.mail.clone(), Box::new(steps))?);
@@ -166,7 +173,7 @@ impl Work {
         journal::write(&format!("job  {}", journal::told(words)));
         let earlier = if self.fresh { recall(&self.past) } else { String::new() };
         let Some(session) = &mut self.session else { return (Outcome::Stopped, Report::default()) };
-        let ended = session.ask(words, &earlier);
+        let ended = session.ask(words, &earlier, self.role.as_ref());
         let r = &ended.1;
         journal::write(&format!(
             "end  {:?} after {:.1}s, {} turns, {} actions",
@@ -212,8 +219,9 @@ impl Work {
     }
     fn take(&mut self, order: Order) {
         match order {
-            Order::Ask(number, _) if number != self.wanted.load(SeqCst) => {}
-            Order::Ask(number, words) => {
+            Order::Ask(number, ..) if number != self.wanted.load(SeqCst) => {}
+            Order::Ask(number, words, role) => {
+                self.role = role;
                 self.asked.store(number, SeqCst);
                 (self.tell)(News::Begun(number));
                 let (outcome, report) = safely(|| self.answer(words)).unwrap_or_else(|t| {
@@ -252,8 +260,8 @@ fn work(
     on_move: OnMove,
 ) {
     let pool = Pool::new(choice, &RULES, 1);
-    let (asked, session, past) = Default::default();
-    let mut work = Work { pool, mail, tell, on_move, asked, wanted, session, past, fresh: true };
+    let (asked, session, past, role) = Default::default();
+    let mut work = Work { pool, mail, tell, on_move, asked, wanted, session, past, role, fresh: true };
     work.prepare();
     orders.iter().for_each(|order| work.take(order))
 }

@@ -2,12 +2,21 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.1.9
+
+- Agents you work with: call Researcher, Writer or Designer with @, or make your own in Settings
+- An agent learns when you correct it, and goes on tomorrow where it stopped
+- No longer stuck on Allow on a Mac that had an earlier version
+- Paste works as soon as starfall opens, and in the small bar
+- You see and change all that an agent learned, and it asks before it sends
+
 ## 0.1.8
 
 - No longer closes by itself on a Mac when you ask for something
+- Never loses a request you send quickly, or just as it finishes the one before
 - Waits until a download, a save or a slow page has really finished
-- Marks exact words in a text, and scrolls straight to where it should be
 - A bolder logo, easier to see when it is small
+- Marks exact words in a text, and scrolls straight to where it should be
 - Goes through menus in one go, and reads long texts to the end
 - Notices when a click or your text landed in the wrong place, and says so
 
