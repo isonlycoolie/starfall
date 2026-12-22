@@ -168,6 +168,9 @@ impl ChatGpt {
 }
 
 impl Brain for ChatGpt {
+    fn ended(&mut self) -> bool {
+        self.pipe.ended()
+    }
     fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
         if self.pipe.owes {
             let _ = self.send("turn/interrupt", json!({"threadId": self.thread, "turnId": self.turn}))?;
