@@ -12,13 +12,14 @@ impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
         match a {
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
-            Action::Wait(words, _) if !worth_waiting_for(words) => {
+            Action::Wait(words, _) | Action::Gone(words, _) if !worth_waiting_for(words) => {
                 return Err(
                     "those are not words a program shows. Wait for words you expect, or pause with wait 500, then see"
                         .into(),
                 )
             }
             Action::Wait(words, patient) => return self.wait(words, *patient),
+            Action::Gone(words, patient) => return self.wait_gone(words, *patient),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
             Action::Open(name) => {
                 if let Some(out) = super::kept::listed(name) {
@@ -30,6 +31,11 @@ impl Worker {
                 return opened;
             }
             Action::Use(name) => return self.use_window(name),
+            Action::Press(t) => {
+                if let Some(steps) = self.way(t) {
+                    return steps.into_iter().try_for_each(|s| self.act(&Action::Press(Target::Name(s))));
+                }
+            }
             _ => {}
         }
         // Without a window, keys would land in whatever the person has in front. Only the system's own are safe.
@@ -81,6 +87,8 @@ impl Worker {
                 let (at, w) = (middle(frame(self.window)), self.window);
                 self.hand()?.scroll(at, *lines, w)?
             }
+            Action::ScrollTo(t, share) => self.scroll_to(t.as_ref(), *share)?,
+            Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
                 let risk = match a {

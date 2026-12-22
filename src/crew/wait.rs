@@ -1,6 +1,6 @@
 //! Waiting for a program: until it settles, or until something in particular comes.
 use super::worker::*;
-use crate::feed::{alternatives, Control, Kind, Reading};
+use crate::feed::{alternatives, Control, Filling, Kind, Reading};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{pid, title};
 use crate::machine::feed::{LATE, PATIENCE};
@@ -19,7 +19,7 @@ impl Worker {
         let mut last = self.before.as_ref().filter(|r| r.window == self.window).map(|r| r.controls.len());
         // A window never seen before may still be filling up.
         let calm = if last.is_some() { 40 } else { 100 };
-        let mut from = self.acted + LATE;
+        let (mut from, mut filling) = (self.acted + LATE, Filling::default());
         std::thread::sleep(from.saturating_duration_since(Instant::now()));
         loop {
             self.follow();
@@ -34,14 +34,21 @@ impl Worker {
             }
             let steady = r.still_true() || last.is_some_and(|n| n.abs_diff(r.controls.len()) <= 2);
             // A new window shows its frame first and its content a moment later.
-            let empty = last.is_none() && !self.known.has_met(r.window) && r.controls.len() < 12;
-            let arriving = r.arriving || (empty && start.elapsed() < ms(1200));
-            let longest = if r.arriving { ms(5000) } else { ms(1800) };
+            let new = !self.known.has_met(r.window);
+            // A page that was as empty before is drawn as a picture, such as a game: nothing is on its way.
+            let was_empty = self.before.as_ref().is_some_and(|b| b.window == r.window && b.arriving);
+            let arriving = if new { filling.goes_on(&r) } else { r.arriving && !was_empty };
+            let longest = match (arriving, new) {
+                (true, true) => LIMIT, // it says itself when it has been enough
+                (true, false) => ms(5000),
+                _ => ms(1800),
+            };
             if (steady && !arriving) || start.elapsed() > longest || self.began.elapsed() > LIMIT || person::stopped() {
+                self.bare = new && r.is_bare();
                 return Some(r);
             }
-            last = (!empty).then_some(r.controls.len());
-            nap(30);
+            last = Some(r.controls.len());
+            nap(if arriving { 100 } else { 30 });
             from = Instant::now()
         }
     }

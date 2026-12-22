@@ -1,4 +1,5 @@
 //! One control, the way the system holds it.
+use super::Limits;
 use crate::machine::{
     desktop::{frame, Window},
     feed::Element,
@@ -52,6 +53,8 @@ pub struct Control {
     pub name: String,
     pub value: String,
     pub state: &'static str,
+    /// There, but not to be used now.
+    pub disabled: bool,
     pub shortcut: String,
     pub help: String,
     pub out_of_view: bool,
@@ -90,6 +93,9 @@ impl Control {
         }
         point().ok_or("it is not on screen".into())
     }
+    pub(crate) fn is_silent(&self) -> bool {
+        self.name.is_empty() && self.value.is_empty()
+    }
     pub fn value_now(&self) -> String {
         self.el.value()
     }
@@ -99,12 +105,20 @@ impl Control {
     }
 }
 
-/// What is worth telling of a window, and whether it looks like a page that is still arriving.
-pub(crate) fn worth_telling(found: Vec<Control>) -> (Vec<Control>, bool) {
-    let arriving = found
-        .last()
-        .is_some_and(|c| c.kind == Kind::Doc && !c.out_of_view && c.rect.bottom - c.rect.top > 200 && !c.writable());
-    let silent = |c: &Control| c.name.is_empty() && c.value.is_empty();
-    let shown = |c: &Control| !(silent(c) && matches!(c.kind, Kind::Text | Kind::Area | Kind::Image));
-    (found.into_iter().filter(shown).collect(), arriving)
+/// What one look at a window gave.
+pub struct Found {
+    pub controls: Vec<Control>,
+    /// It looks like a page that is still arriving.
+    pub arriving: bool,
+    /// Some of it did not answer: what is missing may still be there.
+    pub partial: bool,
+}
+
+/// What is worth telling of a window.
+pub(crate) fn worth_telling(found: Vec<Control>, limits: &Limits) -> Found {
+    // Some tell their own buttons after the page, so what comes last says nothing about it.
+    let page = |c: &&Control| c.kind == Kind::Doc && !c.out_of_view && c.rect.bottom - c.rect.top > 200;
+    let arriving = limits.on_pages == 0 && found.iter().find(page).is_some_and(|c| !c.writable());
+    let shown = |c: &Control| !(c.is_silent() && matches!(c.kind, Kind::Text | Kind::Area | Kind::Image));
+    Found { controls: found.into_iter().filter(shown).collect(), arriving, partial: limits.partial }
 }

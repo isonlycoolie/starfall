@@ -62,7 +62,7 @@ impl Known {
             self.difference(id, c, describe(c, f), first, &mut page)
         }
         page.flush();
-        let gone = self.forget_all_but(&alive);
+        let gone = if self.sure(r.partial) { self.forget_all_but(&alive) } else { vec![] };
         match gone.len() {
             0 => {}
             1..=60 => page.lines.push(format!("- {}", gone.iter().map(usize::to_string).collect::<Vec<_>>().join(" "))),
@@ -82,6 +82,9 @@ impl Known {
             }
         }
         page.lines.extend(find.map(|words| matches_for(words, r, self)));
+        if r.partial {
+            page.lines.push("Not all of this window could be read: what is missing here may still be there".into())
+        }
         if page.lines.is_empty() {
             page.lines.push("nothing changed".into())
         }

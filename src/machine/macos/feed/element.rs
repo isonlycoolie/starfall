@@ -8,6 +8,9 @@ pub(crate) struct Element(pub Ax);
 
 const MOST_STEPS: usize = 40;
 
+/// What a box says that is only half ticked.
+pub(super) const MIXED: &str = "2";
+
 impl Element {
     /// Where it is now, if anywhere.
     pub fn rect(&self) -> Option<Rect> {
@@ -43,8 +46,9 @@ impl Element {
     pub fn writable(&self) -> bool {
         self.0.can_set("AXValue")
     }
+    /// None if it is neither.
     pub fn is_on(&self) -> Option<bool> {
-        self.0.yes("AXValue")
+        self.0.yes("AXValue").filter(|_| self.0.text("AXValue") != MIXED)
     }
     /// What a list shows as chosen.
     pub fn chosen(&self) -> String {

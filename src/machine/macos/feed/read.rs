@@ -1,20 +1,23 @@
 //! Reads a window, with one question for each control in it.
-use super::element::Element;
+use super::element::{Element, MIXED};
+use super::wake::{is_waking, wake};
 use super::words::{is_frame, is_list, is_nothing, kind, window_button};
-use crate::feed::{middle, worth_telling, Control, Kind};
+use crate::feed::{middle, worth_telling, Control, Found, Kind, Limits};
 use crate::machine::desktop::{element, family, frame, pid, Window};
 use crate::machine::system::{ax::*, Point, Rect};
 use crate::machine::{hooks, keys, until};
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType, Type};
-use std::collections::HashSet;
+use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType, Type};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
+use std::time::Duration;
 
 pub struct Reader;
 
 /// More than this is not a window any more but a list of everything.
 const MOST: usize = 6000;
+/// Nor is one that takes longer to say what is in it.
+const LONGEST: Duration = Duration::from_secs(5);
 /// Of a longer list only what is in view is read.
 const LONG: usize = 100;
 
@@ -80,20 +83,33 @@ impl Reader {
         Ax::be_patient();
         Ok(Reader)
     }
-    /// Everything in a window, and whether it looks like a page that is still arriving.
-    pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool), String> {
+    /// Everything in a window.
+    pub fn read(&self, w: Window) -> Result<Found, String> {
         wake(pid(w));
         let (mut found, root) = (vec![], root(w).ok_or("it does not say what is in it")?);
         let walk = Walk { window: w, view: frame(w), in_page: false };
         if root.role() != "AXMenu" {
             menu_bar(pid(w), &mut found)
         }
-        root.children().into_iter().for_each(|e| visit(e, walk, &mut found));
-        Ok(worth_telling(found))
+        let mut limits = Limits::new(LONGEST, 10 * MOST);
+        root.children().into_iter().for_each(|e| visit(e, walk, &mut limits, &mut found));
+        let waking = is_waking(pid(w), limits.on_pages > 0);
+        let told = worth_telling(found, &limits);
+        Ok(Found { arriving: told.arriving || waking, ..told })
     }
     /// Only what carries exactly this name.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>, String> {
-        Ok(self.read(w)?.0.into_iter().filter(|c| c.name == name).collect())
+        Ok(self.read(w)?.controls.into_iter().filter(|c| c.name == name).collect())
+    }
+    /// What the closed menus of its program hold. The system knows it without opening them.
+    pub(crate) fn menus(&self, w: Window) -> Vec<Control> {
+        let (mut bar, mut found) = (vec![], vec![]);
+        menu_bar(pid(w), &mut bar);
+        let walk = Walk { window: w, view: Rect::default(), in_page: false };
+        // Lists of fonts and services can be endless, and nobody waits long for a search.
+        let mut limits = Limits::new(Duration::from_millis(1500), 1500);
+        bar.iter().for_each(|c| below(&c.el.0, &c.name, walk, &mut limits, &mut found));
+        found
     }
     /// Something on a page that carries these words and can be used.
     pub(crate) fn usable_at(&self, page: &Control, words: &str) -> Option<Control> {
@@ -131,14 +147,6 @@ impl Reader {
             }
             e.rect().filter(|r| !r.is_empty()).map(middle)
         })?
-    }
-}
-
-/// Some programs describe their pages only once somebody asks for it.
-fn wake(pid: u32) {
-    static AWAKE: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
-    if AWAKE.lock().unwrap().get_or_insert_default().insert(pid) {
-        Ax::program(pid).set("AXManualAccessibility", CFBoolean::new(true));
     }
 }
 
@@ -180,10 +188,35 @@ fn menu_bar(pid: u32, found: &mut Vec<Control>) {
     }
 }
 
+/// What an item of a menu holds, open or not, each with the way to it as its name.
+fn below(item: &Ax, way: &str, walk: Walk, limits: &mut Limits, found: &mut Vec<Control>) {
+    for e in item.children().iter().filter(|e| e.role() == "AXMenu").flat_map(Ax::children) {
+        if !limits.count() {
+            return;
+        }
+        let Some(mut c) = e.facts(&WANTED).and_then(|f| control(&e, &f, walk)) else { continue };
+        c.name = format!("{way} > {}", c.name);
+        if limits.enter(&c.key) {
+            below(&e, &c.name, walk, limits, found);
+            limits.leave()
+        }
+        found.push(c)
+    }
+}
+
 /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is in view is
 /// walked; the rest is there as text.
-fn visit(e: Ax, walk: Walk, found: &mut Vec<Control>) {
-    let Some(f) = e.facts(&WANTED).filter(|_| found.len() < MOST) else { return };
+fn visit(e: Ax, walk: Walk, limits: &mut Limits, found: &mut Vec<Control>) {
+    // Most of what is walked is only there to hold something, and is not kept.
+    limits.partial |= found.len() >= MOST;
+    if found.len() >= MOST || !limits.count() {
+        return;
+    }
+    let Some(f) = e.facts(&WANTED) else {
+        // One that vanished meanwhile has no role any more.
+        limits.partial |= !e.role().is_empty();
+        return;
+    };
     let role = f.text(ROLE);
     if is_nothing(&role) {
         return;
@@ -194,15 +227,17 @@ fn visit(e: Ax, walk: Walk, found: &mut Vec<Control>) {
     let out_of_view = f.rect(PLACE, SIZE).is_some_and(|r| !r.is_empty() && r.common(&walk.view).is_empty());
     let (row, page) = (matches!(role.as_str(), "AXRow"), role == "AXWebArea");
     let silent = c.as_ref().is_some_and(|c| c.name.is_empty());
+    limits.on_pages += c.iter().filter(|c| walk.in_page && c.kind != Kind::Doc && !c.is_silent()).count();
     found.extend(c);
-    if whole || (walk.in_page && out_of_view) {
+    if whole || (walk.in_page && out_of_view) || !limits.enter(&key(&e)) {
         return;
     }
     let mut next = Walk { in_page: walk.in_page || page, ..walk };
     if let Some(r) = f.rect(PLACE, SIZE).filter(|_| is_frame(&role)) {
         next.view = walk.view.common(&r)
     }
-    inside(&e, &f, &role).into_iter().for_each(|e| visit(e, next, found));
+    inside(&e, &f, &role).into_iter().for_each(|e| visit(e, next, limits, found));
+    limits.leave();
     if row && silent {
         name_row(at, found)
     }
@@ -263,6 +298,7 @@ fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
         key: key(e),
         kind,
         state: state(f, kind, role == "AXDisclosureTriangle" || role == "AXMenuButton"),
+        disabled: f.yes(ENABLED) == Some(false),
         value: value.chars().take(20_000).collect(),
         shortcut: shortcut(f),
         help: if help == name { String::new() } else { help },
@@ -286,15 +322,15 @@ fn state(f: &Facts, kind: Kind, opens: bool) -> &'static str {
         return "on";
     }
     let on = f.yes(VALUE) == Some(true);
+    if kind == Kind::Check && f.text(VALUE) == MIXED {
+        return "mixed";
+    }
     if kind == Kind::Check {
         return if on { "on" } else { "off" };
     }
     let chosen = matches!(kind, Kind::Radio | Kind::Tab) && on;
     if chosen || f.yes(SELECTED) == Some(true) {
-        return "selected";
-    }
-    if f.yes(ENABLED) == Some(false) {
-        "disabled"
+        "selected"
     } else {
         ""
     }

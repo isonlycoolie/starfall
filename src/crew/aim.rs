@@ -1,9 +1,9 @@
 //! Finding what an action is about.
 use super::{action::Target, worker::*};
-use crate::feed::{Control, Kind};
+use crate::feed::{as_words, told_name, Control, Kind};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{family, frame, pid, Window};
-use crate::machine::Point;
+use crate::machine::{Point, Rect};
 use std::time::{Duration, Instant};
 
 pub(super) enum Aim {
@@ -11,18 +11,54 @@ pub(super) enum Aim {
     Point(Point),
 }
 
+/// How far a control's name is from the one asked for. None if it does not begin with it.
+fn distance(called: &str, name: &str) -> Option<(bool, bool)> {
+    let (called_low, low) = (as_words(called), as_words(told_name(name)));
+    called_low.starts_with(&low).then(|| (called != name, called_low != low))
+}
+
 /// The best control whose name begins with this: exact first, then in view.
 fn pick(all: &[Control], name: &str) -> Option<Control> {
-    let low = name.to_lowercase();
-    let usable = |c: &&Control| !c.kind.is_label() && c.state != "disabled";
-    let mut found: Vec<&Control> =
-        all.iter().filter(usable).filter(|c| c.name.to_lowercase().starts_with(&low)).collect();
-    found.sort_by_key(|c| (c.name != name, c.name.to_lowercase() != low, c.out_of_view));
+    let usable = |c: &&Control| !c.kind.is_label() && !c.disabled;
+    let mut found: Vec<_> = all.iter().filter(usable).filter_map(|c| Some((distance(&c.name, name)?, c))).collect();
+    found.sort_by_key(|(far, c)| (*far, c.out_of_view));
     // Something out of view may have no place yet; it gets one when it is brought into view.
-    found.into_iter().find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
+    found.into_iter().map(|(_, c)| c).find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
+}
+
+/// Where else a control can be pressed when something lies over its middle.
+fn quarters(r: Rect) -> [Point; 4] {
+    let (x, y) = ((r.right - r.left) / 4, (r.bottom - r.top) / 4);
+    let at = |x, y| Point { x, y };
+    [at(r.left + x, r.top + y), at(r.right - x, r.top + y), at(r.left + x, r.bottom - y), at(r.right - x, r.bottom - y)]
+}
+
+fn holds(r: &Rect, p: &Point) -> bool {
+    p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
+}
+
+/// Is this spot of a control taken by another one in it, such as the cross on a tab? A press there does something else.
+fn is_anothers(rect: &Rect, p: &Point, mut others: impl Iterator<Item = Rect>) -> bool {
+    let within =
+        |r: &Rect| r.left >= rect.left && r.right <= rect.right && r.top >= rect.top && r.bottom <= rect.bottom;
+    others.any(|r| r != *rect && within(&r) && holds(&r, p))
+}
+
+/// "File > Export > PDF": the presses that lead there.
+fn way(name: &str) -> Option<Vec<&str>> {
+    let steps: Vec<&str> = name.split(" > ").map(str::trim).collect();
+    (steps.len() > 1 && steps.iter().all(|s| !s.is_empty())).then_some(steps)
 }
 
 impl Worker {
+    /// The presses a name stands for, unless something is called exactly that.
+    pub(super) fn way(&self, t: &Target) -> Option<Vec<String>> {
+        let Target::Name(name) = t else { return None };
+        let steps = way(name)?;
+        let there = self.eye.latest().filter(|r| r.window == self.window);
+        let whole = there.is_some_and(|r| pick(&r.controls, name).is_some());
+        (!whole).then(|| steps.into_iter().map(String::from).collect())
+    }
     pub(super) fn aim(&mut self, t: &Target) -> Result<Aim, String> {
         match t {
             Target::Name(name) => self.named(name).map(|c| Aim::Control(Box::new(c))),
@@ -91,9 +127,47 @@ impl Worker {
             over = self.reader.covering(c, at);
             over.is_none() || person::stopped()
         });
-        match over {
-            None => c.place(),
-            Some(name) => Err(format!("{name:?} lies over it")),
-        }
+        let Some(name) = over else { return c.place() };
+        self.beside(c).ok_or(format!("{name:?} lies over it"))
+    }
+    /// A part of it that nothing lies over.
+    fn beside(&self, c: &Control) -> Option<Point> {
+        let r = self.eye.latest().filter(|r| r.window == self.window)?;
+        let (rect, window) = (c.rect_now()?, frame(c.window));
+        let others = || r.controls.iter().filter(|c| !c.kind.is_label()).map(|c| c.rect);
+        let free = |p: &Point| holds(&window, p) && !is_anothers(&rect, p, others());
+        quarters(rect).into_iter().filter(free).find(|p| self.reader.covering(c, *p).is_none())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_fits_as_it_was_told() {
+        assert_eq!(distance("Save", "Save"), Some((false, false)));
+        assert_eq!(distance("Save\u{a0}as", "save as"), Some((true, false)));
+        assert_eq!(distance("Save as", "Save"), Some((true, true)));
+        assert_eq!(distance("Do not save", "Save"), None);
+        let long = "a very long name ".repeat(10);
+        assert!(distance(&long, &crate::feed::cut(&long, 110)).is_some());
+    }
+
+    #[test]
+    fn a_way_through_menus_is_one_name() {
+        assert_eq!(way("File > Export > PDF"), Some(vec!["File", "Export", "PDF"]));
+        assert_eq!(way("Next >"), None);
+        assert_eq!(way("a>b"), None);
+    }
+
+    #[test]
+    fn other_places_are_inside_and_not_on_something_else() {
+        let tab = Rect { left: 100, top: 10, right: 300, bottom: 50 };
+        let cross = Rect { left: 240, top: 15, right: 260, bottom: 45 };
+        let places = quarters(tab);
+        assert!(places.iter().all(|p| holds(&tab, p)));
+        let free = places.iter().filter(|p| !is_anothers(&tab, p, [tab, cross].into_iter())).count();
+        assert_eq!(free, 2, "the cross takes the two on the right");
     }
 }
