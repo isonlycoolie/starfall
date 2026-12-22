@@ -26,6 +26,7 @@ function Written { # the place one writes in, not the title of the same words
   if ($e) { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { 'no field' } }
 function Open { Start-Process $exe; Start-Sleep 6 }
 function Log { Get-Content -Encoding utf8 "$Out\told.txt" -Raw }
+function Told($words) { Get-Content -Encoding utf8 "$Out\told.txt" | ConvertFrom-Json | Where-Object { $_.words -and $_.words.Contains($words) } | Select-Object -Last 1 -ExpandProperty told }
 
 Add-Type -Name M -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
 $has = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsValuePatternAvailableProperty, $true)
@@ -36,7 +37,7 @@ function Down($n) { $b = (Root).Current.BoundingRectangle; Point ($b.X + 60) ($b
 
 New-Item -ItemType Directory -Force $keep | Out-Null
 '{"plan":"api","picked":true,"agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","model":"pretend"}}' | Set-Content -Encoding ascii "$keep\settings.json"
-$ai = Start-Process node "$PSScriptRoot\..\ai.js $PSScriptRoot\said.txt 1234" -PassThru -NoNewWindow -RedirectStandardOutput "$Out\told.txt"
+$ai = Start-Process node "$PSScriptRoot\ai.js" -PassThru -NoNewWindow -RedirectStandardOutput "$Out\told.txt"
 Start-Sleep 2; Open; Shot 'opened'
 
 Set-Clipboard 'pasted words'; Keys '^v'; Is "Ctrl+V in the window: '$(Written)'" ((Written) -eq 'pasted words'); Shot 'pasted'
@@ -52,11 +53,18 @@ Is 'nobody can read them in the file' (-not ((Get-Content "$keep\agents.json" -R
 
 Stop-Process -Name starfall -Force; Start-Sleep 2; Open
 Keys '@Researcher~'; Shot 'later'; Is 'it goes on from today' ((Names) -contains 'Goes on from today')
-Keys 'go on~' 6000; $last = ((Log) -split 'TOLD')[-1]
+Keys 'go on~' 6000; $last = Told 'go on'
 Is 'it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 'it knows where it stopped' ($last -match 'LAST TIME')
 Is 'the number is not in it' (-not ($last -match '0712')); Open; Shot 'went-on'
 Press 'Without Researcher'; Keys 'and now you~' 6000; Is 'without it, it works as usual' ((Log) -match 'You are not Researcher any more'); Open
 
+Stop-Process -Name starfall -Force; Start-Sleep 2; Open; Keys '@Researcher~'; Press 'Goes on from today'; Shot 'anew'; Is 'it starts new' ((Names) -contains 'Starts new')
+$b = (Root).Current.BoundingRectangle; Click ($b.X + 120) ($b.Bottom - 88); Keys 'begin anew~' 6000; $last = Told 'begin anew'
+Is 'new, it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 'new, it has no last time' ($last -and $last -notmatch 'LAST TIME')
+Open; Keys 'slowly~' 5000; Shot 'bar-works'; Set-Clipboard 'from the bar'
+$c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'starfall companion')
+$bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c); if ($bar) { $b = $bar.Current.BoundingRectangle; Click ($b.X + $b.Width / 2) ($b.Bottom - 52) }
+Keys '^v' 1000; Shot 'bar-pasted'; Keys '~' 14000; Is 'pasted into the bar while it works' ([bool](Told 'from the bar')); Open
 Press 'Settings'; Shot 'settings'; Down 4; Shot 'settings-agents'
 Press 'Researcher'; Shot 'researcher'; Down 8; Shot 'researcher-learned'; Is 'it says where it stopped' ((Names) -contains 'Where it stopped')
 Press 'Back'; Down 6; Press 'Add an agent'; Shot 'add'; Press 'Empty'; Shot 'empty'
@@ -64,6 +72,7 @@ Set-Clipboard 'Bank'; $r = ((Root).FindAll('Descendants', $has) | Where-Object {
 Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Shot 'named'
 Press 'Back'; Down 6; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
 Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
+Open; Press 'Settings'; Down 6; Press 'Bank'; Down 8; Press 'Delete this agent'; Press 'Yes, delete it'; Start-Sleep 1; Shot 'deleted'; Down 6; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
 Is 'starfall is still there' ([bool](Get-Process starfall -ErrorAction SilentlyContinue))
 Get-Content -Encoding utf8 "$keep\log\*.txt" | Out-File -Encoding utf8 "$Out\log.txt"
 Stop-Process -Name starfall -Force; Stop-Process -Id $ai.Id

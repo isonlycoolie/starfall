@@ -25,3 +25,24 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: tried-windows, path: tried, retention-days: 3 }
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: agents-mac-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: agents-mac-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo build --profile dist --locked --bin starfall
+      - run: gh release download v0.1.8 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: mkdir /tmp/fixed && cp target/dist/starfall /tmp/fixed/ && bash scripts/try/agents/mac.sh tried
+        timeout-minutes: 12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-mac, path: tried, retention-days: 3 }
