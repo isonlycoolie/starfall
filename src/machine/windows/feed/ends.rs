@@ -99,3 +99,58 @@ impl Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::feed::Kind;
+    use std::sync::mpsc::channel;
+    use windows::core::{w, HSTRING};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+
+    /// A window of our own with sixty lines of text, that never takes the keyboard.
+    fn page() -> (Window, impl FnOnce()) {
+        let (tell, hear) = channel();
+        std::thread::spawn(move || unsafe {
+            let text: Vec<String> = (1..=60).map(|n| format!("This is line {n}.")).collect();
+            let ex = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            let made = CreateWindowExW(ex, w!("STATIC"), w!(""), WS_POPUP, 40, 40, 320, 200, None, None, None, None);
+            let (made, text) = (made.unwrap(), HSTRING::from(text.join("\r\n")));
+            let style = WS_CHILD | WS_VISIBLE | WS_VSCROLL | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL) as u32);
+            let (ex, on) = (WINDOW_EX_STYLE(0), Some(made));
+            CreateWindowExW(ex, w!("EDIT"), &text, style, 0, 0, 320, 200, on, None, None, None).unwrap();
+            let _ = ShowWindow(made, SW_SHOWNOACTIVATE);
+            tell.send(made.0 as isize).unwrap();
+            let mut m = MSG::default();
+            while IsWindow(Some(made)).as_bool() && GetMessageW(&mut m, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        });
+        let w = hear.recv().unwrap();
+        (w, move || drop(unsafe { PostMessageW(Some(hwnd(w)), WM_CLOSE, Default::default(), Default::default()) }))
+    }
+
+    #[test]
+    #[ignore = "needs a real Windows desktop"]
+    fn a_text_is_marked_and_scrolled_straight_to_where_it_should_be() {
+        let (w, close) = page();
+        let reader = Reader::new().unwrap();
+        let mut c = None;
+        until(3000, || {
+            let all = reader.read(w).map(|f| f.controls).unwrap_or_default();
+            c = all.into_iter().find(|c| matches!(c.kind, Kind::Doc | Kind::Field));
+            c.is_some()
+        });
+        let el = &c.as_ref().expect("the text is a control").el;
+        let marked = el.select("line 7.", Some("line 9."));
+        let twice = el.select("This is", None);
+        let none = el.select("line 99", None);
+        let down = reader.scroll_to(w, c.as_ref(), 100.0);
+        let up = reader.scroll_to(w, c.as_ref(), 0.0);
+        close();
+        assert_eq!(marked, Ok(()));
+        assert!(twice.unwrap_err().contains("more than once") && none.unwrap_err().contains("not in the text"));
+        assert!(down && up, "down {down}, up {up}");
+    }
+}
