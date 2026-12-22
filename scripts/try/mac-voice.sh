@@ -9,7 +9,7 @@ step "a long sentence"; speak "$(printf 'I would like to know how the weather is
 step "nobody speaks for a while"; sleep 25; alive; picture
 step "spoken again after that"; speak "Are you still there my friend?"; expect "end  " 60
 step "the microphone, on and off"; open "$app"; sleep 1; for _ in 1 2 3 4; do press "Stop listening"; sleep 1; press Speak; sleep 1; done; alive
-step "written while it listens"; ask "task 2, how much is it"; expect "end  Done..It is 56" 60; picture
+step "written while it listens"; ask "task 21, in writing"; expect "end  Done..Task 21" 60; picture
 step "the sound of the computer ends"; sudo killall coreaudiod; sleep 8; alive; picture
 step "ended while it listens"; open "$app"; sleep 1; osascript -e 'tell application "System Events" to keystroke "q" using command down'; sleep 4; quit=1
 finish

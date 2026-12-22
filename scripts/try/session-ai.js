@@ -11,17 +11,18 @@ const TASKS = {
   4: ['type "And this\\n"\nlook', 'done "Added."'],
   5: [...Array(30).fill("wait 3000\nlook"), 'done "Never stopped."'],
   6: ['ask "Which account should I sign in to?"', 'ask "Which account should I sign in to?"', 'done "Good choice."'],
-  7: ['open "Safari"\nwait "Safari|Start Page|Favourites|Favorites"\nkey "cmd+l"\ntype "https://example.com\\n"\nwait "Example Domain"\nscroll -3\nlook',
+  8: ['open "Safari"\nwait "Safari|Start Page|Favourites|Favorites"\nkey "cmd+l"\ntype "https://example.com\\n"\nwait "Example Domain"\nscroll -3\nlook',
     'done "The page is open."'],
-  8: ['open "Calculator"\nwait "Calculator"\nsee', 'press @60,60\nlook', 'done "I saw it."'],
-  18: [...Array(3).fill("wait 300\nlook"), 'done "' + "A long answer, with é, 日本語 and 🎉. ".repeat(60) + '"'],
-  9: ['plan "Open the calculator" "Clear it"\nopen "Calculator"\nstep 1 done\nlook', 'key "esc"\nstep 2 done\ndone "Both steps are done."'],
+  9: ['open "Calculator"\nwait "Calculator"\nsee', 'press @60,60\nlook', 'done "I saw it."'],
+  7: [...Array(3).fill("wait 300\nlook"), 'done "' + "A long answer, with é, 日本語 and 🎉. ".repeat(60) + '"'],
+  10: ['plan "Open the calculator" "Clear it"\nopen "Calculator"\nstep 1 done\nlook', 'key "esc"\nstep 2 done\ndone "Both steps are done."'],
 };
 let task = 0, part = 0;
 function answer(told) {
   const newest = Math.max(0, ...[...told.matchAll(/\btask (\d+)/gi)].map((m) => +m[1]));
   if (newest > task) [task, part] = [newest, 0];
   if (task >= 100) return "wait 30\nlook\n"; // over and over, until they stop it
+  if (task === 27 || task === 47) return 'done "' + "A long answer, with é, 日本語 and 🎉. ".repeat(60) + '"\n';
   const parts = TASKS[task] ?? [`done "Task ${task} is done."`];
   return parts[Math.min(part++, parts.length - 1)] + "\n"; // told to say it again, it does
 }

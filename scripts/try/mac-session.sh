@@ -2,7 +2,7 @@
 # A long visit to starfall on a Mac, with the app people download: many requests, waits, stops, windows coming and going.
 # When it closes itself the report is kept, it is opened again, and the visit goes on: so all faults show in one run.
 cd "$(dirname "$0")/../.."
-out="$PWD/${1:?where to}"; how="${2:?claude, codex, service, new, signed-out, image, other, many, race or voice}"
+out="$PWD/${1:?where to}"; how="${2:?claude, codex, service, new, signed-out, image, other, many, race, quick or voice}"
 app=/Applications/starfall.app; bin="$HOME/.local/bin"
 home="$HOME/Library/Application Support/starfall"
 mkdir -p "$out" "$home" "$bin"
@@ -62,26 +62,36 @@ if [ "$how" = many ]; then
   done
   size; finish
 fi
+if [ "$how" = quick ]; then
+  # Somebody who does not wait: right after a short answer, and right after a very long one.
+  for round in 1 2; do
+    step "three requests after a short answer, $round"; ask "task $((round * 20)), first"; expect "end  " 40; sleep 4
+    for n in 1 2 3; do ask "task $((round * 20 + n)), quickly" 0.2; done; sleep 8; picture; echo "taken: $(said | grep -c "job  task $((round * 20))\|job  task $((round * 20 + 1))\|job  task $((round * 20 + 2))\|job  task $((round * 20 + 3))") of 4"
+    step "three requests after a long answer, $round"; ask "task $((round * 20 + 7)), long"; expect "end  " 40; sleep 4
+    for n in 11 12 13; do ask "task $((round * 20 + n)), quickly" 0.2; done; sleep 8; picture; echo "taken: $(said | grep -c "job  task $((round * 20 + 7))\|job  task $((round * 20 + 11))\|job  task $((round * 20 + 12))\|job  task $((round * 20 + 13))") of 4"
+  done
+  finish
+fi
 step "first request"; ask "task 1, say hello"; expect "end  Done..Hello" 40; picture
 step "a job in the calculator"; ask "task 2, how much is it"; expect "end  Done..It is 56" 60; picture
 step "more is said while it works"; ask "task 3, make some notes"; sleep 6; ask "task 4, one more line"; expect "end  " 80; picture
 step "stopped with escape"; ask "task 5, take very long"; sleep 7; picture; key 53; expect "end  Stopped" 20
 step "stopped with its button"; ask "task 5, take very long"; sleep 5; press Stop; expect "end  Stopped" 20
 step "it asks, they answer"; ask "task 6, paint it"; expect "end  Asks" 40; picture; sleep 3; type_in "blue"; expect "end  Done" 40
-step "a very long request, and a long answer"; ask "task 18, $(printf 'please read all of this and more. %.0s' $(seq 25))"; expect "end  Done" 60; picture
+step "a very long request, and a long answer"; ask "task 7, $(printf 'please read all of this and more. %.0s' $(seq 25))"; expect "end  Done" 60; picture
 [ "$how" = image ] && finish
-step "a page in the browser"; ask "task 7, show me the page"; expect "end  " 80; picture
-step "a picture of a window"; ask "task 8, look at it"; expect "end  " 80; picture
-step "a job with a plan"; ask "task 9, in two steps"; expect "end  Done" 60
-step "nothing for a while"; sleep 30; ask "task 10, still there"; expect "end  Done" 40
+step "a page in the browser"; ask "task 8, show me the page"; expect "end  " 80; picture
+step "a picture of a window"; ask "task 9, look at it"; expect "end  " 80; picture
+step "a job with a plan"; ask "task 10, in two steps"; expect "end  Done" 60
+step "nothing for a while"; sleep 30; ask "task 11, still there"; expect "end  Done" 40
 step "the shortcut, many times"; for _ in 1 2 3 4 5 6 7 8 9 10; do shortcut; sleep 0.3; done; sleep 2; alive
-step "three requests at once"; for n in 11 12 13; do ask "task $n, quickly" 0.2; done; expect "end  " 60; sleep 5
-step "opened and closed while it works"; ask "task 14, slowly"; for _ in 1 2 3 4; do open "$app"; sleep 0.6; press Close; done; expect "end  " 60
+step "three requests at once"; for n in 12 13 14; do ask "task $n, quickly" 0.2; done; expect "end  " 60; sleep 5
+step "opened and closed while it works"; ask "task 15, slowly"; for _ in 1 2 3 4; do open "$app"; sleep 0.6; press Close; done; expect "end  " 60
 step "its settings"; open "$app"; sleep 1; press Settings; sleep 2; picture; press "Falling star"; press "Pictures"; press Back; sleep 1; press "Model and thinking"; sleep 1; key 53; alive
-step "a new conversation"; open "$app"; sleep 1; press "New conversation"; ask "task 15, begin anew"; expect "end  Done" 40
-step "its AI ends in the middle"; ask "task 16, go"; sleep 0.4; pkill -f "session-ai|bin/claude"; sleep 12; picture
+step "a new conversation"; open "$app"; sleep 1; press "New conversation"; ask "task 16, begin anew"; expect "end  Done" 40
+step "its AI ends in the middle"; ask "task 17, go"; sleep 0.4; pkill -f "session-ai|bin/claude"; sleep 12; picture
 [ "$how" = service ] && { node scripts/try/session-ai.js serve 1234 & sleep 2; }
-ask "task 17, once more"; expect "end  Done" 60
+ask "task 18, once more"; expect "end  Done" 60
 step "it listens"; open "$app"; sleep 1; press Speak; sleep 6; picture; press "Stop listening"; sleep 2; alive
 step "ended by the person"; open "$app"; sleep 1; osascript -e 'tell application "System Events" to keystroke "q" using command down'; sleep 4; quit=1
 finish

@@ -11,7 +11,7 @@ for what in front under field front under field; do
   open --env RUST_BACKTRACE=1 --env STARFALL_ASKS=$what --stderr "$out/said-$n.txt" "$app"; sleep 8; press ""
   end=$((SECONDS + 35))
   while [ $SECONDS -lt $end ] && running; do
-    osascript -e 'tell application "System Events" to keystroke "all these letters change the window "'
+    perl -e 'alarm 10; exec @ARGV' osascript -e 'tell application "System Events" to keystroke "all these letters change the window "'
   done
   if running; then answers && note "- $what: still there, $(tail -1 "$out/said-$n.txt")" || fault "$what: it does not answer"
   else note "- $what: CLOSED ITSELF, $(grep asked "$out/said-$n.txt" | tail -1), $(grep -m1 -A1 "panicked at" "$out/said-$n.txt" | tr '\n' ' ' | grep -o 'subclass.*')"; faults=$((faults + 1)); fi
