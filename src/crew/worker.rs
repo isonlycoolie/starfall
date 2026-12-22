@@ -283,7 +283,7 @@ impl Worker {
                 return Ok(left + &*self.plan.header() + &*self.state(None, false));
             }
         }
-        let (mut join, mut find, mut see, mut watch) = (false, None, None, None);
+        let (mut join, mut find, mut read, mut see, mut watch) = (false, None, None, None, None);
         match turn.end {
             Some(Action::Ask(question)) => {
                 self.team.consent.lock().unwrap().question(&question);
@@ -297,11 +297,15 @@ impl Worker {
             }
             Some(Action::Done(_) | Action::Join) => join = true,
             Some(Action::Find(words)) => find = Some(words),
+            Some(Action::Read(t, from)) => read = Some((t, from)),
             Some(Action::See(part)) => see = Some(part),
             Some(Action::Watch(plan)) => watch = Some(plan),
             _ => {}
         }
         let mut text = self.state(find.as_deref(), join);
+        if let Some((t, from)) = read.filter(|_| turn.failed.is_none() && self.window != 0) {
+            text += &self.read(t.as_ref(), &from)
+        }
         if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
             text += &self.see(&part)
         }

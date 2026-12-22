@@ -82,6 +82,8 @@ impl Worker {
                 let (at, w) = (middle(frame(self.window)), self.window);
                 self.hand()?.scroll(at, *lines, w)?
             }
+            Action::ScrollTo(t, share) => self.scroll_to(t.as_ref(), *share)?,
+            Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
                 let risk = match a {
