@@ -32,6 +32,19 @@ pub fn unlock(text: &str) -> Option<String> {
     }
 }
 
+fn agents() -> String {
+    account().replace("own key", "agents")
+}
+/// The person's agents, all in one text.
+pub fn lock_all(text: &str) -> Option<String> {
+    set_generic_password(SERVICE, &agents(), text.as_bytes()).ok()?;
+    Some(THERE.into())
+}
+pub fn unlock_all(text: &str) -> Option<String> {
+    let kept = || String::from_utf8(get_generic_password(SERVICE, &agents()).ok()?).ok();
+    (text == THERE).then(kept)?
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

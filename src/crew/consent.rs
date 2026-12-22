@@ -137,12 +137,14 @@ pub(super) struct Consent {
     granted: HashSet<Risk>,
     /// What the question they were asked last is about.
     asked: Vec<Risk>,
+    /// Every single thing that goes out or away needs a yes of its own.
+    strict: bool,
 }
 
 impl Consent {
     /// A new job: what was agreed to before counts no more.
-    pub fn begin(&mut self, job: &str) {
-        *self = Consent { said: words(job), ..Default::default() }
+    pub fn begin(&mut self, job: &str, strict: bool) {
+        *self = Consent { said: words(job), strict, ..Default::default() }
     }
     /// They said more.
     pub fn hear(&mut self, more: &str) {
@@ -169,11 +171,11 @@ impl Consent {
     }
     /// Money needs a yes of its own every time, however the job was put.
     pub fn allows(&self, risk: Risk) -> bool {
-        self.granted.contains(&risk) || (risk != Pay && asked_for(&self.said, risk))
+        self.granted.contains(&risk) || (risk != Pay && !self.strict && asked_for(&self.said, risk))
     }
     pub fn used(&mut self, risk: Risk) {
-        if risk == Pay {
-            self.granted.remove(&Pay);
+        if risk == Pay || self.strict {
+            self.granted.remove(&risk);
         }
     }
 }
@@ -184,7 +186,7 @@ mod tests {
 
     fn job(words: &str) -> Consent {
         let mut c = Consent::default();
-        c.begin(words);
+        c.begin(words, false);
         c
     }
 
@@ -249,7 +251,18 @@ mod tests {
     #[test]
     fn a_new_job_starts_without_any_consent() {
         let mut c = job("send it");
-        c.begin("write another one");
+        c.begin("write another one", false);
+        assert!(!c.allows(Send));
+    }
+    #[test]
+    fn a_strict_agent_asks_before_each_one() {
+        let mut c = Consent::default();
+        c.begin("answer the mail and send it", true);
+        assert!(!c.allows(Send));
+        c.ask_about(Send);
+        c.answer("yes");
+        assert!(c.allows(Send));
+        c.used(Send);
         assert!(!c.allows(Send));
     }
 }

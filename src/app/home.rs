@@ -1,4 +1,5 @@
 //! Puts the parts together: what the person does, and what they see.
+use super::agents::Helpers;
 use super::companion::Spoken;
 use super::connect::{Connecting, Health};
 use super::drawing;
@@ -35,6 +36,9 @@ const LONG: Duration = Duration::from_secs(40);
 /// The last job should have let go by now.
 const STUCK: Duration = Duration::from_secs(25);
 
+/// Until our window is looked for again.
+const SOON: Duration = Duration::from_millis(50);
+
 /// The two places one can write in.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Spot {
@@ -55,6 +59,7 @@ pub(super) struct Home {
     pub updating: Updating,
     pub connecting: Connecting,
     pub helping: Helping,
+    pub helpers: Helpers,
     pub said: Rc<VecModel<Message>>,
     /// What they asked last.
     asking: RefCell<String>,
@@ -138,6 +143,7 @@ fn run() -> Result<(), slint::PlatformError> {
         updating: Default::default(),
         connecting: Default::default(),
         helping: Default::default(),
+        helpers: Default::default(),
         said,
         began: Default::default(),
         taken: Default::default(),
@@ -149,12 +155,15 @@ fn run() -> Result<(), slint::PlatformError> {
         moved: Default::default(),
     });
     HOME.set(Some(home.clone()));
+    window::follow_command(home.app.window());
+    window::follow_command(home.companion.window());
     home.connect();
     home.connect_companion();
     home.connect_settings();
     home.connect_permissions();
     home.connect_updates();
     home.connect_helping();
+    home.connect_agents();
     home.connect_listening();
     home.refresh_settings();
     home.connect_connecting();
@@ -216,6 +225,7 @@ impl Home {
                 h.stop();
                 h.engine.start_over();
                 h.said.clear();
+                h.leave_agent();
                 h.forget_trouble();
                 h.hide_companion();
                 h.app.invoke_take_keyboard()
@@ -243,7 +253,20 @@ impl Home {
         self.app.window().set_minimized(false);
         let _ = self.app.show();
         self.fit(!self.seen.replace(true));
-        let Some(w) = self.handle(Spot::Window) else { return };
+        self.come_forward()
+    }
+    /// In front, with the keyboard where one writes. The system makes our window only once we run, so the first time
+    /// it is not there yet.
+    fn come_forward(&self) {
+        let Some(w) = self.handle(Spot::Window) else {
+            return Timer::single_shot(SOON, || {
+                on_window(|h| {
+                    if h.app.window().is_visible() {
+                        h.come_forward()
+                    }
+                })
+            });
+        };
         OURS[0].store(w, SeqCst);
         window::bring_forward(w);
         if self.app.get_page() != Page::Home {
@@ -301,10 +324,12 @@ impl Home {
         if words.is_empty() {
             return;
         }
-        self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
+        let job = self.take_call(words);
         self.app.set_words("".into());
         self.companion.set_words("".into());
-        self.begin(words)
+        let Some(job) = job else { return };
+        self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
+        self.begin(&job)
     }
     pub fn begin(&self, words: &str) {
         self.set_step(THINKING.into());
@@ -314,7 +339,7 @@ impl Home {
             self.asked.set(self.asked.get() + 1);
             self.engine.left();
             self.forget_trouble();
-            self.engine.ask(self.asked.get(), words.into());
+            self.engine.ask(self.asked.get(), words.into(), self.agent_begins());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.taken.set(false);
@@ -349,7 +374,7 @@ impl Home {
         *self.began.borrow_mut() = Some((self.asked.get(), began));
         self.taken.set(true);
         self.set_step(THINKING.into());
-        self.engine.ask(self.asked.get(), self.asking.borrow().clone())
+        self.engine.ask(self.asked.get(), self.asking.borrow().clone(), self.agent_role())
     }
     fn hear(&self, news: News) {
         // Word of a question that was stopped may still come while the next one runs.
@@ -369,6 +394,10 @@ impl Home {
                 if self.aim.borrow().is_empty() {
                     self.set_step(words.into())
                 }
+            }
+            News::Learned(of, line, notes) if now == Some(of) => {
+                self.set_step("I'll remember that".into());
+                self.agent_learned(line, notes)
             }
             News::Aside(of, words) if now == Some(of) => self.set_step(words.into()),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
@@ -401,6 +430,15 @@ impl Home {
         }
         self.set_busy(false);
         self.set_step("".into());
+        let said = match &outcome {
+            Outcome::Done(x) | Outcome::Asks(x) => x.clone(),
+            // The step it was on is where the next time begins.
+            Outcome::Stopped | Outcome::Failed(_) => format!("(stopped before the end) {}", self.aim.borrow()),
+        };
+        let note = self.agent_ended(&self.asking.borrow(), &said);
+        if matches!(outcome, Outcome::Failed(_)) && !note.is_empty() {
+            self.said.push(Message { note: note.as_str().into(), ..Default::default() })
+        }
         let text = match outcome {
             Outcome::Done(x) | Outcome::Asks(x) => x,
             Outcome::Stopped => "Stopped.".into(),
@@ -410,7 +448,7 @@ impl Home {
             // Words that were not meant for us.
             return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
         }
-        self.said.push(Message { text: text.clone().into(), ..Default::default() });
+        self.said.push(Message { text: text.clone().into(), note: note.into(), ..Default::default() });
         self.tuck_away(text.chars().count());
         self.say(text, asks)
     }

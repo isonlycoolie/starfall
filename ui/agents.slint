@@ -1,0 +1,267 @@
+import { Theme } from "theme.slint";
+import { Field as Line, Icon, IconButton, Icons, Switch, TextButton, Words } from "parts.slint";
+import { Field } from "field.slint";
+import { Card, Row, Rule, Title } from "cards.slint";
+
+export struct AgentRow {
+    id: int,
+    name: string,
+    // The letter it is known by.
+    first: string,
+    about: string,
+}
+
+export component Badge inherits Rectangle {
+    in property <string> letter;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: Theme.pressed;
+    Words { text: root.letter; font-size: 12px; font-weight: 500; }
+}
+
+component Entry inherits Rectangle {
+    in property <AgentRow> agent;
+    in property <length> side: 16px;
+    callback clicked;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.agent.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Badge { letter: root.agent.first; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Words { text: root.agent.name; overflow: elide; }
+            if root.agent.about != "": Words {
+                text: root.agent.about;
+                color: Theme.faint;
+                font-size: Theme.small;
+                overflow: elide;
+            }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// In settings: everyone there is, and a way to add one.
+export component AgentList inherits VerticalLayout {
+    in property <[AgentRow]> agents;
+    in property <[string]> ready;
+    callback open(int);
+    callback add(int);
+    property <bool> adding;
+    spacing: 10px;
+    Title { text: "Agents"; }
+    Card {
+        for a[i] in root.agents: VerticalLayout {
+            if i > 0: Rule { }
+            Entry { height: 56px; agent: a; clicked => { root.open(a.id); } }
+        }
+        if root.agents.length > 0: Rule { }
+        Row {
+            name: root.adding ? "Begin with" : "";
+            note: root.adding ? "" : "Call one with @ and its name. It learns how you like things done.";
+            HorizontalLayout {
+                spacing: 8px;
+                if !root.adding: TextButton { text: "Add an agent"; clicked => { root.adding = true; } }
+                for name[i] in root.adding ? root.ready : []: TextButton {
+                    text: name;
+                    clicked => { root.adding = false; root.add(i); }
+                }
+            }
+        }
+    }
+}
+
+// Over the place one writes in, while "@" is being written.
+export component Suggested inherits Rectangle {
+    in property <[AgentRow]> agents;
+    callback choose(int);
+    height: 12px + 46px * min(root.agents.length, 5);
+    background: Theme.menu;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shade;
+    Flickable {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 12px;
+        content-height: 46px * root.agents.length;
+        VerticalLayout {
+            for a in root.agents: Entry {
+                height: 46px;
+                side: 10px;
+                border-radius: 9px;
+                agent: a;
+                clicked => { root.choose(a.id); }
+            }
+        }
+    }
+}
+
+// Who the next words are for, and if it goes on where it stopped.
+export component Chosen inherits HorizontalLayout {
+    in property <string> name;
+    // When it stopped, as "yesterday". Empty if there is nothing to go on from.
+    in property <string> stopped;
+    in property <bool> anew;
+    callback leave;
+    callback set-anew(bool);
+    spacing: 6px;
+    Rectangle {
+        border-radius: 9px;
+        background: Theme.hover;
+        HorizontalLayout {
+            padding-left: 10px;
+            spacing: 2px;
+            Words { text: "@" + root.name; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    width: 26px;
+                    height: 26px;
+                    icon: Icons.close;
+                    icon-size: 12px;
+                    label: "Without " + root.name;
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+    }
+    if root.stopped != "": Rectangle {
+        border-radius: 9px;
+        background: way.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: root.anew ? "Starts new" : "Goes on from " + root.stopped;
+        accessible-action-default => { root.set-anew(!root.anew); }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Words {
+                text: root.anew ? "Starts new" : "Goes on from " + root.stopped;
+                color: Theme.soft;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+        way := TouchArea { mouse-cursor: pointer; clicked => { root.set-anew(!root.anew); } }
+    }
+}
+
+component Label inherits Words { color: Theme.soft; font-size: Theme.small; }
+
+// One agent: who it is, and what it knows.
+export component AgentPage inherits Rectangle {
+    in-out property <string> name;
+    in-out property <string> does;
+    in-out property <string> places;
+    in property <bool> asks;
+    // What it can already, if it is one of ours.
+    in property <string> craft;
+    in property <[string]> notes;
+    in property <string> last;
+    callback changed-by-hand;
+    callback set-asks(bool);
+    callback change-note(int, string);
+    callback forget-note(int);
+    callback forget-last;
+    callback delete;
+    property <bool> sure;
+
+    Flickable {
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: 80px;
+            padding-right: 80px;
+            padding-top: 4px;
+            padding-bottom: 32px;
+            spacing: 10px;
+            Words { text: root.name == "" ? "Agent" : root.name; font-size: Theme.title; font-weight: 500; overflow: elide; }
+            Words {
+                text: root.craft != "" ? root.craft + ". How to do that well comes with starfall." : "Say who it is once, then call it with @ and its name.";
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 4px; }
+
+            Label { text: "Name"; }
+            Line { hint: "Name"; text <=> root.name; changed-by-hand => { root.changed-by-hand(); } }
+            Label { text: root.craft != "" ? "What it should know about your work" : "What it does, and how"; }
+            Rectangle {
+                height: does.wanted + 22px;
+                border-radius: 10px;
+                background: Theme.canvas;
+                border-width: 1px;
+                border-color: does.has-focus ? Theme.focus : Theme.edge;
+                does := Field {
+                    x: 12px;
+                    y: 11px;
+                    width: parent.width - 20px;
+                    height: self.wanted;
+                    lines: 8;
+                    breaks: true;
+                    font-size: 13px;
+                    label: "What it does";
+                    hint: root.craft != "" ? "We are a small bakery in Arusha. Write to customers as a friend." : "Answer customers' mail and WhatsApp. Look the order up in our system first. Be polite and short.";
+                    text <=> root.does;
+                    written => { if self.has-focus { root.changed-by-hand(); } }
+                }
+            }
+            Label { text: "Works in"; }
+            Line { hint: "Outlook, WhatsApp, our-system.com"; text <=> root.places; changed-by-hand => { root.changed-by-hand(); } }
+            Rectangle { height: 4px; }
+            Card {
+                Row {
+                    name: "Ask before sending";
+                    note: "Every message, post or form waits for your yes";
+                    Switch { on: root.asks; label: "Ask before sending"; flip => { root.set-asks(!root.asks); } }
+                }
+            }
+            Rectangle { height: 6px; }
+
+            Title { text: "What it learned"; }
+            Card {
+                if root.notes.length == 0: Row { note: "Nothing yet. Correct it while you work, and it keeps that here."; }
+                for note[i] in root.notes: HorizontalLayout {
+                    padding: 8px;
+                    padding-left: 12px;
+                    spacing: 8px;
+                    Line { horizontal-stretch: 1; hint: "What it should know"; text: note; changed-by-hand(line) => { root.change-note(i, line); } }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.close; icon-size: 14px; label: "Forget this"; clicked => { root.forget-note(i); } }
+                    }
+                }
+            }
+            if root.last != "": Rectangle { height: 6px; }
+            if root.last != "": Title { text: "Where it stopped"; }
+            if root.last != "": Card {
+                Row { note: root.last; TextButton { text: "Forget"; clicked => { root.forget-last(); } } }
+            }
+            Rectangle { height: 6px; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                TextButton {
+                    text: root.sure ? "Yes, delete it" : "Delete this agent";
+                    strong: root.sure;
+                    clicked => { if root.sure { root.delete(); } else { root.sure = true; } }
+                }
+                if root.sure: TextButton { text: "Keep it"; clicked => { root.sure = false; } }
+            }
+        }
+    }
+}

@@ -15,20 +15,24 @@ export component Field inherits Rectangle {
     // It grows up to this many lines.
     in property <int> lines: 6;
     in property <bool> enabled: true;
+    // Enter starts a new line, as in a letter.
+    in property <bool> breaks;
     out property <bool> has-focus: input.has-focus;
     out property <length> line: root.font-size * 1.21;
     // How tall it would like to be.
-    out property <length> wanted: clamp(root.written ? input.preferred-height : root.hears ? hearing.preferred-height : hint.preferred-height, root.line, root.line * root.lines);
+    out property <length> wanted: clamp(root.filled ? input.preferred-height : root.hears ? hearing.preferred-height : hint.preferred-height, root.line, root.line * root.lines);
     callback send(string);
     callback leave;
+    callback written(string);
     public function take-keyboard() { input.focus(); }
+    public function paste() { input.paste(); }
     // Writing goes on after what is there already.
     public function go-on() {
         input.focus();
         input.set-selection-offsets(1000000, 1000000);
     }
 
-    property <bool> written: input.text != "" || input.preedit-text != "";
+    property <bool> filled: input.text != "" || input.preedit-text != "";
     property <bool> hears: root.hearing.length > 0;
     property <length> whole: max(root.height, input.preferred-height);
     property <length> cursor;
@@ -36,12 +40,13 @@ export component Field inherits Rectangle {
         area.content-y = clamp(area.content-y, root.height - root.cursor - root.line, -root.cursor);
         area.content-y = clamp(area.content-y, root.height - root.whole, 0px);
     }
+    changed text => { root.written(root.text); }
     changed height => { root.follow(); }
     changed whole => { root.follow(); }
     clip: true;
 
     hint := Words {
-        visible: !root.written && !root.hears;
+        visible: !root.filled && !root.hears;
         x: 0;
         y: 0;
         width: root.width - 8px;
@@ -51,7 +56,7 @@ export component Field inherits Rectangle {
         font-size: root.font-size;
     }
     hearing := Hearing {
-        visible: !root.written;
+        visible: !root.filled;
         x: 0;
         // The newest words stay in view.
         y: min(0px, root.height - self.preferred-height);
@@ -90,15 +95,19 @@ export component Field inherits Rectangle {
                     root.leave();
                     return accept;
                 }
-                if event.text == Key.Return && !event.modifiers.shift {
+                if event.text == Key.Return && !event.modifiers.shift && !root.breaks {
                     root.send(self.text);
+                    return accept;
+                }
+                if event.text == Key.Insert && event.modifiers.shift {
+                    self.paste();
                     return accept;
                 }
                 reject
             }
         }
     }
-    if root.written && root.whole > root.height + 1px: Rectangle {
+    if root.filled && root.whole > root.height + 1px: Rectangle {
         x: parent.width - 3px;
         y: -area.content-y / root.whole * root.height;
         width: 3px;

@@ -1,5 +1,5 @@
 //! One conversation with the person, like a chat. What it knows ends with it.
-use super::{team::*, worker::Worker};
+use super::{role::Role, team::*, worker::Worker};
 use crate::brain::{Brain, Pool};
 use crate::hand::{person, Hand};
 use crate::machine::desktop::{programs, visible};
@@ -54,9 +54,11 @@ impl Session {
         }
         self.brain.as_mut().map_or(Outcome::Stopped, |b| self.worker.run(b, job))
     }
-    /// A job, or a reply to what the last one asked. `earlier` is what an AI that is new to it must know.
-    pub fn ask(&mut self, text: &str, earlier: &str) -> (Outcome, Report) {
+    /// A job, or a reply to what the last one asked. `earlier` is what an AI that is new to it must know, and `role`
+    /// which of the person's agents does it.
+    pub fn ask(&mut self, text: &str, earlier: &str, role: Option<&Role>) -> (Outcome, Report) {
         self.look_around();
+        self.worker.work_as(role);
         let (start, before) = (Instant::now(), self.worker.report);
         // A reply belongs to the one who asked.
         let simple = if self.asked {
@@ -64,11 +66,14 @@ impl Session {
             self.worker.reply(text);
             None
         } else {
-            self.team.consent.lock().unwrap().begin(text);
+            self.team.consent.lock().unwrap().begin(text, role.is_some_and(|r| r.asks));
             self.worker.new_job(text);
             self.worker.directly(text)
         };
-        let outcome = simple.unwrap_or_else(|| self.think(&format!("{text}{earlier}")));
+        let outcome = simple.unwrap_or_else(|| {
+            let role = self.worker.introduce();
+            self.think(&format!("{text}{earlier}{role}"))
+        });
         self.asked = matches!(outcome, Outcome::Asks(_));
         // The administrator helper lasts for one job.
         if !self.asked {

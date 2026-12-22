@@ -63,7 +63,12 @@ impl Home {
         app.on_go_connect(|i| on_window(move |h| h.show_settings(i as usize)));
         app.on_page_changed(|| {
             on_window(|h| {
-                if h.app.get_page() == Page::Settings {
+                let page = h.app.get_page();
+                h.agents_page_changed(page);
+                if page == Page::Home {
+                    h.app.invoke_take_keyboard()
+                }
+                if page == Page::Settings {
                     h.look_for_ai(false);
                     h.check_voice()
                 }
