@@ -1,7 +1,7 @@
 //! starfall from the command line.
 use starfall::brain::{Choice, Plan, Pool, Server};
 use starfall::crew::{Event, Outcome, Session, RULES};
-use starfall::feed::{Known, Reader, Watch};
+use starfall::feed::{Filling, Known, Reader, Watch};
 use starfall::hand::Hand;
 use starfall::machine::desktop::{family, open, programs, title, use_real_pixels};
 use starfall::sight::Sight;
@@ -101,7 +101,13 @@ fn see(name: &str, file: &str) {
 
 fn state(name: &str) {
     for w in open().into_iter().filter(|w| title(*w).contains(name)) {
-        let Some(r) = Watch::start().since(w, Instant::now()) else { continue };
+        let (eye, mut filling, start) = (Watch::start(), Filling::default(), Instant::now());
+        let Some(mut r) = eye.since(w, start) else { continue };
+        while filling.goes_on(&r) {
+            std::thread::sleep(Duration::from_millis(100));
+            r = eye.since(w, Instant::now()).unwrap_or(r)
+        }
+        println!("filled after {:?}", start.elapsed());
         println!("{} controls in {:?}\n{}", r.controls.len(), r.took, Known::default().state(&r, None))
     }
 }

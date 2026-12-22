@@ -26,6 +26,8 @@ pub struct Worker {
     /// When the last action ended, and the window as it was before it.
     pub(super) acted: Instant,
     pub(super) before: Option<Arc<Reading>>,
+    /// Its window is new and had next to nothing in it when it was read.
+    pub(super) bare: bool,
     pub(super) typed: Typed,
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
@@ -129,6 +131,7 @@ impl Worker {
             began: Instant::now(),
             acted: Instant::now(),
             before: None,
+            bare: false,
             typed: Typed::default(),
             coming: None,
             lent: HashSet::new(),
@@ -351,6 +354,9 @@ impl Worker {
         } else if !self.known.has_met(r.window) && self.team.theirs.lock().unwrap().contains(&r.window) {
             self.lent.insert(r.window);
             notes += "This window was open before the job and may hold the person's own work: do not change that unless the job is about it. open \"App\" gives a fresh window.\n"
+        }
+        if std::mem::take(&mut self.bare) {
+            notes += "There is next to nothing in this window so far. If it is still loading, wait for words you expect in it; if it is drawn as one picture, see it.\n"
         }
         let lost = self.lost(&r);
         notes + &*self.known.state(&r, find) + &*lost
