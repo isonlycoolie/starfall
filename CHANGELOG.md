@@ -5,9 +5,10 @@ starfall shows the points of a version when it offers it, so each is one short l
 ## 0.1.8
 
 - No longer closes by itself on a Mac when you ask for something
+- Never loses a request you send quickly, or just as it finishes the one before
 - Waits until a download, a save or a slow page has really finished
-- Marks exact words in a text, and scrolls straight to where it should be
 - A bolder logo, easier to see when it is small
+- Marks exact words in a text, and scrolls straight to where it should be
 - Goes through menus in one go, and reads long texts to the end
 - Notices when a click or your text landed in the wrong place, and says so
 
