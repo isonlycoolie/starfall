@@ -1,86 +1,21 @@
 name: mac first request
-# Opens the released Mac app as a person would, uses it for a while, and shows the crash reports if it closes itself.
-# It builds nothing and may only read, so it cannot touch a release.
+# Follows the pointer through menus on a real Windows computer. It may only read, so it cannot touch a release.
 on:
   push:
     branches: [test/mac-first-request]
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - run: cargo build --profile dist --locked --bins
-      - run: cp target/dist/starfall target/dist/starfall-cli .
-      - uses: actions/upload-artifact@v4
-        with: { name: fixed, path: "starfall*", retention-days: 3 }
-      - run: bash scripts/try/new/mac.sh tried target/dist/starfall-cli
-        timeout-minutes: 8
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: tried-mac-new, path: tried, retention-days: 3 }
-  stress:
-    strategy:
-      fail-fast: false
-      matrix: { ref: ["${{ github.sha }}"] }
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false, ref: "${{ matrix.ref }}", path: app }
-      - run: gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
-        env: { GH_TOKEN: "${{ github.token }}" }
-      - run: python3 scripts/try/stress.py app
-      - run: cargo build --profile dist --locked --bin starfall
-        working-directory: app
-      - run: mkdir /tmp/fixed && cp app/target/dist/starfall /tmp/fixed/ && bash scripts/try/mac-stress.sh tried
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "tried-stress-${{ matrix.ref }}", path: tried, retention-days: 3 }
-  windows:
+  menus:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: cargo build --profile dist --locked --bins
+      - run: python scripts/try/probe/trace-menus.py .
+      - run: cargo build --release --locked --bin starfall-cli
       - shell: powershell
-        run: ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
-      - shell: powershell
-        run: ./scripts/try/windows.ps1 tried-before
-      - run: cargo test --profile dist --locked --lib -- --include-ignored a_text_is_marked a_page_that
-        continue-on-error: true
+        run: ./scripts/try/probe/menus.ps1 "$PWD\tried" target\release\starfall-cli.exe
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: tried-windows, path: "tried*", retention-days: 3 }
-  ask:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15]
-        how: [quick, race, claude, codex, new, other, voice]
-        app: [fixed]
-        include:
-          - { os: macos-15, how: image, app: fixed }
-          - { os: macos-26, how: many, app: fixed }
-          - { os: macos-15, how: service, app: fixed }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - run: gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
-        env: { GH_TOKEN: "${{ github.token }}" }
-      - if: matrix.app == 'fixed'
-        uses: actions/download-artifact@v4
-        with: { name: fixed, path: /tmp/fixed }
-      - run: bash scripts/try/mac-session.sh tried ${{ matrix.how }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "tried-${{ matrix.os }}-${{ matrix.how }}-${{ matrix.app }}", path: tried, retention-days: 3 }
+        with: { name: tried-menus, path: tried, retention-days: 3 }
