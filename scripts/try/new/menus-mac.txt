@@ -1,0 +1,35 @@
+open "TextEdit"
+wait "TextEdit|Open|Untitled"
+key "cmd+n"
+wait "Untitled"
+type "Dear Asha, the green tractors are here"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+press "Format > Font > Bold"
+look
+---
+press "Format > Text > Center"
+look
+---
+press "Edit > Find > Find Next"
+look
+---
+done "Tried."

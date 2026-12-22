@@ -9,7 +9,11 @@ func find(_ e: AXUIElement, _ depth: Int, _ fits: (AXUIElement) -> Bool) -> AXUI
 }
 let app = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == (CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "com.apple.Safari") }!
 let top = AXUIElementCreateApplication(app.processIdentifier)
-let web = find(top, 0) { get($0, "AXRole") as? String == "AXWebArea" }!
+var page: AXUIElement?
+for _ in 0..<20 { AXUIElementSetAttributeValue(top, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+  page = find(top, 0) { get($0, "AXRole") as? String == "AXWebArea" && find($0, 0) { (get($0, "AXValue") as? String ?? "").hasPrefix("Marked") } != nil }
+  if page != nil { break }; sleep(1) }
+guard let web = page else { print("no page:", get(top, "AXWindows") ?? "no windows" as CFString); exit(0) }
 func header() -> String { get(find(web, 0) { (get($0, "AXValue") as? String ?? "").hasPrefix("Marked") }!, "AXValue") as? String ?? "?" }
 var names: CFArray?; AXUIElementCopyParameterizedAttributeNames(web, &names); print("the page answers", names ?? [] as CFArray)
 for words in ["blue elephants dance", "Part 60 of"] {

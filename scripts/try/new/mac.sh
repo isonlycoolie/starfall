@@ -8,3 +8,6 @@ sleep 2; open -a "${3:-Safari}" http://127.0.0.1:8000/page.html; sleep 8
 ( sleep 150; kill $job 2>/dev/null ) & wait $job
 cat "$out/job.txt"; screencapture -x "$out/after.png"
 echo "== told"; cut -c1-1500 "$out/told.txt" | head -400
+echo "== menus, again and again"; pkill -x TextEdit; sleep 1
+node scripts/try/ai.js scripts/try/new/menus-mac.txt 1235 > "$out/told-menus.txt" 2>&1 & sleep 1
+"$cli" go --at http://127.0.0.1:1235/v1 -m pretend "try menus" 2>&1 | grep -v "first word"; screencapture -x "$out/menus.png"

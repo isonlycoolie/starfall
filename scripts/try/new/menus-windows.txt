@@ -1,0 +1,33 @@
+open "Notepad"
+wait "Untitled"
+type "Dear Asha, the green tractors are here"
+look
+---
+press "View > Zoom > Zoom In"
+look
+---
+press "View > Status Bar"
+look
+---
+press "Format > Word Wrap"
+look
+---
+press "View > Zoom > Zoom In"
+look
+---
+press "View > Status Bar"
+look
+---
+press "Format > Word Wrap"
+look
+---
+press "View > Zoom > Zoom In"
+look
+---
+press "View > Status Bar"
+look
+---
+press "Format > Word Wrap"
+look
+---
+done "Tried."

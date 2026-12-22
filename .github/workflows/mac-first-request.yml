@@ -7,52 +7,75 @@ on:
 permissions:
   contents: read
 jobs:
-  words-windows:
-    runs-on: windows-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - run: ./scripts/try/probe/marks.ps1
-        shell: powershell
-  words-mac:
+  build:
     runs-on: macos-15
-    timeout-minutes: 8
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: |
-          (cd scripts/try/new && python3 -m http.server 8000 >/dev/null 2>&1) &
-          sleep 1; open -a Safari http://127.0.0.1:8000/page.html; sleep 8; swift scripts/try/probe/marks.swift
-          open -a "Google Chrome" --args --no-first-run --force-renderer-accessibility http://127.0.0.1:8000/page.html; sleep 12; swift scripts/try/probe/marks.swift com.google.Chrome
-  menus:
-    strategy:
-      fail-fast: false
-      matrix: { os: [windows-latest, macos-15] }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    defaults: { run: { shell: bash } }
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - run: python3 scripts/try/probe/trace.py . || python scripts/try/probe/trace.py .
-      - run: cargo build --release --locked --bins
-      - run: |
-          system=$([ "$RUNNER_OS" = macOS ] && echo mac || echo windows)
-          node scripts/try/ai.js scripts/try/probe/menu-$system.txt 1234 > told.txt & sleep 2
-          ./target/release/starfall-cli go --at http://127.0.0.1:1234/v1 -m pretend "try everything" 2>&1; echo "== told"; grep -v "^- " told.txt | cut -c1-300
-      - run: mkdir -p out && cp target/release/starfall out/ && cp target/release/starfall-cli out/
-        if: runner.os == 'macOS'
+      - run: cargo build --profile dist --locked --bins
+      - run: cp target/dist/starfall target/dist/starfall-cli .
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
-        with: { name: fixed, path: out, retention-days: 3 }
-  quick:
-    needs: menus
+        with: { name: fixed, path: "starfall*", retention-days: 3 }
+      - run: bash scripts/try/new/mac.sh tried target/dist/starfall-cli
+        timeout-minutes: 8
+      - run: swift scripts/try/probe/marks.swift
+        continue-on-error: true
+        timeout-minutes: 3
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-mac-new, path: tried, retention-days: 3 }
+  stress:
     strategy:
       fail-fast: false
-      matrix: { app: [fixed, released] }
+      matrix: { ref: [v0.1.7, "${{ github.sha }}"] }
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}", path: app }
+      - run: gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: python3 scripts/try/stress.py app
+      - run: cargo build --profile dist --locked --bin starfall
+        working-directory: app
+      - run: mkdir /tmp/fixed && cp app/target/dist/starfall /tmp/fixed/ && bash scripts/try/mac-stress.sh tried
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "tried-stress-${{ matrix.ref }}", path: tried, retention-days: 3 }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: cargo build --profile dist --locked --bins
+      - shell: powershell
+        run: ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
+      - shell: powershell
+        run: ./scripts/try/windows.ps1 tried-before
+      - run: cargo test --profile dist --locked --lib -- --include-ignored a_text_is_marked a_page_that
+        continue-on-error: true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-windows, path: "tried*", retention-days: 3 }
+  ask:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+        how: [race, voice, claude, codex, new, other, quick]
+        app: [fixed]
+        include:
+          - { os: macos-15, how: quick, app: released }
+          - { os: macos-15, how: image, app: fixed }
+          - { os: macos-26, how: many, app: fixed }
+          - { os: macos-15, how: service, app: fixed }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
@@ -61,7 +84,7 @@ jobs:
       - if: matrix.app == 'fixed'
         uses: actions/download-artifact@v4
         with: { name: fixed, path: /tmp/fixed }
-      - run: bash scripts/try/mac-session.sh tried quick
+      - run: bash scripts/try/mac-session.sh tried ${{ matrix.how }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "tried-quick-${{ matrix.app }}", path: tried, retention-days: 3 }
+        with: { name: "tried-${{ matrix.os }}-${{ matrix.how }}-${{ matrix.app }}", path: tried, retention-days: 3 }

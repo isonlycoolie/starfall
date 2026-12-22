@@ -27,6 +27,10 @@ select "Begin marking here" to "stop marking there"
 wait "stop marking there" 5s
 look
 ---
+select "Part 88 of the long story"
+wait "Marked: Part 88 of the long story" 5s
+look
+---
 read "Part 60"
 ---
 open "Notepad"
@@ -39,6 +43,7 @@ type "red tractors"
 look
 ---
 press "View > Zoom > Zoom In"
+wait "110%" 3s
 look
 ---
 read
