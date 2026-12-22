@@ -7,12 +7,27 @@ on:
 permissions:
   contents: read
 jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: cargo build --profile dist --locked --bin starfall
+      - uses: actions/upload-artifact@v4
+        with: { name: fixed, path: target/dist/starfall, retention-days: 3 }
   ask:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [macos-26, macos-15]
-        how: [voice, new, codex, image, other, many]
+        how: [race, voice, new, codex, claude, other]
+        app: [fixed]
+        include:
+          - { os: macos-26, how: race, app: released }
+          - { os: macos-15, how: race, app: released }
+          - { os: macos-15, how: image, app: fixed }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -20,7 +35,10 @@ jobs:
         with: { persist-credentials: false }
       - run: gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
         env: { GH_TOKEN: "${{ github.token }}" }
+      - if: matrix.app == 'fixed'
+        uses: actions/download-artifact@v4
+        with: { name: fixed, path: /tmp/fixed }
       - run: bash scripts/try/mac-session.sh tried ${{ matrix.how }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "tried-${{ matrix.os }}-${{ matrix.how }}", path: tried, retention-days: 3 }
+        with: { name: "tried-${{ matrix.os }}-${{ matrix.how }}-${{ matrix.app }}", path: tried, retention-days: 3 }
