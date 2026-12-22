@@ -8,8 +8,13 @@ $job = Start-Process $Cli 'go --at http://127.0.0.1:1234/v1 -m pretend "try ever
 if (-not $job.WaitForExit(150000)) { $job.Kill() }
 Get-Content -Encoding utf8 "$Out\job.txt"
 Write-Host '== told'; Get-Content -Encoding utf8 "$Out\told.txt" -TotalCount 400
-Write-Host '== menus, again and again'; Stop-Process -Name notepad -Force
-$again = Start-Process node "$PSScriptRoot\..\ai.js $PSScriptRoot\menus-windows.txt 1235" -PassThru -NoNewWindow -RedirectStandardOutput "$Out\told-menus.txt"; Start-Sleep 1
-& $Cli go --at http://127.0.0.1:1235/v1 -m pretend 'try menus' | Select-String -NotMatch 'first word'
-Stop-Process -Id $ai.Id, $page.Id, $again.Id
+foreach ($round in 1..4) {
+  Write-Host "== menus, again and again, $round"; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue
+  $port = 1234 + $round
+  $again = Start-Process node "$PSScriptRoot\..\ai.js $PSScriptRoot\menus-windows.txt $port" -PassThru -NoNewWindow -RedirectStandardOutput "$Out\told-menus-$round.txt"; Start-Sleep 1
+  & $Cli go --at "http://127.0.0.1:$port/v1" -m pretend 'try menus' | Select-String -NotMatch 'first word'
+  Stop-Process -Id $again.Id
+  if (Get-Process | Where-Object { $_.MainWindowTitle -match 'bing|help' }) { Write-Host '- FAULT: it opened the help page' }
+}
+Stop-Process -Id $ai.Id, $page.Id
 exit 0
