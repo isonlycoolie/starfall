@@ -3,17 +3,22 @@ use super::Control;
 use crate::machine::desktop::Window;
 use std::collections::{HashMap, HashSet};
 
+/// So many partial readings in a row keep what they do not show.
+const MOST_UNSURE: usize = 3;
+
 pub struct Known {
     ids: HashMap<Vec<i32>, usize>,
     controls: Vec<Option<Control>>,
     told: Vec<String>,
     met: HashSet<Window>,
+    /// Partial readings in a row.
+    unsure: usize,
 }
 
 impl Default for Known {
     /// Ids start at 1.
     fn default() -> Known {
-        Known { ids: HashMap::new(), controls: vec![None], told: vec![String::new()], met: HashSet::new() }
+        Known { ids: HashMap::new(), controls: vec![None], told: vec![String::new()], met: HashSet::new(), unsure: 0 }
     }
 }
 
@@ -50,6 +55,11 @@ impl Known {
     pub(super) fn tell(&mut self, id: usize, line: String) {
         self.told[id] = line
     }
+    /// Whether what is missing from this reading counts as gone. A part that never answers must not keep everything.
+    pub(super) fn sure(&mut self, partial: bool) -> bool {
+        self.unsure = if partial { self.unsure + 1 } else { 0 };
+        self.unsure == 0 || self.unsure > MOST_UNSURE
+    }
     /// Forgets everything not alive, and returns the ids the AI had heard of.
     pub(super) fn forget_all_but(&mut self, alive: &HashSet<usize>) -> Vec<usize> {
         let mut gone = vec![];
@@ -65,5 +75,19 @@ impl Known {
             }
         }
         gone
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_that_did_not_answer_is_not_gone_at_once() {
+        let mut k = Known::default();
+        assert!(k.sure(false));
+        assert!((0..MOST_UNSURE).all(|_| !k.sure(true)));
+        assert!(k.sure(true), "it never answers");
+        assert!(k.sure(false) && !k.sure(true), "counted anew after a whole reading");
     }
 }
