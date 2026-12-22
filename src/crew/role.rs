@@ -131,3 +131,63 @@ impl Worker {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bank() -> Role {
+        Role { name: "Bank".into(), how: "Answer mail.".into(), asks: true, ..Role::default() }
+    }
+
+    #[test]
+    fn it_is_told_who_it_is_what_it_learned_and_where_it_stopped() {
+        let mut r = Role { places: "Outlook".into(), last: "they: mail\nyou: two wait".into(), ..bank() };
+        r.learn(None, "Reply in Swahili").unwrap();
+        let told = r.told();
+        for part in [
+            "YOU WORK AS Bank",
+            "HOW YOU WORK\nAnswer mail.",
+            "needs it: Outlook",
+            SHOW,
+            "1. Reply in Swahili",
+            "two wait",
+        ] {
+            assert!(told.contains(part), "{part}\n{told}");
+        }
+        assert!(!Role { asks: false, ..bank() }.told().contains(SHOW));
+    }
+    #[test]
+    fn a_line_is_kept_changed_and_forgotten_by_its_number() {
+        let mut r = bank();
+        r.learn(None, "Reply  in\nSwahili").unwrap();
+        r.learn(None, "reply in swahili").unwrap();
+        r.learn(None, "Branch name first").unwrap();
+        r.learn(Some(1), "").unwrap();
+        r.learn(Some(2), "Branch name last").unwrap();
+        assert_eq!(r.kept(), ["Branch name last"]);
+        assert!(r.told().contains("2. Branch name last") && r.learn(Some(3), "x").is_err());
+    }
+    #[test]
+    fn nothing_private_is_kept_and_not_too_much() {
+        let mut r = bank();
+        for no in [
+            "Call 0712 345 678",
+            "Card 4111-1111",
+            "The password is moon",
+            "Write to asha@bank.co.tz",
+            &"a".repeat(161),
+        ] {
+            assert!(r.learn(None, no).is_err(), "{no}");
+        }
+        for ok in ["Reports are due on day 5", "The branch is @Mlimani", "Limit is 500,000 shillings"] {
+            assert!(r.learn(None, ok).is_ok(), "{ok}");
+        }
+        (0..MOST - 3).for_each(|i| r.learn(None, &format!("line {i}")).unwrap());
+        assert!(r.learn(None, "one more").is_err());
+    }
+    #[test]
+    fn it_is_the_same_one_wherever_it_stopped() {
+        let other = Role { last: "somewhere".into(), notes: vec![String::new()], ..bank() };
+        assert!(bank().is(&other) && !bank().is(&Role { asks: false, ..bank() }));
+    }
+}
