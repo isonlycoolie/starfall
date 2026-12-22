@@ -7,7 +7,7 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::Ordering::SeqCst;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The same numbers as in companion.slint: the window, and the room around the card for its shadow.
 const SIZE: (f32, f32) = (468.0, 390.0);
@@ -15,18 +15,29 @@ const ROOM: f32 = 24.0;
 /// The card takes this long to change its shape.
 const CHANGING: Duration = Duration::from_millis(300);
 const LETTERS: Duration = Duration::from_millis(16);
+const LONGEST: Duration = Duration::from_secs(2);
 
 /// Words on their way to the screen.
 #[derive(Default)]
 pub struct Spoken {
     words: RefCell<String>,
-    shown: Cell<usize>,
+    began: Cell<Option<Instant>>,
     letters: Timer,
     shape: Timer,
     /// The part of the window that exists.
     part: Cell<Rect>,
     /// Which of our windows the system moves right now.
     pub dragged: Cell<Option<Spot>>,
+}
+
+/// How many of so many letters stand there by now: half a second and a bit for a sentence, two seconds at most for a
+/// page. By the clock, so a slow computer writes in larger pieces and is not kept busy.
+fn written(all: usize, since: Duration) -> usize {
+    let whole = (LETTERS * all as u32 / 2).min(LONGEST);
+    if since >= whole {
+        return all;
+    }
+    (all as f64 * since.as_secs_f64() / whole.as_secs_f64()) as usize
 }
 
 impl Home {
@@ -82,7 +93,7 @@ impl Home {
         self.refresh_mood();
         self.appear();
         *self.spoken.words.borrow_mut() = words;
-        self.spoken.shown.set(0);
+        self.spoken.began.set(Some(Instant::now()));
         self.spoken.letters.start(TimerMode::Repeated, LETTERS, || on_window(|h| h.more_letters()));
         // Never takes the keyboard from someone who is typing elsewhere.
         if asks && !person::active_within(1200) {
@@ -96,10 +107,8 @@ impl Home {
     fn more_letters(&self) {
         let words = self.spoken.words.borrow();
         let all = words.chars().count();
-        // Half a second and a bit for a sentence, two seconds at most for a page.
-        let step = (all / 120).max(2);
-        let shown = (self.spoken.shown.get() + step).min(all);
-        self.spoken.shown.set(shown);
+        let since = self.spoken.began.get().map_or(LONGEST, |b| b.elapsed());
+        let shown = written(all, since);
         self.companion.set_said(words.chars().take(shown).collect::<String>().into());
         if shown == all {
             self.spoken.letters.stop()
@@ -164,5 +173,20 @@ impl Home {
                 self.save()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letters_come_by_the_clock_however_slow_the_computer() {
+        let ms = Duration::from_millis;
+        assert_eq!(written(100, ms(400)), 50);
+        assert_eq!(written(100, ms(800)), 100);
+        assert_eq!(written(4000, ms(1000)), 2000);
+        assert_eq!(written(4000, ms(9000)), 4000);
+        assert_eq!(written(0, ms(0)), 0);
     }
 }
