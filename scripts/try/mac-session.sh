@@ -25,7 +25,12 @@ elif [ "$how" != new ]; then echo '{"agreed":true}'; fi > "$home/settings.json"
 if [ "$how" = new ]; then
   rm "$home/settings.json"
   step "opened for the very first time"; start; picture
-  step "allowed while it is open"; press Allow; allow; sleep 5; picture; press Start; sleep 2; alive
+  step "allowed while it is open"; press Allow; sleep 2; picture; allow; sleep 5; press Start; sleep 2; alive
+  if ! grep -q '"agreed": true' "$home/settings.json"; then
+    # macOS did not tell it, so the person opens it once more.
+    step "opened again after it was allowed"; pkill -x starfall; sleep 2; start; picture; press Start; sleep 2; picture
+    grep -q '"agreed": true' "$home/settings.json" || fault "it does not begin"
+  fi
 else
   allow; [ "$how" = voice ] || allow_more
   step "opened"; start; press "" ; picture
