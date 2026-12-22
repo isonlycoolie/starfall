@@ -51,6 +51,7 @@ pub fn when_opened_again(open: impl Fn() + Send + Sync + 'static) {
     let _ = OPEN.set(Box::new(open));
     // After the system has set its own way of answering.
     main_thread::soon(|_| unsafe {
+        main_thread::runs();
         let door: Retained<Door> = msg_send![Door::class(), new];
         let manager = NSAppleEventManager::sharedAppleEventManager();
         let (class, again) = (u32::from_be_bytes(*b"aevt"), u32::from_be_bytes(*b"rapp"));

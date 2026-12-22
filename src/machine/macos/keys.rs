@@ -141,7 +141,7 @@ static WRITTEN: Mutex<String> = Mutex::new(String::new());
 /// take in every letter first.
 fn taken_in() -> Result<(), String> {
     let written = std::mem::take(&mut *WRITTEN.lock().unwrap()).to_lowercase();
-    let field = Ax::everything().one("AXFocusedUIElement");
+    let field = Ax::in_front().and_then(|p| p.one("AXFocusedUIElement"));
     let Some(field) = field.filter(|f| matches!(f.role().as_str(), "AXTextField" | "AXComboBox")) else {
         return Ok(());
     };

@@ -33,7 +33,7 @@ impl Reader {
     fn over(&self, c: &Control, at: Point) -> Option<String> {
         let us = std::process::id();
         // Our own mark lets clicks through while the hand works, but still answers for its place.
-        let there = Ax::everything().at(at).filter(|e| e.pid() != us).or_else(|| Ax::program(c.el.0.pid()).at(at))?;
+        let there = Ax::under(at).filter(|e| e.pid() != us).or_else(|| Ax::program(c.el.0.pid()).at(at))?;
         if there.pid() != c.el.0.pid() {
             return Some(name(&there));
         }
