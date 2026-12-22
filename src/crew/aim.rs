@@ -76,24 +76,36 @@ impl Worker {
         let there = self.eye.latest().filter(|r| r.window == self.window);
         let before: Vec<_> = there.iter().flat_map(|r| &r.controls).map(|c| (c.name.clone(), c.rect)).collect();
         self.on_menu = false;
-        for step in steps {
+        for (n, step) in steps.iter().enumerate() {
+            let press = Action::Press(Target::Name(step.clone()));
             self.behind = self.on_menu.then(|| before.clone());
-            let pressed = self.act(&Action::Press(Target::Name(step)));
+            let mut pressed = self.act(&press);
+            // Right after a menu closed, the system can swallow the press that should open the next.
+            if n == 1 && pressed.is_err() && self.unopened && !person::stopped() {
+                self.behind = None;
+                self.act(&Action::Press(Target::Name(steps[0].clone())))?;
+                self.behind = Some(before.clone());
+                pressed = self.act(&press);
+            }
             self.behind = None;
             pressed?
         }
+        // That the menu closed is not yet what came of it.
+        self.before = there;
         Ok(())
     }
     /// An item of the menu that is open, as soon as it is there.
     fn item(&mut self, name: &str, behind: &[(String, Rect)]) -> Result<Control, String> {
-        let (mut found, mut all) = (None, vec![]);
+        let (mut found, mut all, start) = (None, vec![], Instant::now());
+        self.unopened = false;
         until(2500, || {
             self.follow();
             let Some(r) = self.eye.since(self.window, self.acted) else { return person::stopped() };
             let is_new = |c: &&Control| !behind.iter().any(|(n, r)| *n == c.name && *r == c.rect);
             all = r.controls.iter().filter(|c| c.kind == Kind::Menu).filter(is_new).cloned().collect();
             found = all.iter().find(|c| same_item(&c.name, name) && !c.disabled).cloned();
-            found.is_some() || person::stopped()
+            self.unopened = all.is_empty() && start.elapsed() > Duration::from_millis(900);
+            found.is_some() || self.unopened || person::stopped()
         });
         found.or_else(|| pick(&all, name)).ok_or(format!("nothing called {name:?} is in that menu"))
     }
