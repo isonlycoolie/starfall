@@ -46,7 +46,7 @@ N = "crate::machine::feed::note"
 sub("crew/aim.rs", "        (self.on_menu, self.unopened) = (None, false);\n", '''        (self.on_menu, self.unopened) = (None, false);
         NOTE(format!("WALK {steps:?}"));
 '''.replace("NOTE", N))
-sub("crew/aim.rs", "        let there = self.hand()?.hover_by(", '''        NOTE(format!("item {:?} deep {deep} window {} {:?} from {},{} to {},{}", c.name, c.window, c.rect, from.x, from.y, to.x, to.y));
+sub("crew/aim.rs", "        let there = self.hand()?.hover_by(", '''        NOTE(format!("item {:?} after {menu:?} window {} {:?} from {},{} to {},{}", c.name, c.window, c.rect, from.x, from.y, to.x, to.y));
         let there = self.hand()?.hover_by('''.replace("NOTE", N))
 sub("crew/aim.rs", "            self.unopened = true;\n            return there", '''            NOTE(format!("REFUSED {there:?} other {other:?} rect {:?}", c.rect_now()));
             self.unopened = true;
