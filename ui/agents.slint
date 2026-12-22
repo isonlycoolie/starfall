@@ -232,3 +232,36 @@ export component AgentPage inherits Rectangle {
             }
             Rectangle { height: 6px; }
 
+            Title { text: "What it learned"; }
+            Card {
+                if root.notes.length == 0: Row { note: "Nothing yet. Correct it while you work, and it keeps that here."; }
+                for note[i] in root.notes: HorizontalLayout {
+                    padding: 8px;
+                    padding-left: 12px;
+                    spacing: 8px;
+                    Line { horizontal-stretch: 1; hint: "What it should know"; text: note; changed-by-hand(line) => { root.change-note(i, line); } }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.close; icon-size: 14px; label: "Forget this"; clicked => { root.forget-note(i); } }
+                    }
+                }
+            }
+            if root.last != "": Rectangle { height: 6px; }
+            if root.last != "": Title { text: "Where it stopped"; }
+            if root.last != "": Card {
+                Row { note: root.last; TextButton { text: "Forget"; clicked => { root.forget-last(); } } }
+            }
+            Rectangle { height: 6px; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                TextButton {
+                    text: root.sure ? "Yes, delete it" : "Delete this agent";
+                    strong: root.sure;
+                    clicked => { if root.sure { root.delete(); } else { root.sure = true; } }
+                }
+                if root.sure: TextButton { text: "Keep it"; clicked => { root.sure = false; } }
+            }
+        }
+    }
+}
