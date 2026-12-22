@@ -29,9 +29,12 @@ fn pick(all: &[Control], name: &str) -> Option<Control> {
     found.into_iter().map(|(_, c)| c).find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
 }
 
-/// Where the pointer turns on its way through a menu.
-fn corner(from: Point, to: Point, deep: usize) -> Point {
-    if deep == 1 {
+/// Where the pointer turns on its way from a menu to an item: down first into one that opened below, and sideways
+/// first into one beside it. What opened below lies under the middle of the menu.
+fn corner(from: Point, to: Point, menu: &Rect, item: &Rect) -> Point {
+    let middle = (menu.left + menu.right) / 2;
+    let other_row = to.y < menu.top || to.y >= menu.bottom;
+    if other_row && item.left <= middle && item.right > middle {
         Point { x: from.x, y: to.y }
     } else {
         Point { x: to.x, y: from.y }
@@ -187,12 +190,12 @@ impl Worker {
         found.ok_or(format!("nothing called {name:?} appeared"))
     }
 
-    /// Presses an item of the menu that is open: `deep` menus were pressed to get here. The first opens downwards and
-    /// the next ones to the side, so the pointer goes that way first and touches no other menu.
-    pub(super) fn press_item(&mut self, c: &Control, deep: usize) -> Result<(), String> {
+    /// Presses an item after `menu` was pressed, without touching any other menu on the way: that one would open
+    /// instead, and its item would get the press.
+    pub(super) fn press_item(&mut self, c: &Control, menu: &Rect) -> Result<(), String> {
         let (from, to) = (pointer::at(), self.spot(c)?);
-        let there = self.hand()?.hover_by(Some(corner(from, to, deep)), to, c.window);
-        // Another menu may have opened after all. Its item would get the press.
+        let there = self.hand()?.hover_by(Some(corner(from, to, menu, &c.rect)), to, c.window);
+        // Another one may have opened after all.
         let other = self.reader.covering(c, to).filter(|name| *name != c.name);
         if there.is_err() || other.is_some() || !c.rect_now().is_some_and(|r| holds(&r, &to)) {
             self.unopened = true;
@@ -240,11 +243,19 @@ mod tests {
 
     #[test]
     fn the_pointer_touches_no_other_menu_on_its_way() {
-        // View, with Help right beside it, then Zoom and Zoom In.
-        let (view, zoom, zoom_in) = (Point { x: 223, y: 117 }, Point { x: 279, y: 141 }, Point { x: 484, y: 165 });
-        let (down, across) = (corner(view, zoom, 1), corner(zoom, zoom_in, 2));
-        assert_eq!((down.x, down.y), (223, 141));
-        assert_eq!((across.x, across.y), (484, 141));
+        let turn = |menu: [i32; 4], item: [i32; 4]| {
+            let rect = |[left, top, right, bottom]: [i32; 4]| Rect { left, top, right, bottom };
+            let middle = |r: &Rect| Point { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+            let (menu, item) = (rect(menu), rect(item));
+            let at = corner(middle(&menu), middle(&item), &menu, &item);
+            (at.x, at.y)
+        };
+        // Notepad: View, with Help right beside it, then Zoom, then Zoom In.
+        assert_eq!(turn([204, 109, 243, 128], [207, 131, 351, 153]), (223, 142));
+        assert_eq!(turn([207, 131, 351, 153], [351, 131, 618, 153]), (484, 142));
+        // A Mac: Edit, then Find, then Find Next, whose menu lies a little over the one before.
+        assert_eq!(turn([159, 0, 203, 24], [155, 327, 389, 349]), (181, 338));
+        assert_eq!(turn([155, 327, 389, 349], [384, 371, 605, 393]), (494, 338));
     }
 
     #[test]
