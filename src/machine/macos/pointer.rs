@@ -121,6 +121,6 @@ pub fn wheel(lines: i32) -> Result<(), String> {
 /// Would a press at this point go to that window, or to another of its program?
 pub fn reaches(to: Point, top: Window) -> bool {
     // Our own mark lets clicks through while the hand works. What does not answer is found out by pressing.
-    let there = Ax::everything().at(to).map(|e| e.pid());
+    let there = Ax::under(to).map(|e| e.pid());
     there.is_none_or(|p| p == pid(top) || p == std::process::id())
 }

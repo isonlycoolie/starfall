@@ -67,8 +67,8 @@ fn answer(reader: &Reader, kept: &mut Kept, q: &Value) -> Result<Value, String> 
     let fail = |e: windows::core::Error| e.message();
     Ok(match q["do"].as_str().unwrap_or_default() {
         "read" => {
-            let (found, arriving) = reader.read(window).map_err(fail)?;
-            json!({"controls": kept.reading(&found), "arriving": arriving})
+            let f = reader.read(window).map_err(fail)?;
+            json!({"controls": kept.reading(&f.controls), "arriving": f.arriving, "partial": f.partial})
         }
         "named" => json!(kept.reading(&reader.read_named(window, words).map_err(fail)?)),
         "text" => {
@@ -85,6 +85,13 @@ fn answer(reader: &Reader, kept: &mut Kept, q: &Value) -> Result<Value, String> 
                 let at = Point { x: q["x"].as_i64().unwrap_or(0) as i32, y: q["y"].as_i64().unwrap_or(0) as i32 };
                 json!(reader.covering(&c, at))
             }
+        }
+        "scroll_to" => {
+            let c = super::wire::back(&q["control"]).map(|c| {
+                let el = kept.get(&q["control"]["id"])?.clone();
+                Ok::<_, String>(Control { el, ..c })
+            });
+            json!(reader.scroll_to(window, c.transpose()?.as_ref(), q["number"].as_f64().unwrap_or(0.0)))
         }
         "element" => element(kept.get(&q["id"])?, q)?,
         "input" => {
@@ -108,6 +115,7 @@ fn element(el: &Element, q: &Value) -> Result<Value, String> {
         "is_on" => json!(el.is_on()),
         "chosen" => json!(el.chosen()),
         "set_number" => json!(el.set_number(q["number"].as_f64().unwrap_or(0.0))?),
+        "select" => json!(el.select(q["from"].as_str().unwrap_or_default(), q["to"].as_str())?),
         "all_text" => json!(el.all_text()),
         other => return Err(format!("the helper does not do {other:?}")),
     })

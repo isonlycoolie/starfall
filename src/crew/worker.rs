@@ -1,10 +1,11 @@
 //! One worker: its own conversation, its own window, its own eyes.
 use super::{action::Action, direct::Early, long::*, pace::by_hand, plan::Plan, team::*, track::*, words::in_words};
 use crate::brain::Brain;
-use crate::feed::{cut, Known, Reader, Reading, Watch};
+use crate::feed::{cut, in_menus, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
 use crate::machine::desktop::{exists, front, frozen, open, program_of, title, Window, FROZEN};
 pub(super) use crate::machine::until;
+use crate::machine::Rect;
 use crate::machine::NAME;
 use crate::sight::Sight;
 use std::collections::{HashSet, VecDeque};
@@ -26,10 +27,18 @@ pub struct Worker {
     /// When the last action ended, and the window as it was before it.
     pub(super) acted: Instant,
     pub(super) before: Option<Arc<Reading>>,
+    /// Its window is new and had next to nothing in it when it was read.
+    pub(super) bare: bool,
     pub(super) typed: Typed,
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
+    /// The last press was on a menu: its window, and where it is.
+    pub(super) on_menu: Option<(Window, Rect)>,
+    /// It was pressed, and nothing opened.
+    pub(super) unopened: bool,
+    /// The window of the menu that was pressed and what there was before, while the next press has to be in what opened.
+    pub(super) behind: Option<(Window, Vec<(String, Rect)>)>,
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
     /// Windows of the person's it was sent to. What they do there later is read only when the AI asks.
@@ -129,7 +138,11 @@ impl Worker {
             began: Instant::now(),
             acted: Instant::now(),
             before: None,
+            bare: false,
             typed: Typed::default(),
+            on_menu: None,
+            unopened: false,
+            behind: None,
             coming: None,
             lent: HashSet::new(),
             direct: false,
@@ -280,7 +293,7 @@ impl Worker {
                 return Ok(left + &*self.plan.header() + &*self.state(None, false));
             }
         }
-        let (mut join, mut find, mut see, mut watch) = (false, None, None, None);
+        let (mut join, mut find, mut read, mut see, mut watch) = (false, None, None, None, None);
         match turn.end {
             Some(Action::Ask(question)) => {
                 self.team.consent.lock().unwrap().question(&question);
@@ -294,11 +307,15 @@ impl Worker {
             }
             Some(Action::Done(_) | Action::Join) => join = true,
             Some(Action::Find(words)) => find = Some(words),
+            Some(Action::Read(t, from)) => read = Some((t, from)),
             Some(Action::See(part)) => see = Some(part),
             Some(Action::Watch(plan)) => watch = Some(plan),
             _ => {}
         }
         let mut text = self.state(find.as_deref(), join);
+        if let Some((t, from)) = read.filter(|_| turn.failed.is_none() && self.window != 0) {
+            text += &self.read(t.as_ref(), &from)
+        }
         if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
             text += &self.see(&part)
         }
@@ -352,8 +369,12 @@ impl Worker {
             self.lent.insert(r.window);
             notes += "This window was open before the job and may hold the person's own work: do not change that unless the job is about it. open \"App\" gives a fresh window.\n"
         }
+        if std::mem::take(&mut self.bare) {
+            notes += "There is next to nothing in this window so far. If it is still loading, wait for words you expect in it; if it is drawn as one picture, see it.\n"
+        }
         let lost = self.lost(&r);
-        notes + &*self.known.state(&r, find) + &*lost
+        let menus = find.map(|words| in_menus(&self.reader.menus(r.window), words)).unwrap_or_default();
+        notes + &*self.known.state(&r, find) + &*menus + &*lost
     }
 
     /// An action may bring forward a window the person already had open. Its content is not read unasked.

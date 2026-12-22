@@ -2,7 +2,7 @@
 use super::{person::still_ours, Hand};
 use crate::machine::desktop::Window;
 use crate::machine::pointer::{at, hold, press, put, reaches, wheel, Button};
-use crate::machine::Point;
+use crate::machine::{until, Point};
 use std::time::{Duration, Instant};
 
 /// Travels there in `time`, giving way the moment the person touches the mouse.
@@ -29,16 +29,29 @@ fn travel(from: Point, to: Point, time: Duration, ease: impl Fn(f64) -> f64) -> 
 impl Hand {
     /// Goes there and makes sure the right window is underneath.
     pub fn hover(&mut self, to: Point, top: Window) -> Result<(), String> {
+        self.hover_by(None, to, top)
+    }
+    /// The same, round a corner. In a menu that is open, the straight way can touch the menu next to it, which then
+    /// opens instead.
+    pub fn hover_by(&mut self, corner: Option<Point>, to: Point, top: Window) -> Result<(), String> {
         still_ours()?;
         let from = at();
         if let Some(tell) = &self.on_move {
             tell(from, to)
         }
-        travel(from, to, self.glide, |t| 1.0 - (1.0 - t).powi(3))?;
-        if !reaches(to, top) {
+        let slowing = |t: f64| 1.0 - (1.0 - t).powi(3);
+        match corner {
+            Some(corner) => {
+                travel(from, corner, self.glide / 2, slowing)?;
+                travel(corner, to, self.glide / 2, slowing)?
+            }
+            None => travel(from, to, self.glide, slowing)?,
+        }
+        // A menu can be told of while it still fades in: until then, what is behind it would get the press.
+        if !until(600, || reaches(to, top) || still_ours().is_err()) {
             return Err("another window is covering it".into());
         }
-        Ok(())
+        still_ours()
     }
     pub fn click(&mut self, to: Point, top: Window) -> Result<(), String> {
         self.hover(to, top)?;

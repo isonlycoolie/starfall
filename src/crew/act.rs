@@ -12,13 +12,14 @@ impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
         match a {
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
-            Action::Wait(words, _) if !worth_waiting_for(words) => {
+            Action::Wait(words, _) | Action::Gone(words, _) if !worth_waiting_for(words) => {
                 return Err(
                     "those are not words a program shows. Wait for words you expect, or pause with wait 500, then see"
                         .into(),
                 )
             }
             Action::Wait(words, patient) => return self.wait(words, *patient),
+            Action::Gone(words, patient) => return self.wait_gone(words, *patient),
             Action::Expect(t, value) => return self.expect(t, value.as_deref()),
             Action::Open(name) => {
                 if let Some(out) = super::kept::listed(name) {
@@ -30,6 +31,11 @@ impl Worker {
                 return opened;
             }
             Action::Use(name) => return self.use_window(name),
+            Action::Press(t) => {
+                if let Some(steps) = self.way(t) {
+                    return self.go_through(steps);
+                }
+            }
             _ => {}
         }
         // Without a window, keys would land in whatever the person has in front. Only the system's own are safe.
@@ -81,22 +87,35 @@ impl Worker {
                 let (at, w) = (middle(frame(self.window)), self.window);
                 self.hand()?.scroll(at, *lines, w)?
             }
+            Action::ScrollTo(t, share) => self.scroll_to(t.as_ref(), *share)?,
+            Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
+                let was = self.on_menu.take();
+                if let Aim::Control(c) = &aim {
+                    self.on_menu = (c.kind == Kind::Menu).then_some((c.window, c.rect))
+                }
                 let risk = match a {
                     Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
                     _ => None,
                 };
-                let (at, over) = match aim {
-                    Aim::Control(c) => (self.spot(&c)?, c.window),
-                    Aim::Point(p) => (p, self.window),
-                };
-                let hand = self.hand()?;
-                match a {
-                    Action::Hover(_) => hand.hover(at, over)?,
-                    Action::Right(_) => hand.right(at, over)?,
-                    Action::Double(_) => hand.click(at, over).and_then(|_| hand.click(at, over))?,
-                    _ => hand.click(at, over)?,
+                match (a, was, aim) {
+                    (Action::Press(_), Some((_, menu)), Aim::Control(c)) if c.kind == Kind::Menu => {
+                        self.press_item(&c, &menu)?
+                    }
+                    (_, _, aim) => {
+                        let (at, over) = match aim {
+                            Aim::Control(c) => (self.spot(&c)?, c.window),
+                            Aim::Point(p) => (p, self.window),
+                        };
+                        let hand = self.hand()?;
+                        match a {
+                            Action::Hover(_) => hand.hover(at, over)?,
+                            Action::Right(_) => hand.right(at, over)?,
+                            Action::Double(_) => hand.click(at, over).and_then(|_| hand.click(at, over))?,
+                            _ => hand.click(at, over)?,
+                        }
+                    }
                 }
                 risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
             }

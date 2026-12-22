@@ -19,6 +19,10 @@ pub trait Brain: Send {
     /// Sends one message, with a PNG in base64 if there is something to see, and streams the reply to `on`.
     /// The conversation itself is the only memory.
     fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), Trouble>;
+    /// It is no longer there: whatever is asked of it now fails.
+    fn ended(&mut self) -> bool {
+        false
+    }
     /// From now on the person can end the wait for it.
     fn heed(&mut self) {}
 }

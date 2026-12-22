@@ -22,7 +22,7 @@ fn spoken(name: &str) -> String {
 fn only<'r>(r: &'r Reading, name: &str) -> Option<&'r Control> {
     let called = |name: &str| {
         let low = spoken(name);
-        let is_it = |c: &&Control| !c.kind.is_label() && c.state != "disabled" && spoken(&c.name) == low;
+        let is_it = |c: &&Control| !c.kind.is_label() && !c.disabled && spoken(&c.name) == low;
         let mut found = r.controls.iter().filter(is_it);
         found.next().filter(|_| !low.is_empty() && found.next().is_none())
     };

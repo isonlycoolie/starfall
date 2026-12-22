@@ -19,7 +19,7 @@ pub(super) fn screen_of(r: &Reading) -> u64 {
     let mut h = DefaultHasher::new();
     r.window.hash(&mut h);
     for c in &r.controls {
-        (&c.key, &c.name, c.state).hash(&mut h);
+        (&c.key, &c.name, c.state, c.disabled).hash(&mut h);
         if c.kind == Kind::Progress {
             c.value.hash(&mut h)
         }

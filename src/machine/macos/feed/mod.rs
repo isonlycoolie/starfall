@@ -1,7 +1,9 @@
 //! What a window is made of, as a Mac describes it: the same words for every program.
 mod element;
+mod ends;
 mod reach;
 mod read;
+mod wake;
 mod words;
 
 pub(crate) use element::Element;
