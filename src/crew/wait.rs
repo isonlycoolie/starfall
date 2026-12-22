@@ -35,7 +35,9 @@ impl Worker {
             let steady = r.still_true() || last.is_some_and(|n| n.abs_diff(r.controls.len()) <= 2);
             // A new window shows its frame first and its content a moment later.
             let new = !self.known.has_met(r.window);
-            let arriving = if new { filling.goes_on(&r) } else { r.arriving };
+            // A page that was as empty before is drawn as a picture, such as a game: nothing is on its way.
+            let was_empty = self.before.as_ref().is_some_and(|b| b.window == r.window && b.arriving);
+            let arriving = if new { filling.goes_on(&r) } else { r.arriving && !was_empty };
             let longest = match (arriving, new) {
                 (true, true) => LIMIT, // it says itself when it has been enough
                 (true, false) => ms(5000),
