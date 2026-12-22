@@ -35,8 +35,14 @@ export component Companion inherits Window {
     callback dismiss;
     callback drag;
     callback shape-changed;
+    // Whether a key writes something.
+    callback writes(string) -> bool;
 
     public function take-keyboard() { input.take-keyboard(); }
+    public function await-letters() { keys.focus(); }
+
+    forward-focus: keys;
+    changed opened => { if !root.opened { keys.focus(); } }
 
     property <bool> speaks: root.said != "";
     property <bool> opened: root.speaks || root.writing;
@@ -59,6 +65,17 @@ export component Companion inherits Window {
     default-font-family: Theme.font;
     width: 468px;
     height: 390px;
+
+    // Somebody who begins to write before the box is ready, or without pressing it, loses no letter.
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.modifiers.control || e.modifiers.meta || !root.writes(e.text) { return reject; }
+            root.writing = true;
+            root.words += e.text;
+            input.go-on();
+            accept
+        }
+    }
 
     card := Rectangle {
         width: root.wide;

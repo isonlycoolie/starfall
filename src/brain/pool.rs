@@ -42,7 +42,13 @@ impl Pool {
         loop {
             match wait::next(&waiting, MOST, true) {
                 Ok((Err(_), when)) if when.elapsed() > FRESH => self.start_one(),
-                Ok((started, _)) => return started,
+                // One can end while it waits for its turn: closed by the system, or replaced by a newer version.
+                Ok((mut started, _)) => {
+                    if !started.as_mut().is_ok_and(|brain| brain.ended()) {
+                        return started;
+                    }
+                    self.start_one()
+                }
                 Err(_) => return Err(Trouble { plan: Some(self.choice.plan), ..Trouble::new(Kind::Slow, "start") }),
             }
         }

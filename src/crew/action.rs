@@ -42,12 +42,20 @@ pub enum Action {
     /// The mouse moved by so many pixels of the last picture from wherever it is: what turns a game's view.
     Move(i32, i32),
     Scroll(i32),
+    /// To so many hundredths of all there is. Without a target, what is in the middle of the window.
+    ScrollTo(Option<Target>, u8),
+    /// The words from here, or from the first to the second, as a person marks them. Without a target, where they are.
+    Select(Option<Target>, String, Option<String>),
     Pause(u64),
     /// Words to wait for, and how long to keep waiting even when nothing else changes.
     Wait(String, Option<u64>),
+    /// Words to wait for until they are no longer there.
+    Gone(String, Option<u64>),
     /// The control, and what must be true of it. Nothing means it must be there.
     Expect(Target, Option<String>),
     Find(String),
+    /// All the text of something, or of the page, from these words on.
+    Read(Option<Target>, String),
     Look,
     See(Part),
     /// A watch plan, its statements apart by ;
@@ -124,6 +132,54 @@ fn step(s: &str) -> Option<Action> {
     }
 }
 
+/// to 80%, to bottom, 12 to top.
+fn share(s: &str) -> Option<u8> {
+    match s.trim().strip_prefix("to ")?.trim().trim_matches('"') {
+        "top" | "start" => Some(0),
+        "bottom" | "end" => Some(100),
+        n => n.strip_suffix('%')?.trim().parse::<f64>().ok().filter(|n| (0.0..=100.0).contains(n)).map(|n| n as u8),
+    }
+}
+
+fn scroll(rest: &str) -> Result<Action, String> {
+    const HOW: &str = "scroll needs a number of lines, or to and a share, such as scroll to 80% or scroll to bottom";
+    if let Some(n) = rest.split_whitespace().next().filter(|_| !rest.contains(" to ")).and_then(|n| n.parse().ok()) {
+        return Ok(Action::Scroll(n));
+    }
+    if let Some(to) = share(rest) {
+        return Ok(Action::ScrollTo(None, to));
+    }
+    let (t, more) = target(rest)?;
+    Ok(Action::ScrollTo(Some(t), share(more).ok_or(HOW)?))
+}
+
+/// "words", T "words", "from" to "to", T "from" to "to".
+fn select(rest: &str) -> Result<Action, String> {
+    const HOW: &str = "select needs the words, such as select \"first words\" to \"last words\"";
+    let to = |s: &str| s.trim().strip_prefix("to").and_then(quoted).map(|q| q.0);
+    let (first, more) = target(rest)?;
+    if let (Target::Name(words), true) = (&first, more.is_empty() || to(more).is_some()) {
+        return Ok(Action::Select(None, words.clone(), to(more)));
+    }
+    let (words, more) = quoted(more).ok_or(HOW)?;
+    Ok(Action::Select(Some(first), words, to(more)))
+}
+
+/// Words to wait for, and for how long: "Skip" 14s, gone "Saving", "Saving" gone 14s.
+fn wait(rest: &str) -> Action {
+    let first = rest.trim().strip_prefix("gone").filter(|r| r.trim_start().starts_with('"'));
+    let Some((words, after)) = quoted(first.unwrap_or(rest)) else { return Action::Wait(text(rest), None) };
+    let after = after.trim();
+    let last = after.strip_prefix("gone");
+    let time = last.unwrap_or(after).trim().strip_suffix('s').and_then(|n| n.parse::<f64>().ok());
+    let time = time.map(|s| (s * 1000.0) as u64);
+    if first.or(last).is_some() {
+        Action::Gone(words, time)
+    } else {
+        Action::Wait(words, time)
+    }
+}
+
 fn point(s: &str) -> Result<Target, String> {
     let number = |v: &str| v.trim().parse::<f64>().map(|v| v as i32).map_err(|_| format!("{s:?} is not a point"));
     let (x, y) = s.trim_start_matches('@').split_once(',').ok_or(format!("{s:?} is not a point"))?;
@@ -191,20 +247,13 @@ impl Action {
                 let (x, y) = by.ok_or("move by x,y: pixels of the last picture, - for left and up")?;
                 Action::Move(x, y)
             }
-            "scroll" => {
-                let lines = rest.split_whitespace().next().and_then(|n| n.parse().ok());
-                Action::Scroll(lines.ok_or("scroll needs a number of lines")?)
-            }
+            "scroll" => scroll(rest)?,
+            "select" => select(rest)?,
+            "read" if rest.trim().is_empty() => Action::Read(None, String::new()),
+            "read" => target(rest).map(|(t, more)| Action::Read(Some(t), text(more)))?,
             "wait" => match rest.trim().parse() {
                 Ok(ms) => Action::Pause(ms),
-                Err(_) => {
-                    let (words, after) = quoted(rest).unwrap_or_default();
-                    let time = after.trim().strip_suffix('s').and_then(|n| n.parse::<f64>().ok());
-                    match time {
-                        Some(s) if !words.is_empty() => Action::Wait(words, Some((s * 1000.0) as u64)),
-                        _ => Action::Wait(text(rest), None),
-                    }
-                }
+                Err(_) => wait(rest),
             },
             "expect" => {
                 let (t, more) = target(rest)?;
@@ -233,7 +282,7 @@ impl Action {
     /// Does it end the AI's turn?
     pub fn ends_turn(&self) -> bool {
         use Action::*;
-        matches!(self, Find(_) | Look | See(_) | Watch(_) | Join | Ask(_) | Done(_))
+        matches!(self, Find(_) | Read(..) | Look | See(_) | Watch(_) | Join | Ask(_) | Done(_))
     }
 }
 
@@ -289,6 +338,24 @@ mod tests {
         assert_eq!(read("wait 200"), Pause(200));
         assert_eq!(read(r#"wait "Skip" 14s"#), Wait("Skip".into(), Some(14000)));
         assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into(), None));
+        assert_eq!(read("wait Gone Home"), Wait("Gone Home".into(), None));
+        assert_eq!(read(r#"wait gone "Saving…""#), Gone("Saving…".into(), None));
+        assert_eq!(read(r#"wait "Loading|Saving" gone 14s"#), Gone("Loading|Saving".into(), Some(14000)));
+    }
+    #[test]
+    fn the_end_can_be_said_instead_of_the_way() {
+        assert_eq!(read("scroll -5"), Scroll(-5));
+        assert_eq!(read("scroll to 80%"), ScrollTo(None, 80));
+        assert_eq!(read("scroll to bottom"), ScrollTo(None, 100));
+        assert_eq!(read(r#"scroll "Messages" to top"#), ScrollTo(Some(Name("Messages".into())), 0));
+        assert_eq!(read("scroll 12 to 50%"), ScrollTo(Some(Id(12)), 50));
+        assert!(Action::read("scroll to 300%").is_err() && Action::read("scroll down").is_err());
+        assert_eq!(read(r#"select "two words""#), Select(None, "two words".into(), None));
+        assert_eq!(read(r#"select "Dear" to "party""#), Select(None, "Dear".into(), Some("party".into())));
+        assert_eq!(read(r#"select 7 "Dear" to "party""#), Select(Some(Id(7)), "Dear".into(), Some("party".into())));
+        assert_eq!(read(r#"select "Notes" "Dear""#), Select(Some(Name("Notes".into())), "Dear".into(), None));
+        assert_eq!(read("read"), Read(None, String::new()));
+        assert_eq!(read(r#"read 7 "Chapter 2""#), Read(Some(Id(7)), "Chapter 2".into()));
     }
     #[test]
     fn a_plan_is_its_steps_and_steps_are_ticked_by_number() {

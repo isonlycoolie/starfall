@@ -1,6 +1,6 @@
 //! How a Mac describes what is in a program: elements, each with attributes that have a name.
 //! Asking one that does not exist, or no longer, gives nothing.
-use super::{Point, Rect};
+use super::{main_thread, Point, Rect};
 use objc2_application_services::{
     AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
 };
@@ -13,6 +13,24 @@ use std::sync::Once;
 extern "C-unwind" {
     /// The number the window server knows a window by. Nothing public tells it.
     fn _AXUIElementGetWindow(element: &AXUIElement, window: *mut u32) -> AXError;
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Serial([u32; 2]);
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    /// Old, but the only way that any thread may use and that knows it at once.
+    fn GetFrontProcess(serial: *mut Serial) -> i16;
+    fn GetProcessPID(serial: *const Serial, pid: *mut i32) -> i32;
+}
+
+/// The number of the program in front, from the system itself and not from that program.
+pub fn front_program() -> Option<u32> {
+    let (mut serial, mut pid) = (Serial::default(), 0);
+    let told = unsafe { GetFrontProcess(&mut serial) == 0 && GetProcessPID(&serial, &mut pid) == 0 };
+    told.then_some(pid).filter(|pid| *pid > 0).map(|pid| pid as u32)
 }
 
 #[derive(Clone, PartialEq)]
@@ -97,10 +115,27 @@ impl Ax {
     pub fn program(pid: u32) -> Ax {
         Ax(unsafe { AXUIElement::new_application(pid as i32) })
     }
-    pub fn everything() -> Ax {
+    /// A program that does not answer must not hold us up.
+    pub fn be_patient() {
+        Ax::everything();
+    }
+    /// The program that has the keyboard, or nothing if that is us.
+    ///
+    /// Never ask the system as a whole for this: when we are in front, it lets our own window answer on the thread
+    /// that asks, while the first thread may be changing that window, and starfall ends.
+    pub fn in_front() -> Option<Ax> {
+        front_program().filter(|pid| *pid != std::process::id()).map(Ax::program)
+    }
+    /// What lies under a point, of whatever program. If it is ours, only the first thread may be asked.
+    pub fn under(p: Point) -> Option<Ax> {
+        let mut found = None;
+        main_thread::if_it_runs(|| found = Ax::everything().at(p));
+        found
+    }
+    fn everything() -> Ax {
         static PATIENCE: Once = Once::new();
         let all = unsafe { AXUIElement::new_system_wide() };
-        // A program that does not answer must not hold us up. Set here, it counts for all of them.
+        // Set here, it counts for all of them.
         PATIENCE.call_once(|| {
             unsafe { all.set_messaging_timeout(2.0) };
         });

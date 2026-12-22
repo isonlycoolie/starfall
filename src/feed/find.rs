@@ -1,5 +1,6 @@
 //! Looking something up in a window that is too long to tell in full.
-use super::{describe::cut, Control, Kind, Known, Reading};
+use super::{describe::cut, describe::describe, Control, Kind, Known, Reading};
+use crate::machine::Rect;
 
 fn mentions(c: &Control, words: &[String]) -> bool {
     let (name, value) = (c.name.to_lowercase(), c.value.to_lowercase());
@@ -38,4 +39,15 @@ pub(super) fn matches_for(words: &str, r: &Reading, known: &Known) -> String {
     }
     let found = if found.is_empty() { "nothing".into() } else { found.join("\n") };
     format!("FOUND for {words:?}:\n{found}")
+}
+
+/// What these menus hold under those words. Each carries the way to it as its name.
+pub fn in_menus(all: &[Control], words: &str) -> String {
+    let wanted = alternatives(words);
+    let found: Vec<String> =
+        all.iter().filter(|c| mentions(c, &wanted)).take(30).map(|c| describe(c, Rect::default())).collect();
+    if found.is_empty() {
+        return String::new();
+    }
+    format!("IN THE CLOSED MENUS, press one by all of its name:\n{}\n", found.join("\n"))
 }

@@ -105,6 +105,7 @@ export component App inherits Window {
     callback update-later;
 
     public function take-keyboard() { composer.take-keyboard(); }
+    public function go-on() { composer.go-on(); }
     // Settings lead back to where one came from.
     public function show-settings() {
         if root.page != Page.settings { root.back = root.page; }

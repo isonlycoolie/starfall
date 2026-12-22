@@ -24,7 +24,7 @@ const KINDS: [Kind; 17] = [
     Kind::Area,
 ];
 /// The states a control can be in. They are kept as words that never change.
-const STATES: [&str; 7] = ["", "on", "off", "selected", "open", "closed", "disabled"];
+const STATES: [&str; 7] = ["", "on", "off", "selected", "open", "closed", "mixed"];
 
 pub fn rect_out(r: Rect) -> Value {
     json!([r.left, r.top, r.right, r.bottom])
@@ -38,7 +38,7 @@ pub fn rect_in(v: &Value) -> Option<Rect> {
 pub fn out(c: &Control, id: u64) -> Value {
     json!({
         "key": c.key, "kind": KINDS.iter().position(|k| *k == c.kind), "name": c.name, "value": c.value,
-        "state": c.state, "shortcut": c.shortcut, "help": c.help, "hidden": c.out_of_view,
+        "state": c.state, "disabled": c.disabled, "shortcut": c.shortcut, "help": c.help, "hidden": c.out_of_view,
         "focused": c.focused, "rect": rect_out(c.rect), "window": c.window, "id": id,
     })
 }
@@ -52,6 +52,7 @@ pub fn back(v: &Value) -> Option<Control> {
         name: text("name"),
         value: text("value"),
         state: STATES.iter().find(|s| **s == said).copied().unwrap_or(""),
+        disabled: v["disabled"].as_bool().unwrap_or(false),
         shortcut: text("shortcut"),
         help: text("help"),
         out_of_view: v["hidden"].as_bool().unwrap_or(false),
@@ -73,7 +74,8 @@ mod tests {
             kind: Kind::Check,
             name: "I accept the agreement".into(),
             value: String::new(),
-            state: "on",
+            state: "mixed",
+            disabled: true,
             shortcut: "alt+a".into(),
             help: String::new(),
             out_of_view: false,
@@ -84,6 +86,7 @@ mod tests {
         };
         let back = back(&serde_json::from_str(&out(&c, 99).to_string()).unwrap()).unwrap();
         assert_eq!((back.key, back.kind, back.name, back.state), (c.key, c.kind, c.name, c.state));
+        assert!(back.disabled);
         assert_eq!((back.shortcut, back.focused, back.rect, back.window), (c.shortcut, c.focused, c.rect, c.window));
         assert!(matches!(back.el, Element::Far(99)));
     }

@@ -10,10 +10,34 @@ const BEAT: Duration = Duration::from_millis(3);
 const LINE: Duration = Duration::from_millis(12);
 /// So many letters may follow at once when the system let us sleep too long.
 const CATCH_UP: u32 = 4;
+/// After so many letters it looks again whether they still go where they should.
+const LOOK: usize = 16;
 
 /// When the next letter is due. Counted from when this one was, so that sleeping too long does not add up.
 fn due(last: Instant, now: Instant) -> Instant {
     (last + BEAT).max(now - BEAT * CATCH_UP)
+}
+
+/// Waits a moment for a window to be in front.
+fn in_front(top: Window) -> bool {
+    let start = Instant::now();
+    // A pop-up toolbar never comes to the front itself; its program does.
+    while front() != top && pid(front()) != pid(top) {
+        if start.elapsed() > Duration::from_millis(400) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    true
+}
+
+/// What the AI hears when another window took the front, after so many letters.
+fn cut_off(text: &str, typed: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().take(typed).collect();
+    let done = String::from_utf16_lossy(&units);
+    let last: Vec<char> = done.chars().rev().take(30).collect();
+    let last: String = last.into_iter().rev().collect();
+    format!("another window came to the front while typing. The last that was typed is {last:?}, the rest was not")
 }
 
 impl Hand {
@@ -41,17 +65,15 @@ impl Hand {
     /// Types into whatever has the keyboard, but only while that window is in front.
     /// About 3 ms a key: every program keeps up, and no typist comes close.
     pub fn type_text(&mut self, text: &str, top: Window) -> Result<(), String> {
-        let start = Instant::now();
-        // A pop-up toolbar never comes to the front itself; its program does.
-        while front() != top && pid(front()) != pid(top) {
-            if start.elapsed() > Duration::from_millis(400) {
-                return Err("the window did not come to the front".into());
-            }
-            std::thread::sleep(Duration::from_millis(1));
+        if !in_front(top) {
+            return Err("the window did not come to the front".into());
         }
         let mut next = Instant::now();
-        for u in text.encode_utf16() {
+        for (i, u) in text.encode_utf16().enumerate() {
             still_ours()?;
+            if i > 0 && i % LOOK == 0 && !in_front(top) {
+                return Err(cut_off(text, i));
+            }
             write(u)?;
             let now = Instant::now();
             next = if u == b'\n' as u16 { now + LINE } else { due(next, now) };
@@ -64,6 +86,12 @@ impl Hand {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_that_is_cut_off_says_how_far_it_came() {
+        let said = cut_off("Dear Asha,\nthank you for the invitation to the party", 32);
+        assert!(said.contains("thank you for the inv") && !said.contains("invitation"), "{said}");
+    }
 
     #[test]
     fn sleeping_too_long_does_not_slow_typing() {

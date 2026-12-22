@@ -11,10 +11,14 @@ pub fn by_hand(a: &Action) -> f64 {
     let keys = |s: &str| s.chars().count() as f64 * KEY;
     match a {
         Action::Open(_) | Action::Pick(..) => THINK + 2.0 * (POINT + CLICK),
-        Action::Use(_) | Action::Press(_) | Action::Right(_) | Action::Check(..) | Action::Scroll(_) => {
-            THINK + POINT + CLICK
-        }
+        Action::Use(_)
+        | Action::Press(_)
+        | Action::Right(_)
+        | Action::Check(..)
+        | Action::Scroll(_)
+        | Action::ScrollTo(..) => THINK + POINT + CLICK,
         Action::Double(_) => THINK + POINT + 2.0 * CLICK,
+        Action::Select(..) => THINK + 2.0 * (POINT + CLICK),
         Action::Hover(_) => THINK + POINT,
         Action::Set(_, text) => THINK + POINT + CLICK + keys(text),
         Action::Type(text) => THINK + keys(text),

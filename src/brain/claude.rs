@@ -85,6 +85,9 @@ impl Claude {
 }
 
 impl Brain for Claude {
+    fn ended(&mut self) -> bool {
+        self.pipe.ended()
+    }
     fn ask(&mut self, text: &str, picture: Option<&str>, on: &mut dyn FnMut(&str)) -> Result<(), Trouble> {
         if self.pipe.owes {
             let left = self.listen(&mut |_| ());
