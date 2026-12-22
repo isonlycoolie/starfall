@@ -10,7 +10,7 @@ mod watch;
 
 pub use crate::machine::feed::Reader;
 pub(crate) use control::worth_telling;
-pub use control::{middle, Control, Kind};
+pub use control::{middle, Control, Found, Kind};
 pub use describe::is_surface;
 pub(crate) use describe::{as_words, cut, told_name};
 pub use find::alternatives;

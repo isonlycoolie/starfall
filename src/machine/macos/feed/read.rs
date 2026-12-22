@@ -1,7 +1,7 @@
 //! Reads a window, with one question for each control in it.
 use super::element::{Element, MIXED};
 use super::words::{is_frame, is_list, is_nothing, kind, window_button};
-use crate::feed::{middle, worth_telling, Control, Kind};
+use crate::feed::{middle, worth_telling, Control, Found, Kind, Limits};
 use crate::machine::desktop::{element, family, frame, pid, Window};
 use crate::machine::system::{ax::*, Point, Rect};
 use crate::machine::{hooks, keys, until};
@@ -10,11 +10,14 @@ use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType,
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 pub struct Reader;
 
 /// More than this is not a window any more but a list of everything.
 const MOST: usize = 6000;
+/// Nor is one that takes longer to say what is in it.
+const LONGEST: Duration = Duration::from_secs(5);
 /// Of a longer list only what is in view is read.
 const LONG: usize = 100;
 
@@ -80,20 +83,21 @@ impl Reader {
         Ax::everything();
         Ok(Reader)
     }
-    /// Everything in a window, and whether it looks like a page that is still arriving.
-    pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool), String> {
+    /// Everything in a window.
+    pub fn read(&self, w: Window) -> Result<Found, String> {
         wake(pid(w));
         let (mut found, root) = (vec![], root(w).ok_or("it does not say what is in it")?);
         let walk = Walk { window: w, view: frame(w), in_page: false };
         if root.role() != "AXMenu" {
             menu_bar(pid(w), &mut found)
         }
-        root.children().into_iter().for_each(|e| visit(e, walk, &mut found));
-        Ok(worth_telling(found))
+        let mut limits = Limits::new(LONGEST, 10 * MOST);
+        root.children().into_iter().for_each(|e| visit(e, walk, &mut limits, &mut found));
+        Ok(worth_telling(found, limits.partial))
     }
     /// Only what carries exactly this name.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>, String> {
-        Ok(self.read(w)?.0.into_iter().filter(|c| c.name == name).collect())
+        Ok(self.read(w)?.controls.into_iter().filter(|c| c.name == name).collect())
     }
     /// Something on a page that carries these words and can be used.
     pub(crate) fn usable_at(&self, page: &Control, words: &str) -> Option<Control> {
@@ -182,8 +186,17 @@ fn menu_bar(pid: u32, found: &mut Vec<Control>) {
 
 /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is in view is
 /// walked; the rest is there as text.
-fn visit(e: Ax, walk: Walk, found: &mut Vec<Control>) {
-    let Some(f) = e.facts(&WANTED).filter(|_| found.len() < MOST) else { return };
+fn visit(e: Ax, walk: Walk, limits: &mut Limits, found: &mut Vec<Control>) {
+    // Most of what is walked is only there to hold something, and is not kept.
+    limits.partial |= found.len() >= MOST;
+    if found.len() >= MOST || !limits.count() {
+        return;
+    }
+    let Some(f) = e.facts(&WANTED) else {
+        // One that vanished meanwhile has no role any more.
+        limits.partial |= !e.role().is_empty();
+        return;
+    };
     let role = f.text(ROLE);
     if is_nothing(&role) {
         return;
@@ -195,14 +208,15 @@ fn visit(e: Ax, walk: Walk, found: &mut Vec<Control>) {
     let (row, page) = (matches!(role.as_str(), "AXRow"), role == "AXWebArea");
     let silent = c.as_ref().is_some_and(|c| c.name.is_empty());
     found.extend(c);
-    if whole || (walk.in_page && out_of_view) {
+    if whole || (walk.in_page && out_of_view) || !limits.enter(&key(&e)) {
         return;
     }
     let mut next = Walk { in_page: walk.in_page || page, ..walk };
     if let Some(r) = f.rect(PLACE, SIZE).filter(|_| is_frame(&role)) {
         next.view = walk.view.common(&r)
     }
-    inside(&e, &f, &role).into_iter().for_each(|e| visit(e, next, found));
+    inside(&e, &f, &role).into_iter().for_each(|e| visit(e, next, limits, found));
+    limits.leave();
     if row && silent {
         name_row(at, found)
     }

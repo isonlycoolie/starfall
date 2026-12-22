@@ -1,7 +1,7 @@
 //! A thread that only keeps the newest reading of one window, so nobody waits for one that could already exist.
 use super::{Control, Reader};
 use crate::hand::person::quiet;
-use crate::machine::desktop::{family, pid, Window};
+use crate::machine::desktop::{exists, family, pid, Window};
 use crate::machine::feed::TRUST;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -13,6 +13,8 @@ pub struct Reading {
     pub controls: Vec<Control>,
     /// A page with nothing in it yet.
     pub arriving: bool,
+    /// Not all of it could be read.
+    pub partial: bool,
     pub popups: usize,
     pub took: Duration,
     pub(super) text: OnceLock<String>,
@@ -21,7 +23,7 @@ pub struct Reading {
 impl Reading {
     /// The system has announced no change since this was read.
     pub fn still_true(&self) -> bool {
-        self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
+        !self.partial && self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
     }
     /// Nothing in it differs from this other one.
     pub fn says_the_same(&self, other: &Reading) -> bool {
@@ -102,15 +104,22 @@ fn keep_reading((eye, bell): &(Mutex<Eye>, Condvar)) {
         };
         let at = Instant::now();
         let windows = family(window);
-        let (mut controls, mut arriving) = (vec![], false);
-        for (found, empty) in windows.iter().filter_map(|w| reader.read(*w).ok()) {
-            controls.extend(found);
-            arriving |= empty;
+        let (mut controls, mut arriving, mut partial) = (vec![], false, false);
+        for w in &windows {
+            match reader.read(*w) {
+                Ok(found) => {
+                    controls.extend(found.controls);
+                    arriving |= found.arriving;
+                    partial |= found.partial
+                }
+                // A pop-up that closed meanwhile is really gone.
+                Err(_) => partial |= exists(*w),
+            }
         }
         let took = at.elapsed();
         rest = took * 3; // reading costs the program time too
-        let reading =
-            Reading { at, window, controls, arriving, popups: windows.len() - 1, took, text: OnceLock::new() };
+        let (popups, text) = (windows.len() - 1, OnceLock::new());
+        let reading = Reading { at, window, controls, arriving, partial, popups, took, text };
         eye.lock().unwrap().newest = Some(Arc::new(reading));
         bell.notify_all();
     }

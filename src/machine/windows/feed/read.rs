@@ -1,8 +1,13 @@
 //! Reads a window in one round trip.
 use super::element::{kind, plain, Element};
-use crate::feed::{middle, worth_telling, Control, Kind};
+use crate::feed::{middle, worth_telling, Control, Found, Kind, Limits};
 use crate::machine::desktop::{family, hwnd, Window};
 use crate::machine::{high, Point};
+use std::time::Duration;
+
+/// A window that takes longer, or holds more, is told as far as it was read.
+const LONGEST: Duration = Duration::from_secs(5);
+const MOST: usize = 20_000;
 
 /// What the helper said went wrong, as Windows would say it.
 fn far_failed(why: String) -> windows::core::Error {
@@ -59,30 +64,42 @@ impl Reader {
             Ok(Reader { uia, wanted, any })
         }
     }
-    /// Everything in a window, and whether it looks like a page that is still arriving.
-    pub fn read(&self, w: Window) -> Result<(Vec<Control>, bool)> {
+    /// Everything in a window.
+    pub fn read(&self, w: Window) -> Result<Found> {
         if high::through(w) {
             return high::read(w).map_err(far_failed);
         }
-        let mut found = vec![];
-        self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, w, false, &mut found)?;
-        Ok(worth_telling(found))
+        let (mut found, mut limits) = (vec![], Limits::new(LONGEST, MOST));
+        self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, (w, false), &mut limits, &mut found)?;
+        Ok(worth_telling(found, limits.partial))
     }
     /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is
     /// in view is walked; the rest is there as text (see `page`).
-    fn walk(&self, from: &IUIAutomationElement, w: Window, in_page: bool, found: &mut Vec<Control>) -> Result<()> {
+    fn walk(
+        &self,
+        from: &IUIAutomationElement,
+        (w, in_page): (Window, bool),
+        limits: &mut Limits,
+        found: &mut Vec<Control>,
+    ) -> Result<()> {
         unsafe {
             let all = from.FindAllBuildCache(TreeScope_Children, &self.any, &self.wanted)?;
             for i in 0..all.Length()? {
+                if !limits.count() {
+                    break;
+                }
                 let el = all.GetElement(i)?;
                 let (out_of_view, c) = (el.CachedIsOffscreen()?.as_bool(), control(el.clone(), w)?);
                 // What is inside these only repeats their name.
                 let whole = c.as_ref().is_some_and(|c| !c.name.is_empty() && c.kind.is_single());
                 let page = in_page || c.as_ref().is_some_and(|c| c.kind == Kind::Doc);
                 found.extend(c);
-                if !whole && !(in_page && out_of_view) {
-                    let _ = self.walk(&el, w, page, found); // a part may vanish while it is read
+                if whole || (in_page && out_of_view) || !limits.enter(&key(&el)) {
+                    continue;
                 }
+                let inside = self.walk(&el, (w, page), limits, found);
+                limits.leave();
+                limits.partial |= inside.is_err_and(|e| !is_gone(&e))
             }
         }
         Ok(())
@@ -150,6 +167,11 @@ impl Reader {
             item.CurrentBoundingRectangle().ok().filter(|r| r.right > r.left).map(middle)
         })
     }
+}
+
+/// A part may vanish while it is read. That is no part that did not answer.
+fn is_gone(e: &windows::core::Error) -> bool {
+    e.code().is_ok() || e.code().0 as u32 == UIA_E_ELEMENTNOTAVAILABLE
 }
 
 unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Control>> {

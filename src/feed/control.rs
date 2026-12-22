@@ -101,12 +101,21 @@ impl Control {
     }
 }
 
-/// What is worth telling of a window, and whether it looks like a page that is still arriving.
-pub(crate) fn worth_telling(found: Vec<Control>) -> (Vec<Control>, bool) {
+/// What one look at a window gave.
+pub struct Found {
+    pub controls: Vec<Control>,
+    /// It looks like a page that is still arriving.
+    pub arriving: bool,
+    /// Some of it did not answer: what is missing may still be there.
+    pub partial: bool,
+}
+
+/// What is worth telling of a window.
+pub(crate) fn worth_telling(found: Vec<Control>, partial: bool) -> Found {
     let arriving = found
         .last()
         .is_some_and(|c| c.kind == Kind::Doc && !c.out_of_view && c.rect.bottom - c.rect.top > 200 && !c.writable());
     let silent = |c: &Control| c.name.is_empty() && c.value.is_empty();
     let shown = |c: &Control| !(silent(c) && matches!(c.kind, Kind::Text | Kind::Area | Kind::Image));
-    (found.into_iter().filter(shown).collect(), arriving)
+    Found { controls: found.into_iter().filter(shown).collect(), arriving, partial }
 }

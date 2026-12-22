@@ -67,8 +67,8 @@ fn answer(reader: &Reader, kept: &mut Kept, q: &Value) -> Result<Value, String> 
     let fail = |e: windows::core::Error| e.message();
     Ok(match q["do"].as_str().unwrap_or_default() {
         "read" => {
-            let (found, arriving) = reader.read(window).map_err(fail)?;
-            json!({"controls": kept.reading(&found), "arriving": arriving})
+            let f = reader.read(window).map_err(fail)?;
+            json!({"controls": kept.reading(&f.controls), "arriving": f.arriving, "partial": f.partial})
         }
         "named" => json!(kept.reading(&reader.read_named(window, words).map_err(fail)?)),
         "text" => {
