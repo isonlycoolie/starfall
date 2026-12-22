@@ -79,6 +79,10 @@ pub(super) fn scroll_to(w: Window, c: Option<&Control>, share: f64) -> bool {
     link::ask(json!({"do": "scroll_to", "window": w, "control": c, "number": share})).is_ok_and(|v| v == true)
 }
 
+pub(super) fn select(id: u64, from: &str, to: Option<&str>) -> Result<(), String> {
+    link::ask(json!({"do": "element", "id": id, "op": "select", "from": from, "to": to})).map(drop)
+}
+
 /// One question about one element.
 pub(super) fn element(id: u64, op: &str, number: f64) -> Result<serde_json::Value, String> {
     link::ask(json!({"do": "element", "id": id, "op": op, "number": number}))
