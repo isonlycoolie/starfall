@@ -7,6 +7,9 @@ done "Never said."
 ---
 done "It costs 13,000 shillings."
 ---
+wait 100
 done "We go on with the price."
 ---
 done "As usual."
+---
+done "Hello from the bank."

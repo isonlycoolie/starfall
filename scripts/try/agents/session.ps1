@@ -27,6 +27,13 @@ function Written { # the place one writes in, not the title of the same words
 function Open { Start-Process $exe; Start-Sleep 6 }
 function Log { Get-Content -Encoding utf8 "$Out\told.txt" -Raw }
 
+Add-Type -Name M -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+$has = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsValuePatternAvailableProperty, $true)
+function Point($x, $y) { [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]$x), ([int]$y) }
+function Click($x, $y) { Point $x $y; Start-Sleep -Milliseconds 200; [W.M]::mouse_event(2, 0, 0, 0, 0); [W.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 400 }
+function Down($n) { $b = (Root).Current.BoundingRectangle; Point ($b.X + 60) ($b.Y + $b.Height / 2)
+  1..$n | ForEach-Object { [W.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 500 }
+
 New-Item -ItemType Directory -Force $keep | Out-Null
 '{"plan":"api","picked":true,"agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","model":"pretend"}}' | Set-Content -Encoding ascii "$keep\settings.json"
 $ai = Start-Process node "$PSScriptRoot\..\ai.js $PSScriptRoot\said.txt 1234" -PassThru -NoNewWindow -RedirectStandardOutput "$Out\told.txt"
@@ -50,15 +57,13 @@ Is 'it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 
 Is 'the number is not in it' (-not ($last -match '0712')); Open; Shot 'went-on'
 Press 'Without Researcher'; Keys 'and now you~' 6000; Is 'without it, it works as usual' ((Log) -match 'You are not Researcher any more'); Open
 
-Press 'Settings'; Shot 'settings'; (Find 'Agents') | Out-Null
-$area = Find 'Add an agent'; try { $area.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch {}
-$b = (Root).Current.BoundingRectangle; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($b.X + $b.Width / 2)), ([int]($b.Y + $b.Height / 2))
-Add-Type -Name M -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
-1..3 | ForEach-Object { [W.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 300 }; Shot 'settings-agents'
-Press 'Researcher'; Shot 'researcher'; 1..6 | ForEach-Object { [W.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 200 }; Shot 'researcher-learned'
-Press 'Back'; Press 'Add an agent'; Shot 'add'; Press 'Empty'; Shot 'empty'
-Press 'Back'; $names = Names; Is 'the new one is in the list' ($names -contains 'New agent'); Shot 'list'
-Press 'Settings' 2>$null | Out-Null
+Press 'Settings'; Shot 'settings'; Down 4; Shot 'settings-agents'
+Press 'Researcher'; Shot 'researcher'; Down 8; Shot 'researcher-learned'; Is 'it says where it stopped' ((Names) -contains 'Where it stopped')
+Press 'Back'; Down 6; Press 'Add an agent'; Shot 'add'; Press 'Empty'; Shot 'empty'
+Set-Clipboard 'Bank'; $r = ((Root).FindAll('Descendants', $has) | Where-Object { $_.Current.Name -eq 'Name' } | Select-Object -First 1).Current.BoundingRectangle
+Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Shot 'named'
+Press 'Back'; Down 6; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
+Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
 Is 'starfall is still there' ([bool](Get-Process starfall -ErrorAction SilentlyContinue))
 Get-Content -Encoding utf8 "$keep\log\*.txt" | Out-File -Encoding utf8 "$Out\log.txt"
 Stop-Process -Name starfall -Force; Stop-Process -Id $ai.Id
