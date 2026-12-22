@@ -73,6 +73,12 @@ pub(super) fn covering(c: &Control, id: u64, at: Point) -> Option<String> {
     got.as_str().map(String::from)
 }
 
+pub(super) fn scroll_to(w: Window, c: Option<&Control>, share: f64) -> bool {
+    let id = c.and_then(|c| c.el.number());
+    let c = c.zip(id).map(|(c, id)| sent(c, id));
+    link::ask(json!({"do": "scroll_to", "window": w, "control": c, "number": share})).is_ok_and(|v| v == true)
+}
+
 /// One question about one element.
 pub(super) fn element(id: u64, op: &str, number: f64) -> Result<serde_json::Value, String> {
     link::ask(json!({"do": "element", "id": id, "op": op, "number": number}))
