@@ -113,3 +113,81 @@ impl Home {
         };
         self.app.set_suggested(list)
     }
+    pub fn choose_agent(&self, id: u64) {
+        let h = &self.helpers;
+        if h.chosen.replace(id) != id {
+            h.begun.set(false);
+            h.anew.set(false)
+        }
+        self.refresh_chosen()
+    }
+    fn refresh_chosen(&self) {
+        let (h, app) = (&self.helpers, &self.app);
+        // Nobody is asked to open anything before an agent is wanted.
+        let chosen = if h.chosen.get() == 0 { None } else { self.agents().borrow().get(h.chosen.get()).cloned() };
+        app.set_agent_name(chosen.as_ref().map(|a| a.name.as_str()).unwrap_or_default().into());
+        app.set_agent_anew(h.anew.get());
+        let rests = chosen.filter(|a| !a.last.is_empty() && !h.begun.get());
+        app.set_agent_stopped(rests.map(|a| a.stopped()).unwrap_or_default().into());
+        self.suggest("")
+    }
+    /// Takes "@Name" off the words. None: they only chose somebody.
+    pub fn take_call(&self, words: &str) -> Option<String> {
+        if !words.starts_with('@') || self.busy() {
+            return Some(words.into());
+        }
+        let called = self.agents().borrow().called(words);
+        if let Some((id, rest)) = called {
+            self.choose_agent(id);
+            return Some(rest).filter(|r| !r.is_empty());
+        }
+        let first = self.agents().borrow().like(words).first().map(|a| a.id);
+        match first {
+            Some(id) => self.choose_agent(id),
+            None => return Some(words.into()),
+        }
+        None
+    }
+    /// Who does the job that begins now.
+    pub fn agent_begins(&self) -> Option<Role> {
+        let h = &self.helpers;
+        h.learned.take();
+        h.working.set(h.chosen.get());
+        self.agent_role()
+    }
+    pub fn agent_role(&self) -> Option<Role> {
+        let h = &self.helpers;
+        if h.working.get() == 0 {
+            return None;
+        }
+        let agents = self.agents().borrow();
+        agents.get(h.working.get()).map(|a| a.role(!h.anew.get() || h.begun.get()))
+    }
+    pub fn agent_learned(&self, line: String, notes: Vec<String>) {
+        if let Some(a) = self.agents().borrow_mut().get_mut(self.helpers.working.get()) {
+            a.notes = notes
+        }
+        let what = if line.is_empty() { "Forgot a line".into() } else { format!("Remembered: {line}") };
+        self.helpers.learned.borrow_mut().push(what);
+        self.save_agents()
+    }
+    /// Where it stopped, for the next time. Returns what it kept, for the person to read.
+    pub fn agent_ended(&self, asked: &str, said: &str) -> String {
+        let h = &self.helpers;
+        let id = h.working.take();
+        if id != 0 && !said.is_empty() {
+            let anew = h.anew.get() && !h.begun.replace(true);
+            if let Some(a) = self.agents().borrow_mut().get_mut(id) {
+                a.ended(asked, said, anew)
+            }
+            h.begun.set(true);
+            self.save_agents();
+            self.refresh_chosen()
+        }
+        h.learned.take().join("\n")
+    }
+    /// A new conversation belongs to nobody yet.
+    pub fn leave_agent(&self) {
+        self.choose_agent(0)
+    }
+
