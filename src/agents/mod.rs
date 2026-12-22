@@ -82,3 +82,68 @@ impl Agent {
     }
 }
 
+#[derive(Default)]
+pub struct Agents {
+    pub all: Vec<Agent>,
+    /// They are there, but the person did not let us open them. Then nothing may be written over them.
+    closed: bool,
+}
+
+fn file() -> Option<PathBuf> {
+    Some(keeps()?.join("starfall").join("agents.json"))
+}
+
+impl Agents {
+    /// Ours are there from the start.
+    fn first() -> Agents {
+        let mut all = Agents::default();
+        for r in &READY {
+            all.add(Agent::from_ready(r));
+        }
+        all
+    }
+    pub fn load() -> Agents {
+        file().map_or_else(Agents::first, |f| Agents::read(&f))
+    }
+    /// What cannot be opened is never written over: it may be all they taught them. On a Mac they can still say yes
+    /// the next time; on Windows it is put aside.
+    fn read(file: &Path) -> Agents {
+        let Ok(text) = std::fs::read_to_string(file) else { return Agents::first() };
+        let kept: Value = serde_json::from_str(&text).unwrap_or_default();
+        let open = kept["agents"].as_str().and_then(secret::unlock_all).and_then(|t| serde_json::from_str(&t).ok());
+        match open {
+            Some(v) => Agents::from(&v),
+            None => {
+                let aside = cfg!(windows) && std::fs::rename(file, file.with_extension("unread")).is_ok();
+                Agents { closed: !aside, ..Agents::first() }
+            }
+        }
+    }
+    pub fn save(&self) -> std::io::Result<()> {
+        self.write(&file().ok_or(std::io::ErrorKind::NotFound)?)
+    }
+    /// Written beside it first: a computer that goes off in the middle must not leave half a file.
+    fn write(&self, file: &Path) -> std::io::Result<()> {
+        if self.closed {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        let locked = secret::lock_all(&self.to_json().to_string()).ok_or(std::io::ErrorKind::PermissionDenied)?;
+        let new = file.with_extension("new");
+        file.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+        std::fs::write(&new, json!({ "agents": locked }).to_string())?;
+        std::fs::rename(new, file)
+    }
+    pub fn add(&mut self, mut agent: Agent) -> u64 {
+        agent.id = self.all.iter().map(|a| a.id).max().unwrap_or(0) + 1;
+        agent.name = self.free_name(&agent.name, agent.id);
+        self.all.push(agent);
+        self.all.last().map_or(0, |a| a.id)
+    }
+    /// Two of one name could not be told apart by it.
+    pub fn free_name(&self, name: &str, id: u64) -> String {
+        let name = name.trim().trim_start_matches('@');
+        let name = if name.is_empty() { "Agent" } else { name };
+        let taken = |n: &str| self.all.iter().any(|a| a.id != id && a.name.eq_ignore_ascii_case(n));
+        let other = |n: usize| if n < 2 { name.to_string() } else { format!("{name} {n}") };
+        (1..).map(other).find(|n| !taken(n)).unwrap_or_default()
+    }
