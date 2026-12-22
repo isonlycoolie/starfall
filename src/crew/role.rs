@@ -94,3 +94,40 @@ impl Role {
     }
 }
 
+impl Worker {
+    /// Who it is for this job. Nothing happens if it is so already.
+    pub(super) fn work_as(&mut self, role: Option<&Role>) {
+        let same = match (&self.role, role) {
+            (Some(a), Some(b)) => a.is(b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.was = self.role.take().map(|r| r.name).unwrap_or_default();
+            self.role = role.cloned();
+            self.introduced = false
+        }
+    }
+    /// What the AI has to hear about it, once.
+    pub(super) fn introduce(&mut self) -> String {
+        if std::mem::replace(&mut self.introduced, true) {
+            return String::new();
+        }
+        match &self.role {
+            Some(role) => role.told(),
+            None if self.was.is_empty() => String::new(),
+            None => format!("\nYou are not {} any more: work as usual.", self.was),
+        }
+    }
+    pub(super) fn learn(&mut self, a: &Action) -> Result<(), String> {
+        let (Action::Remember(at, line), Some(role)) = (a, &mut self.role) else { return Ok(()) };
+        role.learn(*at, line)?;
+        (self.team.tell)(Event::Learned { line: line.trim().into(), notes: role.kept() });
+        Ok(())
+    }
+    /// An agent may ask what is meant before it has done anything.
+    pub(super) fn may_clarify(&self) -> bool {
+        self.role.is_some() && self.report.actions == self.before_job
+    }
+}
+
