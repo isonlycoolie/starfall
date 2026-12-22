@@ -44,7 +44,21 @@ fn is_anothers(rect: &Rect, p: &Point, mut others: impl Iterator<Item = Rect>) -
     others.any(|r| r != *rect && within(&r) && holds(&r, p))
 }
 
+/// "File > Export > PDF": the presses that lead there.
+fn way(name: &str) -> Option<Vec<&str>> {
+    let steps: Vec<&str> = name.split(" > ").map(str::trim).collect();
+    (steps.len() > 1 && steps.iter().all(|s| !s.is_empty())).then_some(steps)
+}
+
 impl Worker {
+    /// The presses a name stands for, unless something is called exactly that.
+    pub(super) fn way(&self, t: &Target) -> Option<Vec<String>> {
+        let Target::Name(name) = t else { return None };
+        let steps = way(name)?;
+        let there = self.eye.latest().filter(|r| r.window == self.window);
+        let whole = there.is_some_and(|r| pick(&r.controls, name).is_some());
+        (!whole).then(|| steps.into_iter().map(String::from).collect())
+    }
     pub(super) fn aim(&mut self, t: &Target) -> Result<Aim, String> {
         match t {
             Target::Name(name) => self.named(name).map(|c| Aim::Control(Box::new(c))),
@@ -138,6 +152,13 @@ mod tests {
         assert_eq!(distance("Do not save", "Save"), None);
         let long = "a very long name ".repeat(10);
         assert!(distance(&long, &crate::feed::cut(&long, 110)).is_some());
+    }
+
+    #[test]
+    fn a_way_through_menus_is_one_name() {
+        assert_eq!(way("File > Export > PDF"), Some(vec!["File", "Export", "PDF"]));
+        assert_eq!(way("Next >"), None);
+        assert_eq!(way("a>b"), None);
     }
 
     #[test]

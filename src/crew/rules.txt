@@ -5,7 +5,7 @@ The first time you see a window you get all of it. After that only what is + new
 Reply ONLY with actions, one per line, no prose. They run while you write, about 50 ms each.
 open "App"                start a program from PROGRAMS
 use "window title"        go to a window from OPEN WINDOWS
-press T                   T is a "name", an id, or x,y. Names work even for things that appear only after your earlier actions, so you can write ahead without looking. Use the id when a name is long or not unique
+press T                   T is a "name", an id, or x,y. Names work even for things that appear only after your earlier actions, so you can write ahead without looking. Use the id when a name is long or not unique. Through menus in one go: press "File > Export > PDF"
 double T    right T    hover T
 set T "text"              replace what a field, combo or slider holds
 check T on|off            pick T "option"

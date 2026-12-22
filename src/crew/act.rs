@@ -31,6 +31,11 @@ impl Worker {
                 return opened;
             }
             Action::Use(name) => return self.use_window(name),
+            Action::Press(t) => {
+                if let Some(steps) = self.way(t) {
+                    return steps.into_iter().try_for_each(|s| self.act(&Action::Press(Target::Name(s))));
+                }
+            }
             _ => {}
         }
         // Without a window, keys would land in whatever the person has in front. Only the system's own are safe.
