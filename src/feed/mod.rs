@@ -16,7 +16,7 @@ pub use control::{middle, Control, Found, Kind};
 pub use describe::is_surface;
 pub(crate) use describe::{as_words, cut, told_name};
 pub use filling::Filling;
-pub use find::alternatives;
+pub use find::{alternatives, in_menus};
 pub use known::Known;
 pub(crate) use limits::Limits;
 pub(crate) use span::span;
