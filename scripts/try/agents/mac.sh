@@ -8,7 +8,16 @@ install_app; allow; allow_more
 node scripts/try/agents/ai.js > "$out/told.txt" & sleep 2
 echo '{"plan":"api","picked":true,"agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","model":"pretend"}}' > "$home/settings.json"
 mouse() { osascript -l JavaScript scripts/try/agents/mouse.js "$@"; }
-paste_in() { osascript -e 'tell application "System Events" to keystroke "v" using {command down}'; sleep 0.7; }
+# As a hand does it: the one key goes down, then the other.
+paste_in() { osascript -e 'tell application "System Events"
+  key down command
+  delay 0.1
+  key code 9
+  delay 0.1
+  key up command
+end tell'; sleep 0.7; }
+# As a program for the clipboard does it: one key that says the other is down.
+paste_for_them() { osascript -e 'tell application "System Events" to keystroke "v" using {command down}'; sleep 0.7; }
 again() { pkill -x starfall; sleep 2; start; }
 # In what the AI was told with these words: there is, or there is not, this.
 told() {
@@ -16,11 +25,12 @@ told() {
 import json, sys
 file, words, how, what = sys.argv[1:]
 all = [json.loads(l) for l in open(file)]
-it = [a["told"] for a in all if a["words"] and words in a["words"]]
+it = [a["told"] for a in all if words in a.get("words", "")]
 sys.exit(not it or (what in it[-1]) != (how == "has"))
 PY
 }
 step "pasted right after opening"; echo -n "pasted words" | pbcopy; start; paste_in; picture; key 36; expect "end  Done" 40; told "pasted words" has "JOB"
+step "pasted by a clipboard program"; again; echo -n "from a program" | pbcopy; paste_for_them; picture; key 36; expect "end  Done" 40; told "from a program" has "JOB"
 again
 step "called with @"; osascript -e 'tell application "System Events" to keystroke "@"'; sleep 1; picture; key 51; type_in "@re"; picture; type_in "what does it cost"; expect "end  Done" 40; picture; told "what does it cost" has "YOU WORK AS Researcher"
 step "corrected"; ask "no, in Tanzanian shillings"; expect "end  Done" 40; open "$app"; sleep 1; picture

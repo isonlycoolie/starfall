@@ -2,7 +2,7 @@
 const ANSWERS = [
   ["what does it cost", 'remember "Prices in shillings"\ndone "It costs 5 dollars."'],
   ["in Tanzanian shillings", 'remember 1 "Prices in Tanzanian shillings"\nremember "Call 0712 345 678 first"\ndone "Never said."'],
-  ["slowly", ...Array(9).fill("wait 1500\nlook"), 'done "Slowly done."'],
+  ["slowly", "wait 4000\nwait 4000\nwait 4000\nlook", 'done "Slowly done."'],
 ];
 let now = [], part = 0;
 require("http").createServer((ask, reply) => {
