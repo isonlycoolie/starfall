@@ -32,6 +32,7 @@ export component App inherits Window {
     in property <string> shortcut;
     in property <[Wanted]> wanted;
     in property <bool> allowed: true;
+    in property <bool> asked;
 
     in property <int> plan;
     in property <[Connection]> connections;
@@ -104,6 +105,7 @@ export component App inherits Window {
     callback drag;
     callback agree;
     callback allow(int);
+    callback reopen;
     callback start-over;
     callback choose-plan(int);
     callback connection-action(int, int);
@@ -230,7 +232,9 @@ export component App inherits Window {
             wanted: root.wanted;
             allowed: root.allowed;
             agree => { root.agree(); }
+            asked: root.asked;
             allow(i) => { root.allow(i); }
+            reopen => { root.reopen(); }
         }
         if root.page == Page.settings: Arrive {
             y: 46px;
