@@ -31,7 +31,7 @@ export component Row inherits HorizontalLayout {
         horizontal-stretch: 1;
         alignment: center;
         spacing: 3px;
-        Words { text: root.name; }
+        if root.name != "": Words { text: root.name; }
         if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
     }
     VerticalLayout { alignment: center; @children }

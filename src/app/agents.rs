@@ -11,6 +11,8 @@ use std::time::Duration;
 /// Someone who writes is not saved letter by letter.
 const PAUSE: Duration = Duration::from_millis(600);
 
+const KEPT: &str = "Remembered: ";
+
 #[derive(Default)]
 pub struct Helpers {
     /// Opened only when they are needed: a Mac may ask the person first.
@@ -167,7 +169,7 @@ impl Home {
         if let Some(a) = self.agents().borrow_mut().get_mut(self.helpers.working.get()) {
             a.notes = notes
         }
-        let what = if line.is_empty() { "Forgot a line".into() } else { format!("Remembered: {line}") };
+        let what = if line.is_empty() { "Forgot a line".into() } else { format!("{KEPT}{line}") };
         self.helpers.learned.borrow_mut().push(what);
         self.save_agents()
     }
@@ -175,6 +177,12 @@ impl Home {
     pub fn agent_ended(&self, asked: &str, said: &str) -> String {
         let h = &self.helpers;
         let id = h.working.take();
+        let mut learned = h.learned.take();
+        if id != 0 && !learned.is_empty() {
+            // A line that was put better in the same job is said once.
+            let notes = self.agents().borrow().get(id).map(|a| a.notes.clone()).unwrap_or_default();
+            learned.retain(|l| l.strip_prefix(KEPT).is_none_or(|l| notes.iter().any(|n| n == l)))
+        }
         if id != 0 && !said.is_empty() {
             let anew = h.anew.get() && !h.begun.replace(true);
             if let Some(a) = self.agents().borrow_mut().get_mut(id) {
@@ -184,7 +192,7 @@ impl Home {
             self.save_agents();
             self.refresh_chosen()
         }
-        h.learned.take().join("\n")
+        learned.join("\n")
     }
     /// A new conversation belongs to nobody yet.
     pub fn leave_agent(&self) {

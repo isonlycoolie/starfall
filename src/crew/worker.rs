@@ -282,7 +282,9 @@ impl Worker {
         // Some give up before they have tried anything. Once, they are told that they can.
         let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x)) if !x.is_empty());
         let clarifies = matches!(&turn.end, Some(Action::Ask(_))) && self.may_clarify();
-        if gave_up && !clarifies && !self.tried && self.report.actions == 0 {
+        // Keeping what they said may be all there was to do.
+        let kept = turn.acts.iter().any(|l| l.starts_with("remember "));
+        if gave_up && !clarifies && !kept && !self.tried && self.report.actions == 0 {
             self.tried = true;
             return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
         }
