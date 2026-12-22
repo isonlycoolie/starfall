@@ -6,16 +6,13 @@ on:
     branches: [test/mac-first-request]
 permissions:
   contents: read
-concurrency:
-  group: mac-first-request
-  cancel-in-progress: true
 jobs:
   ask:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
-        how: [claude, service, new, signed-out]
+        os: [macos-26, macos-15]
+        how: [voice, new, codex, image, other, many]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
