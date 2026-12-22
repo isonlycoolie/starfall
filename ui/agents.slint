@@ -158,3 +158,77 @@ export component Chosen inherits HorizontalLayout {
     }
 }
 
+component Label inherits Words { color: Theme.soft; font-size: Theme.small; }
+
+// One agent: who it is, and what it knows.
+export component AgentPage inherits Rectangle {
+    in-out property <string> name;
+    in-out property <string> does;
+    in-out property <string> places;
+    in property <bool> asks;
+    // What it can already, if it is one of ours.
+    in property <string> craft;
+    in property <[string]> notes;
+    in property <string> last;
+    callback changed-by-hand;
+    callback set-asks(bool);
+    callback change-note(int, string);
+    callback forget-note(int);
+    callback forget-last;
+    callback delete;
+    property <bool> sure;
+
+    Flickable {
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: 80px;
+            padding-right: 80px;
+            padding-top: 4px;
+            padding-bottom: 32px;
+            spacing: 10px;
+            Words { text: root.name == "" ? "Agent" : root.name; font-size: Theme.title; font-weight: 500; overflow: elide; }
+            Words {
+                text: root.craft != "" ? root.craft + ". How to do that well comes with starfall." : "Say who it is once, then call it with @ and its name.";
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 4px; }
+
+            Label { text: "Name"; }
+            Line { hint: "Name"; text <=> root.name; changed-by-hand => { root.changed-by-hand(); } }
+            Label { text: root.craft != "" ? "What it should know about your work" : "What it does, and how"; }
+            Rectangle {
+                height: does.wanted + 22px;
+                border-radius: 10px;
+                background: Theme.canvas;
+                border-width: 1px;
+                border-color: does.has-focus ? Theme.focus : Theme.edge;
+                does := Field {
+                    x: 12px;
+                    y: 11px;
+                    width: parent.width - 20px;
+                    height: self.wanted;
+                    lines: 8;
+                    breaks: true;
+                    font-size: 13px;
+                    label: "What it does";
+                    hint: root.craft != "" ? "We are a small bakery in Arusha. Write to customers as a friend." : "Answer customers' mail and WhatsApp. Look the order up in our system first. Be polite and short.";
+                    text <=> root.does;
+                    written => { if self.has-focus { root.changed-by-hand(); } }
+                }
+            }
+            Label { text: "Works in"; }
+            Line { hint: "Outlook, WhatsApp, our-system.com"; text <=> root.places; changed-by-hand => { root.changed-by-hand(); } }
+            Rectangle { height: 4px; }
+            Card {
+                Row {
+                    name: "Ask before sending";
+                    note: "Every message, post or form waits for your yes";
+                    Switch { on: root.asks; label: "Ask before sending"; flip => { root.set-asks(!root.asks); } }
+                }
+            }
+            Rectangle { height: 6px; }
+
