@@ -64,7 +64,7 @@ impl Session {
             self.worker.reply(text);
             None
         } else {
-            self.team.consent.lock().unwrap().begin(text);
+            self.team.consent.lock().unwrap().begin(text, false);
             self.worker.new_job(text);
             self.worker.directly(text)
         };
