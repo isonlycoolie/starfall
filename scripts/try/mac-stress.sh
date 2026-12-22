@@ -6,7 +6,7 @@ home="$HOME/Library/Application Support/starfall"; mkdir -p "$out" "$home" "$bin
 . scripts/try/mac-helpers.sh
 install_app; install -m 755 scripts/try/session-ai.js "$bin/claude"
 echo '{"agreed":true}' > "$home/settings.json"; allow; allow_more
-for what in front under field front under field; do
+for what in ${2:-front under field front under field}; do
   step "asks $what"; pkill -x starfall; sleep 1
   open --env RUST_BACKTRACE=1 --env STARFALL_ASKS=$what --stderr "$out/said-$n.txt" "$app"; sleep 8; press ""
   end=$((SECONDS + 35))
