@@ -18,6 +18,10 @@ fn scrolls(el: &IUIAutomationElement) -> Option<IUIAutomationScrollPattern> {
 }
 
 impl Reader {
+    /// What closed menus hold. On Windows they hold nothing until they are opened.
+    pub(crate) fn menus(&self, _: Window) -> Vec<Control> {
+        vec![]
+    }
     /// Scrolls what holds this control, or what lies in the middle of the window, to so many hundredths of all there
     /// is. False if it cannot be done.
     pub(crate) fn scroll_to(&self, w: Window, c: Option<&Control>, share: f64) -> bool {

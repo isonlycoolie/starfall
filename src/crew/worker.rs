@@ -1,7 +1,7 @@
 //! One worker: its own conversation, its own window, its own eyes.
 use super::{action::Action, direct::Early, long::*, pace::by_hand, plan::Plan, team::*, track::*, words::in_words};
 use crate::brain::Brain;
-use crate::feed::{cut, Known, Reader, Reading, Watch};
+use crate::feed::{cut, in_menus, Known, Reader, Reading, Watch};
 use crate::hand::{person, Hand, TAKEN};
 use crate::machine::desktop::{exists, front, frozen, open, program_of, title, Window, FROZEN};
 pub(super) use crate::machine::until;
@@ -363,7 +363,8 @@ impl Worker {
             notes += "There is next to nothing in this window so far. If it is still loading, wait for words you expect in it; if it is drawn as one picture, see it.\n"
         }
         let lost = self.lost(&r);
-        notes + &*self.known.state(&r, find) + &*lost
+        let menus = find.map(|words| in_menus(&self.reader.menus(r.window), words)).unwrap_or_default();
+        notes + &*self.known.state(&r, find) + &*menus + &*lost
     }
 
     /// An action may bring forward a window the person already had open. Its content is not read unasked.
