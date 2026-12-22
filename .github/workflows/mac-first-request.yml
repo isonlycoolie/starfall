@@ -64,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-26, macos-15]
-        how: [race, voice, claude, codex, new, other, quick]
+        how: [quick, race, claude, codex, new, other, voice]
         app: [fixed]
         include:
           - { os: macos-15, how: image, app: fixed }
