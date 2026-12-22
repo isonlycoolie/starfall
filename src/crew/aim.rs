@@ -55,9 +55,11 @@ impl Worker {
     pub(super) fn way(&self, t: &Target) -> Option<Vec<String>> {
         let Target::Name(name) = t else { return None };
         let steps = way(name)?;
-        let there = self.eye.latest().filter(|r| r.window == self.window);
-        let whole = there.is_some_and(|r| pick(&r.controls, name).is_some());
-        (!whole).then(|| steps.into_iter().map(String::from).collect())
+        (!self.shows(name)).then(|| steps.into_iter().map(String::from).collect())
+    }
+    /// Is something here called this?
+    pub(super) fn shows(&self, name: &str) -> bool {
+        self.eye.latest().filter(|r| r.window == self.window).is_some_and(|r| pick(&r.controls, name).is_some())
     }
     pub(super) fn aim(&mut self, t: &Target) -> Result<Aim, String> {
         match t {
@@ -123,7 +125,8 @@ impl Worker {
     pub(super) fn spot(&self, c: &Control) -> Result<Point, String> {
         let at = c.place()?;
         let mut over = None;
-        until(500, || {
+        // A menu inside a menu takes its time to open, and is told of before it is there.
+        until(if c.kind == Kind::Menu { 2500 } else { 500 }, || {
             over = self.reader.covering(c, at);
             over.is_none() || person::stopped()
         });

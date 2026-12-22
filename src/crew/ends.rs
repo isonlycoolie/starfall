@@ -60,11 +60,28 @@ impl Worker {
         all.into_iter().find(|c| c.value.contains(words) || c.el.all_text().contains(words)).cloned()
     }
 
+    /// Every word of the page, or of what is being written where there is no page.
+    fn all_shown(&self) -> String {
+        let Some(r) = self.eye.latest().filter(|r| r.window == self.window) else { return String::new() };
+        if !r.text().trim().is_empty() {
+            return r.text().into();
+        }
+        let fields = || r.controls.iter().filter(|c| c.kind == Kind::Field && !c.out_of_view);
+        let longest = fields().max_by_key(|c| (c.focused, c.value.len()));
+        longest.map(|c| c.value.clone()).unwrap_or_default()
+    }
+
     /// Runs when the turn has ended, on what the window shows then.
     pub(super) fn read(&mut self, t: Option<&Target>, from: &str) -> String {
+        let shown = self.all_shown();
+        // Words alone are where to begin, unless something is called that.
+        let (t, from) = match t {
+            Some(Target::Name(n)) if from.is_empty() && !self.shows(n) && shown.contains(n.as_str()) => (None, &**n),
+            _ => (t, from),
+        };
         let text = match t.map(|t| self.control(t)).transpose() {
             Err(e) => return format!("Nothing read: {e}.\n"),
-            Ok(None) => self.eye.latest().map(|r| r.text().to_string()).unwrap_or_default(),
+            Ok(None) => shown,
             Ok(Some(c)) if c.kind == Kind::Doc => c.el.all_text(),
             // As it was read before, so that what is in a password field stays unread.
             Ok(Some(c)) => [c.value, c.name].into_iter().find(|s| !s.is_empty()).unwrap_or_default(),
