@@ -71,7 +71,7 @@ impl Reader {
         }
         let (mut found, mut limits) = (vec![], Limits::new(LONGEST, MOST));
         self.walk(&unsafe { self.uia.ElementFromHandle(hwnd(w)) }?, (w, false), &mut limits, &mut found)?;
-        Ok(worth_telling(found, limits.partial))
+        Ok(worth_telling(found, &limits))
     }
     /// Goes down one level at a time. A page can be thousands of controls long, so inside one only what is
     /// in view is walked; the rest is there as text (see `page`).
@@ -93,6 +93,7 @@ impl Reader {
                 // What is inside these only repeats their name.
                 let whole = c.as_ref().is_some_and(|c| !c.name.is_empty() && c.kind.is_single());
                 let page = in_page || c.as_ref().is_some_and(|c| c.kind == Kind::Doc);
+                limits.on_pages += c.iter().filter(|c| in_page && c.kind != Kind::Doc && !c.is_silent()).count();
                 found.extend(c);
                 if whole || (in_page && out_of_view) || !limits.enter(&key(&el)) {
                     continue;
