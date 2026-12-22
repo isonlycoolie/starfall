@@ -20,6 +20,8 @@ pub enum Event {
     Turn { worker: usize, told: String, thought: Duration, read: Duration },
     /// How far a long job is: steps done of all, and the one it is on.
     Plan { worker: usize, done: usize, total: usize, now: String },
+    /// An agent keeps, changes or forgets a line about the person; and all it knows now.
+    Learned { line: String, notes: Vec<String> },
 }
 
 #[derive(Debug, Clone)]

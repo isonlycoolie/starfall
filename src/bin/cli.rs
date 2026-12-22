@@ -60,6 +60,7 @@ fn go(mut args: Vec<String>) {
                     println!("{told}")
                 }
             }
+            Event::Learned { line, .. } => println!("{at:>6.2}s 1  [keeps] {line}"),
             Event::Plan { total: 0, .. } => {}
             Event::Plan { worker, done, total, now } => println!("{at:>6.2}s {worker}  [plan {done}/{total}] {now}"),
         }
@@ -73,7 +74,7 @@ fn go(mut args: Vec<String>) {
         Err(e) => return println!("{e}"),
     };
     println!("{:>6.2}s    ready", start.elapsed().as_secs_f64());
-    let (outcome, r) = session.ask(&args.join(" "), "");
+    let (outcome, r) = session.ask(&args.join(" "), "", None);
     match outcome {
         Outcome::Done(x) => println!("\n{x}"),
         Outcome::Asks(x) => println!("\nIt asks: {x}"),

@@ -314,7 +314,7 @@ impl Home {
             self.asked.set(self.asked.get() + 1);
             self.engine.left();
             self.forget_trouble();
-            self.engine.ask(self.asked.get(), words.into());
+            self.engine.ask(self.asked.get(), words.into(), None);
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.taken.set(false);
@@ -349,7 +349,7 @@ impl Home {
         *self.began.borrow_mut() = Some((self.asked.get(), began));
         self.taken.set(true);
         self.set_step(THINKING.into());
-        self.engine.ask(self.asked.get(), self.asking.borrow().clone())
+        self.engine.ask(self.asked.get(), self.asking.borrow().clone(), None)
     }
     fn hear(&self, news: News) {
         // Word of a question that was stopped may still come while the next one runs.
@@ -370,6 +370,7 @@ impl Home {
                     self.set_step(words.into())
                 }
             }
+            News::Learned(..) => {}
             News::Aside(of, words) if now == Some(of) => self.set_step(words.into()),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI".into());
