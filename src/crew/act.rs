@@ -92,19 +92,18 @@ impl Worker {
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
                 let was = self.on_menu.take();
-                let deep = was.filter(|(w, _)| matches!(&aim, Aim::Control(c) if c.window != *w)).map_or(0, |(_, n)| n);
                 if let Aim::Control(c) = &aim {
-                    self.on_menu = (c.kind == Kind::Menu).then_some((c.window, deep + 1))
+                    self.on_menu = (c.kind == Kind::Menu).then_some((c.window, c.rect))
                 }
                 let risk = match a {
                     Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
                     _ => None,
                 };
-                match (a, aim) {
-                    (Action::Press(_), Aim::Control(c)) if deep > 0 && c.kind == Kind::Menu => {
-                        self.press_item(&c, deep)?
+                match (a, was, aim) {
+                    (Action::Press(_), Some((_, menu)), Aim::Control(c)) if c.kind == Kind::Menu => {
+                        self.press_item(&c, &menu)?
                     }
-                    (_, aim) => {
+                    (_, _, aim) => {
                         let (at, over) = match aim {
                             Aim::Control(c) => (self.spot(&c)?, c.window),
                             Aim::Point(p) => (p, self.window),
