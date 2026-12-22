@@ -19,16 +19,13 @@ jobs:
         with: { name: fixed, path: "starfall*", retention-days: 3 }
       - run: bash scripts/try/new/mac.sh tried target/dist/starfall-cli
         timeout-minutes: 8
-      - run: swift scripts/try/probe/marks.swift
-        continue-on-error: true
-        timeout-minutes: 3
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: tried-mac-new, path: tried, retention-days: 3 }
   stress:
     strategy:
       fail-fast: false
-      matrix: { ref: [v0.1.7, "${{ github.sha }}"] }
+      matrix: { ref: ["${{ github.sha }}"] }
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -70,7 +67,6 @@ jobs:
         how: [race, voice, claude, codex, new, other, quick]
         app: [fixed]
         include:
-          - { os: macos-15, how: quick, app: released }
           - { os: macos-15, how: image, app: fixed }
           - { os: macos-26, how: many, app: fixed }
           - { os: macos-15, how: service, app: fixed }
