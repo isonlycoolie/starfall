@@ -1,5 +1,5 @@
 name: mac first request
-# Opens the released Mac app as a person would, asks one thing, and shows the crash report if it closes itself.
+# Opens the released Mac app as a person would, uses it for a while, and shows the crash reports if it closes itself.
 # It builds nothing and may only read, so it cannot touch a release.
 on:
   push:
@@ -15,15 +15,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        ai: [connected, none]
+        how: [claude, service, new, signed-out]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - run: gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
         env: { GH_TOKEN: "${{ github.token }}" }
-      - run: bash scripts/try/mac-first-request.sh tried ${{ matrix.ai }}
+      - run: bash scripts/try/mac-session.sh tried ${{ matrix.how }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "tried-${{ matrix.os }}-${{ matrix.ai }}", path: tried, retention-days: 3 }
+        with: { name: "tried-${{ matrix.os }}-${{ matrix.how }}", path: tried, retention-days: 3 }

@@ -1,0 +1,50 @@
+#!/bin/bash
+# A long visit to starfall on a Mac, with the app people download: many requests, waits, stops, windows coming and going.
+# When it closes itself the report is kept, it is opened again, and the visit goes on: so all faults show in one run.
+cd "$(dirname "$0")/../.."
+out="$PWD/${1:?where to}"; how="${2:?claude, service, new or signed-out}"
+app=/Applications/starfall.app; bin="$HOME/.local/bin"
+home="$HOME/Library/Application Support/starfall"
+mkdir -p "$out" "$home" "$bin"
+. scripts/try/mac-helpers.sh
+install_app
+[ "$how" = signed-out ] && npm install --silent --prefix "$HOME/.local" -g @anthropic-ai/claude-code
+[ "$how" = claude ] || [ "$how" = new ] && install -m 755 scripts/try/session-ai.js "$bin/claude"
+if [ "$how" = service ]; then
+  node scripts/try/session-ai.js serve 1234 & sleep 2
+  echo '{"plan":"api","picked":true,"agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","model":"pretend"}}'
+elif [ "$how" != new ]; then echo '{"agreed":true}'; fi > "$home/settings.json"
+
+if [ "$how" = new ]; then
+  rm "$home/settings.json"
+  step "opened for the very first time"; start; picture
+  step "allowed while it is open"; press Allow; allow; sleep 5; picture; press Start; sleep 2; alive
+else
+  allow; allow_more
+  step "opened"; start; press "" ; picture
+fi
+if [ "$how" = signed-out ]; then
+  step "a request without being signed in"; ask "task 1, say hello"; expect "end  Failed" 60; picture
+  step "asked again"; ask "task 1, say hello"; expect "end  Failed" 60; finish
+fi
+step "first request"; ask "task 1, say hello"; expect "end  Done..Hello" 40; picture
+step "a job in the calculator"; ask "task 2, how much is it"; expect "end  Done..It is 56" 60; picture
+step "more is said while it works"; ask "task 3, make some notes"; sleep 6; ask "task 4, one more line"; expect "end  " 80; picture
+step "stopped with escape"; ask "task 5, take very long"; sleep 7; picture; key 53; expect "end  Stopped" 20
+step "stopped with its button"; ask "task 5, take very long"; sleep 5; press Stop; expect "end  Stopped" 20
+step "it asks, they answer"; ask "task 6, paint it"; expect "end  Asks" 40; picture; sleep 3; type_in "blue"; expect "end  Done" 40
+step "a page in the browser"; ask "task 7, show me the page"; expect "end  " 80; picture
+step "a picture of a window"; ask "task 8, look at it"; expect "end  " 80; picture
+step "a job with a plan"; ask "task 9, in two steps"; expect "end  Done" 60
+step "nothing for a while"; sleep 30; ask "task 10, still there"; expect "end  Done" 40
+step "the shortcut, many times"; for _ in 1 2 3 4 5 6 7 8 9 10; do shortcut; sleep 0.3; done; sleep 2; alive
+step "three requests at once"; for n in 11 12 13; do ask "task $n, quickly" 0.2; done; expect "end  " 60; sleep 5
+step "opened and closed while it works"; ask "task 14, slowly"; for _ in 1 2 3 4; do open "$app"; sleep 0.6; press Close; done; expect "end  " 60
+step "its settings"; open "$app"; sleep 1; press Settings; sleep 2; picture; press "Falling star"; press "Pictures"; press Back; sleep 1; press "Model and thinking"; sleep 1; key 53; alive
+step "a new conversation"; open "$app"; sleep 1; press "New conversation"; ask "task 15, begin anew"; expect "end  Done" 40
+step "its AI ends in the middle"; ask "task 16, go"; sleep 0.4; pkill -f "session-ai|bin/claude"; sleep 12; picture
+[ "$how" = service ] && { node scripts/try/session-ai.js serve 1234 & sleep 2; }
+ask "task 17, once more"; expect "end  Done" 60
+step "it listens"; open "$app"; sleep 1; press Speak; sleep 6; picture; press "Stop listening"; sleep 2; alive
+step "ended by the person"; open "$app"; sleep 1; osascript -e 'tell application "System Events" to keystroke "q" using command down'; sleep 4; quit=1
+finish
