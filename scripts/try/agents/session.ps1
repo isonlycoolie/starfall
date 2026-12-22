@@ -1,5 +1,6 @@
 # A visit to the agents on Windows, as a person would: pasting, calling one with @, correcting it, coming back later.
 param([string]$Out)
+$ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 New-Item -ItemType Directory -Force $Out | Out-Null
 $script:n = 0; $script:faults = 0
@@ -18,7 +19,11 @@ function Find($name) { $c = New-Object System.Windows.Automation.PropertyConditi
 function Names { $r = Root; if ($r) { $r.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } } }
 function Press($name) { $e = Find $name; if (-not $e) { Is "there is `"$name`"" $false; return }
   $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 900 }
-function Written { $e = Find 'What should we do?'; if ($e) { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } }
+function Written { # the place one writes in, not the title of the same words
+  $has = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsValuePatternAvailableProperty, $true)
+  $r = Root; if (-not $r) { return 'no window' }
+  $e = $r.FindAll('Descendants', $has) | Where-Object { $_.Current.Name -eq 'What should we do?' } | Select-Object -First 1
+  if ($e) { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { 'no field' } }
 function Open { Start-Process $exe; Start-Sleep 6 }
 function Log { Get-Content -Encoding utf8 "$Out\told.txt" -Raw }
 
