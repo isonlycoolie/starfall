@@ -7,7 +7,10 @@ picture() { screencapture -x "$out/$(printf %02d $n)-${1:-seen}-$(echo "$now" | 
 said() { cat "$home"/log/*.txt 2>/dev/null; }
 key() { osascript -e "tell application \"System Events\" to key code $1"; }
 shortcut() { osascript -e 'tell application "System Events" to keystroke " " using {control down, shift down}'; }
-press() { osascript -l JavaScript scripts/try/mac-press.js "$1" 2>&1 | cut -c1-900; }
+press() { # twice, as the first question only makes a program begin to describe itself
+  for _ in 1 2 3; do osascript -l JavaScript scripts/try/mac-press.js "$@" > /tmp/pressed 2>&1; grep -q "^pressed" /tmp/pressed && break; sleep 1; done
+  cut -c1-500 /tmp/pressed
+}
 type_in() { osascript -e "tell application \"System Events\" to keystroke \"$1\""; sleep "${2:-0.5}"; key 36; }
 start() { open --env RUST_BACKTRACE=1 --stderr "$out/said-$n.txt" "$app"; sleep 8; alive; }
 
@@ -16,6 +19,29 @@ install_app() {
   hdiutil attach -quiet -nobrowse -mountpoint /tmp/starfall-image /tmp/starfall-mac.dmg || exit 2
   cp -R /tmp/starfall-image/starfall.app "$app" && hdiutil detach -quiet /tmp/starfall-image
 }
+# Many open it in the disk image and never move it. That is a place nobody can write to.
+from_the_image() {
+  rm -rf "$app"; hdiutil attach -quiet -nobrowse -readonly -mountpoint /Volumes/starfall /tmp/starfall-mac.dmg
+  app=/Volumes/starfall/starfall.app
+}
+# Another language, another way to write numbers, a dark screen, less motion, larger letters.
+as_someone_else() {
+  defaults write -g AppleLanguages -array de fr sw; defaults write -g AppleLocale -string de_DE
+  defaults write -g AppleInterfaceStyle -string Dark
+  sudo defaults write com.apple.universalaccess reduceMotion -bool true
+  sudo defaults write com.apple.universalaccess reduceTransparency -bool true
+}
+size() { note "- starfall uses $(ps -o rss= -p "$(pgrep -x starfall)" | awk '{print int($1 / 1024)}') MB and $(ps -M -p "$(pgrep -x starfall)" | wc -l) threads"; }
+# A microphone that hears what this Mac says.
+a_microphone() {
+  brew install --quiet --cask blackhole-2ch > /dev/null; brew install --quiet switchaudio-osx > /dev/null
+  sudo killall coreaudiod; sleep 3
+  SwitchAudioSource -t input -s "BlackHole 2ch"
+}
+speak() { mark=$(said | wc -l); say -a "BlackHole 2ch" "$1"; }
+# A window that stopped answering is as bad as one that is gone.
+answers() { perl -e 'alarm 12; exec @ARGV' osascript -e 'tell application "System Events" to count windows of process "starfall"' > /dev/null 2>&1; }
+
 # What a person allows in the settings. Only on this machine, which is thrown away afterwards.
 permit() { # the list, the service
   sudo sqlite3 "$1/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access
@@ -27,7 +53,7 @@ allow_more() { permit "" kTCCServiceScreenCapture; permit "$HOME" kTCCServiceMic
 
 # Is it still there? If not, its report is shown and it is opened again.
 alive() {
-  running && return 0
+  running && { answers || { fault "its window does not answer"; sample starfall 2 -file "$out/$n-stuck.txt" > /dev/null; }; return 0; }
   sleep 15 # the system takes a moment to write its report
   fault "it closed itself"
   cat "$out"/said-*.txt | tail -n 40
