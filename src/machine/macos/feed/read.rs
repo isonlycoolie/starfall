@@ -93,7 +93,7 @@ impl Reader {
         }
         let mut limits = Limits::new(LONGEST, 10 * MOST);
         root.children().into_iter().for_each(|e| visit(e, walk, &mut limits, &mut found));
-        Ok(worth_telling(found, limits.partial))
+        Ok(worth_telling(found, &limits))
     }
     /// Only what carries exactly this name.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>, String> {
@@ -207,6 +207,7 @@ fn visit(e: Ax, walk: Walk, limits: &mut Limits, found: &mut Vec<Control>) {
     let out_of_view = f.rect(PLACE, SIZE).is_some_and(|r| !r.is_empty() && r.common(&walk.view).is_empty());
     let (row, page) = (matches!(role.as_str(), "AXRow"), role == "AXWebArea");
     let silent = c.as_ref().is_some_and(|c| c.name.is_empty());
+    limits.on_pages += c.iter().filter(|c| walk.in_page && c.kind != Kind::Doc && !c.is_silent()).count();
     found.extend(c);
     if whole || (walk.in_page && out_of_view) || !limits.enter(&key(&e)) {
         return;

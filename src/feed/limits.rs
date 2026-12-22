@@ -8,13 +8,15 @@ pub(crate) struct Limits {
     until: Instant,
     left: usize,
     path: Vec<Vec<i32>>,
+    /// So much was found inside pages.
+    pub on_pages: usize,
     /// Something was left out, so what is missing may still be there.
     pub partial: bool,
 }
 
 impl Limits {
     pub fn new(longest: Duration, most: usize) -> Limits {
-        Limits { until: Instant::now() + longest, left: most, path: vec![], partial: false }
+        Limits { until: Instant::now() + longest, left: most, path: vec![], on_pages: 0, partial: false }
     }
     /// One more control. False once it has been enough.
     pub fn count(&mut self) -> bool {
