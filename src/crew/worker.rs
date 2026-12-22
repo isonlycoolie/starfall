@@ -35,6 +35,8 @@ pub struct Worker {
     pub(super) unsent: bool,
     /// The last press was on a menu.
     pub(super) on_menu: bool,
+    /// It was pressed, and nothing opened.
+    pub(super) unopened: bool,
     /// What there was before a menu opened, while the next press has to be in it.
     pub(super) behind: Option<Vec<(String, Rect)>>,
     /// Windows there were when a program was asked for that has not shown one yet.
@@ -139,6 +141,7 @@ impl Worker {
             bare: false,
             typed: Typed::default(),
             on_menu: false,
+            unopened: false,
             behind: None,
             coming: None,
             lent: HashSet::new(),
