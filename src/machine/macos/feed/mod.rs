@@ -3,6 +3,7 @@ mod element;
 mod ends;
 mod reach;
 mod read;
+mod wake;
 mod words;
 
 pub(crate) use element::Element;
