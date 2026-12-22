@@ -55,10 +55,12 @@ const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?
 /// A yes given to an earlier copy of starfall stays in the list, switched on, but no longer counts: the person would
 /// find everything allowed already and be stuck. It is taken out, so the system asks anew. Only once, as the yes they
 /// give now may be seen only when starfall opens again.
-fn forget_the_old_yes(service: &str, done: &AtomicBool) {
-    if !done.swap(true, SeqCst) {
-        let _ = Command::new("/usr/bin/tccutil").args(["reset", service, ID]).output();
-    }
+///
+/// If that was done, the system is sure to ask, and only its own question puts starfall into the list. The list must
+/// not be opened by us then: it would cover the question, without starfall in it.
+fn system_asks_anew(service: &str, done: &AtomicBool) -> bool {
+    !done.swap(true, SeqCst)
+        && Command::new("/usr/bin/tccutil").args(["reset", service, ID]).output().is_ok_and(|o| o.status.success())
 }
 
 fn ask_for_control() {
@@ -66,12 +68,11 @@ fn ask_for_control() {
     if ax::allowed() {
         return;
     }
-    forget_the_old_yes("Accessibility", &DONE);
-    // The first time this makes the system add starfall to the list the person then sees.
+    let asks = system_asks_anew("Accessibility", &DONE);
     let options = unsafe {
         CFDictionary::<CFString, CFBoolean>::from_slices(&[kAXTrustedCheckOptionPrompt], &[CFBoolean::new(true)])
     };
-    if !unsafe { AXIsProcessTrustedWithOptions(Some(options.as_ref())) } {
+    if !unsafe { AXIsProcessTrustedWithOptions(Some(options.as_ref())) } && !asks {
         show_page(&format!("{SETTINGS}Accessibility"))
     }
 }
@@ -81,8 +82,8 @@ fn ask_for_pictures() {
     if CGPreflightScreenCaptureAccess() {
         return;
     }
-    forget_the_old_yes("ScreenCapture", &DONE);
-    if !CGRequestScreenCaptureAccess() {
+    let asks = system_asks_anew("ScreenCapture", &DONE);
+    if !CGRequestScreenCaptureAccess() && !asks {
         show_page(&format!("{SETTINGS}ScreenCapture"))
     }
 }
