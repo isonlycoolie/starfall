@@ -3,6 +3,7 @@ import { Choice, Field, Fixes, Icon, Icons, Link, Switch, TextButton, Words } fr
 import { Dropdown, Item } from "dropdown.slint";
 import { Services } from "services.slint";
 import { Card, Row, Rule, Title } from "cards.slint";
+import { AgentList, AgentRow } from "agents.slint";
 
 export struct Connection {
     name: string,
@@ -109,6 +110,10 @@ export component Settings inherits Rectangle {
     in property <string> api-says;
     in property <bool> api-wrong;
     in property <bool> api-busy;
+    in property <[AgentRow]> agents;
+    in property <[string]> ready-agents;
+    callback open-agent(int);
+    callback add-agent(int);
     callback choose-plan(int);
     callback connection-action(int, int);
     callback choose-account(int);
@@ -257,6 +262,14 @@ export component Settings inherits Rectangle {
                         }
                     }
                 }
+            }
+            Rectangle { height: 8px; }
+
+            AgentList {
+                agents: root.agents;
+                ready: root.ready-agents;
+                open(id) => { root.open-agent(id); }
+                add(i) => { root.add-agent(i); }
             }
             Rectangle { height: 8px; }
 
