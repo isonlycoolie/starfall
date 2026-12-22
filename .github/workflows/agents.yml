@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  mac:
+  build:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -18,12 +18,27 @@ jobs:
             ~/.cargo/registry
             target
           key: agents-mac-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: agents-mac-${{ hashFiles('Cargo.lock') }}-
+          restore-keys: agents-mac-
       - run: cargo build --profile dist --locked --bin starfall
+      - uses: actions/upload-artifact@v4
+        with: { name: fixed, path: target/dist/starfall, retention-days: 3 }
+  mac:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        what: [mac, permission]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
       - run: gh release download v0.1.8 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
         env: { GH_TOKEN: "${{ github.token }}" }
-      - run: mkdir /tmp/fixed && cp target/dist/starfall /tmp/fixed/ && bash scripts/try/agents/mac.sh tried
-        timeout-minutes: 12
+      - uses: actions/download-artifact@v4
+        with: { name: fixed, path: /tmp/fixed }
+      - run: bash scripts/try/agents/${{ matrix.what }}.sh tried
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: tried-mac, path: tried, retention-days: 3 }
+        with: { name: "tried-${{ matrix.os }}-${{ matrix.what }}", path: tried, retention-days: 3 }
