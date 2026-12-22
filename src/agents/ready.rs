@@ -1,5 +1,5 @@
 //! Agents that come with starfall. Their craft was learned from how good open-source projects for such work do it, and
-//! put in as few words as it takes: every job pays for them. See docs/agents.md.
+//! put in as few words as it takes: every job pays for them.
 
 pub struct Ready {
     pub key: &'static str,
