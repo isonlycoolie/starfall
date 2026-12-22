@@ -1,0 +1,38 @@
+import { Theme } from "theme.slint";
+import { Words } from "parts.slint";
+
+// What the pages of settings are made of.
+export component Title inherits Words {
+    color: Theme.soft;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout { @children }
+}
+
+export component Rule inherits Rectangle { height: 1px; background: Theme.line; }
+
+export component Row inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> note;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: 16px;
+    min-height: 56px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Words { text: root.name; }
+        if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
+    }
+    VerticalLayout { alignment: center; @children }
+}

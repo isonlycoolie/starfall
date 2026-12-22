@@ -2,6 +2,7 @@ import { Motion, Theme } from "theme.slint";
 import { Choice, Field, Fixes, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
 import { Dropdown, Item } from "dropdown.slint";
 import { Services } from "services.slint";
+import { Card, Row, Rule, Title } from "cards.slint";
 
 export struct Connection {
     name: string,
@@ -10,41 +11,6 @@ export struct Connection {
     looking: bool,
     // What the person can do about it, the best first.
     actions: [string],
-}
-
-component Title inherits Words {
-    color: Theme.soft;
-    font-size: 13px;
-    font-weight: 500;
-}
-
-component Card inherits Rectangle {
-    background: Theme.card;
-    border-radius: 14px;
-    border-width: 1px;
-    border-color: Theme.line;
-    VerticalLayout { @children }
-}
-
-component Line inherits Rectangle { height: 1px; background: Theme.line; }
-
-component Row inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> note;
-    padding-left: 16px;
-    padding-right: 16px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    spacing: 16px;
-    min-height: 56px;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        spacing: 3px;
-        Words { text: root.name; }
-        if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
-    }
-    VerticalLayout { alignment: center; @children }
 }
 
 // An AI to think with. The dot says whether it is there.
@@ -181,7 +147,7 @@ export component Settings inherits Rectangle {
             Title { text: "Your AI"; }
             Card {
                 for c[i] in root.connections: VerticalLayout {
-                    if i > 0: Line { }
+                    if i > 0: Rule { }
                     Source {
                         icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
                             : root.connected >= 0 ? Services.all[root.connected].icon : Icons.plug;
@@ -304,7 +270,7 @@ export component Settings inherits Rectangle {
                         clicked => { root.voice-help(0); }
                     }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Look";
                     Choice {
@@ -314,7 +280,7 @@ export component Settings inherits Rectangle {
                         choose(i) => { root.choose-look(i); }
                     }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Thinking";
                     note: "Quick is right for most jobs";
@@ -325,25 +291,25 @@ export component Settings inherits Rectangle {
                         choose(i) => { root.choose-effort(i); }
                     }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Head start";
                     note: "Opens and scrolls while you still speak";
                     Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Pictures";
                     note: "Only when words are not enough";
                     Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
                 }
-                if root.lifts: Line { }
+                if root.lifts: Rule { }
                 if root.lifts: Row {
                     name: "Administrator windows";
                     note: "Installers, after your yes to Windows";
                     Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Stays out of";
                     note: "Programs starfall never touches";
@@ -353,18 +319,18 @@ export component Settings inherits Rectangle {
                     name: name;
                     TextButton { text: "Let in"; clicked => { root.let-in(i); } }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Falling star";
                     note: "Shows where the pointer went";
                     Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Open starfall";
                     Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
                 }
-                Line { }
+                Rule { }
                 Row {
                     name: "Version " + root.version;
                     note: root.version-says;
