@@ -33,7 +33,7 @@ impl Worker {
             Action::Use(name) => return self.use_window(name),
             Action::Press(t) => {
                 if let Some(steps) = self.way(t) {
-                    return steps.into_iter().try_for_each(|s| self.act(&Action::Press(Target::Name(s))));
+                    return self.go_through(steps);
                 }
             }
             _ => {}
@@ -91,6 +91,7 @@ impl Worker {
             Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
+                self.on_menu = matches!(&aim, Aim::Control(c) if c.kind == Kind::Menu);
                 let risk = match a {
                     Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
                     _ => None,

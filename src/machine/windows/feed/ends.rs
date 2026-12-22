@@ -64,6 +64,43 @@ impl Reader {
     }
 }
 
+fn said(r: &IUIAutomationTextRange) -> String {
+    unsafe { r.GetText(-1) }.map(|t| plain(&t.to_string())).unwrap_or_default()
+}
+
+/// Where these words stand. Pages in Edge and Chrome answer with a place that is one letter too far for every
+/// paragraph before it, so what is there is read again, and searched for closer by.
+unsafe fn exactly(all: &IUIAutomationTextRange, words: &str) -> windows::core::Result<IUIAutomationTextRange> {
+    let find = |r: &IUIAutomationTextRange| {
+        let find = |words: &str| r.FindText(&BSTR::from(words), false, false);
+        // Rich text ends its lines with a lone return.
+        find(words).or_else(|_| find(&words.replace('\n', "\r")))
+    };
+    let length = |s: &str| s.encode_utf16().count() as i32;
+    let (start, end) = (TextPatternRangeEndpoint_Start, TextPatternRangeEndpoint_End);
+    // Near the end, one letter too far can be beyond it.
+    let mut part = find(all).or_else(|_| all.Clone())?;
+    for _ in 0..6 {
+        if said(&part) == plain(words) {
+            return Ok(part);
+        }
+        let text = all.GetText(-1)?.to_string();
+        let Some(at) = text.find(words) else { break };
+        let before = all.Clone()?;
+        before.MoveEndpointByRange(end, &part, start)?;
+        let too_far = length(&before.GetText(-1)?.to_string()) - length(&text[..at]);
+        part.MoveEndpointByUnit(start, TextUnit_Character, -too_far)?;
+        part.MoveEndpointByRange(end, &part, start)?;
+        let near = part.Clone()?;
+        near.ExpandToEnclosingUnit(TextUnit_Paragraph)?;
+        match find(&near) {
+            Ok(there) => part = there,
+            Err(_) => drop(part.MoveEndpointByUnit(end, TextUnit_Character, length(words))?),
+        }
+    }
+    Err(windows::Win32::Foundation::E_FAIL.into())
+}
+
 impl Element {
     /// Marks these words, or all from the first to the last.
     pub fn select(&self, from: &str, to: Option<&str>) -> Result<(), String> {
@@ -76,23 +113,17 @@ impl Element {
     }
     fn mark(&self, el: &IUIAutomationElement, from: &str, to: Option<&str>) -> windows::core::Result<()> {
         unsafe {
-            let find = |r: &IUIAutomationTextRange, words: &str| {
-                let find = |words: &str| r.FindText(&BSTR::from(words), false, false);
-                // Rich text ends its lines with a lone return.
-                find(words).or_else(|_| find(&words.replace('\n', "\r")))
-            };
             let whole = self.whole()?;
-            let part = find(&whole, from)?;
+            let part = exactly(&whole, from)?;
             if let Some(to) = to {
                 whole.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &part, TextPatternRangeEndpoint_End)?;
-                let last = find(&whole, to)?;
+                let last = exactly(&whole, to)?;
                 part.MoveEndpointByRange(TextPatternRangeEndpoint_End, &last, TextPatternRangeEndpoint_End)?;
             }
             part.Select()?;
             let _ = part.ScrollIntoView(true);
             // Some say yes and mark nothing.
             let text: IUIAutomationTextPattern = el.GetCurrentPatternAs(UIA_TextPatternId)?;
-            let said = |r: &IUIAutomationTextRange| r.GetText(-1).map(|t| plain(&t.to_string())).unwrap_or_default();
             let marked =
                 || text.GetSelection().and_then(|all| all.GetElement(0)).is_ok_and(|r| said(&r) == said(&part));
             until(500, marked).then_some(()).ok_or(windows::Win32::Foundation::E_FAIL.into())

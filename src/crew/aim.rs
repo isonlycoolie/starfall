@@ -1,5 +1,8 @@
 //! Finding what an action is about.
-use super::{action::Target, worker::*};
+use super::{
+    action::{Action, Target},
+    worker::*,
+};
 use crate::feed::{as_words, told_name, Control, Kind};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{family, frame, pid, Window};
@@ -24,6 +27,12 @@ fn pick(all: &[Control], name: &str) -> Option<Control> {
     found.sort_by_key(|(far, c)| (*far, c.out_of_view));
     // Something out of view may have no place yet; it gets one when it is brought into view.
     found.into_iter().map(|(_, c)| c).find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
+}
+
+/// The dots only say that it will ask something more.
+fn same_item(called: &str, name: &str) -> bool {
+    let bare = |s: &str| as_words(s).trim_end_matches(['…', '.', ' ']).to_string();
+    bare(called) == bare(name)
 }
 
 /// Where else a control can be pressed when something lies over its middle.
@@ -61,6 +70,33 @@ impl Worker {
     pub(super) fn shows(&self, name: &str) -> bool {
         self.eye.latest().filter(|r| r.window == self.window).is_some_and(|r| pick(&r.controls, name).is_some())
     }
+    /// Presses one after the other. In a menu that opened, only what is in it counts: a toolbar behind it can have a
+    /// "font size" where the menu has a "Font".
+    pub(super) fn go_through(&mut self, steps: Vec<String>) -> Result<(), String> {
+        let there = self.eye.latest().filter(|r| r.window == self.window);
+        let before: Vec<_> = there.iter().flat_map(|r| &r.controls).map(|c| (c.name.clone(), c.rect)).collect();
+        self.on_menu = false;
+        for step in steps {
+            self.behind = self.on_menu.then(|| before.clone());
+            let pressed = self.act(&Action::Press(Target::Name(step)));
+            self.behind = None;
+            pressed?
+        }
+        Ok(())
+    }
+    /// An item of the menu that is open, as soon as it is there.
+    fn item(&mut self, name: &str, behind: &[(String, Rect)]) -> Result<Control, String> {
+        let (mut found, mut all) = (None, vec![]);
+        until(2500, || {
+            self.follow();
+            let Some(r) = self.eye.since(self.window, self.acted) else { return person::stopped() };
+            let is_new = |c: &&Control| !behind.iter().any(|(n, r)| *n == c.name && *r == c.rect);
+            all = r.controls.iter().filter(|c| c.kind == Kind::Menu).filter(is_new).cloned().collect();
+            found = all.iter().find(|c| same_item(&c.name, name) && !c.disabled).cloned();
+            found.is_some() || person::stopped()
+        });
+        found.or_else(|| pick(&all, name)).ok_or(format!("nothing called {name:?} is in that menu"))
+    }
     pub(super) fn aim(&mut self, t: &Target) -> Result<Aim, String> {
         match t {
             Target::Name(name) => self.named(name).map(|c| Aim::Control(Box::new(c))),
@@ -84,6 +120,9 @@ impl Worker {
     }
     /// From the state we hold, or as soon as it appears.
     fn named(&mut self, name: &str) -> Result<Control, String> {
+        if let Some(behind) = self.behind.take() {
+            return self.item(name, &behind);
+        }
         let held = self.eye.latest().filter(|r| r.window == self.window);
         if let Some(r) = held {
             if let Some(c) = pick(&r.controls, name).or_else(|| pick(&self.reader.on_page(&r, name), name)) {
@@ -155,6 +194,12 @@ mod tests {
         assert_eq!(distance("Do not save", "Save"), None);
         let long = "a very long name ".repeat(10);
         assert!(distance(&long, &crate::feed::cut(&long, 110)).is_some());
+    }
+
+    #[test]
+    fn an_item_of_a_menu_is_called_exactly_that() {
+        assert!(same_item("Save As…", "save as") && same_item("Export", "Export..."));
+        assert!(!same_item("font size", "Font") && !same_item("TextEdit", "Text"));
     }
 
     #[test]

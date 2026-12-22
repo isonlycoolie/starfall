@@ -2,7 +2,7 @@
 use super::{person::still_ours, Hand};
 use crate::machine::desktop::Window;
 use crate::machine::pointer::{at, hold, press, put, reaches, wheel, Button};
-use crate::machine::Point;
+use crate::machine::{until, Point};
 use std::time::{Duration, Instant};
 
 /// Travels there in `time`, giving way the moment the person touches the mouse.
@@ -35,10 +35,11 @@ impl Hand {
             tell(from, to)
         }
         travel(from, to, self.glide, |t| 1.0 - (1.0 - t).powi(3))?;
-        if !reaches(to, top) {
+        // A menu can be told of while it still fades in: until then, what is behind it would get the press.
+        if !until(600, || reaches(to, top) || still_ours().is_err()) {
             return Err("another window is covering it".into());
         }
-        Ok(())
+        still_ours()
     }
     pub fn click(&mut self, to: Point, top: Window) -> Result<(), String> {
         self.hover(to, top)?;
