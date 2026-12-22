@@ -9,7 +9,7 @@ pub const AGAIN: &str = "--again";
 pub const SYSTEM: &str = "mac";
 /// What the person should know before.
 pub const NOTE: &str = "Your Mac will ask you to allow starfall again.";
-const ID: &str = "app.starfall.desktop";
+pub const ID: &str = "app.starfall.desktop";
 
 /// starfall.app, if that is what runs.
 fn app() -> Option<PathBuf> {
