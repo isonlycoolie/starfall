@@ -6,6 +6,7 @@ mod find;
 mod known;
 mod limits;
 mod page;
+mod span;
 mod tell;
 mod watch;
 
@@ -18,4 +19,5 @@ pub use filling::Filling;
 pub use find::alternatives;
 pub use known::Known;
 pub(crate) use limits::Limits;
+pub(crate) use span::span;
 pub use watch::{Reading, Watch};
