@@ -174,6 +174,9 @@ pub fn only(w: Window, r: RECT) {
     }
 }
 
+/// The mark never has the keyboard here: Windows gives it to the program behind.
+pub fn take_over(_: Window) {}
+
 /// Not in the taskbar or Alt+Tab, it never takes the keyboard by appearing, and it has no frame that Windows could
 /// draw for a moment.
 pub fn be_a_tool(w: Window) {

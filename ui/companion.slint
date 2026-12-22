@@ -39,6 +39,7 @@ export component Companion inherits Window {
     callback writes(string) -> bool;
 
     public function take-keyboard() { input.take-keyboard(); }
+    public function await-letters() { keys.focus(); }
 
     forward-focus: keys;
     changed opened => { if !root.opened { keys.focus(); } }
