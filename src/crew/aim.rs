@@ -75,16 +75,16 @@ impl Worker {
     pub(super) fn go_through(&mut self, steps: Vec<String>) -> Result<(), String> {
         let there = self.eye.latest().filter(|r| r.window == self.window);
         let before: Vec<_> = there.iter().flat_map(|r| &r.controls).map(|c| (c.name.clone(), c.rect)).collect();
-        self.on_menu = false;
+        self.on_menu = None;
         for (n, step) in steps.iter().enumerate() {
             let press = Action::Press(Target::Name(step.clone()));
-            self.behind = self.on_menu.then(|| before.clone());
+            self.behind = self.on_menu.map(|w| (w, before.clone()));
             let mut pressed = self.act(&press);
             // Right after a menu closed, the system can swallow the press that should open the next.
             if n == 1 && pressed.is_err() && self.unopened && !person::stopped() {
                 self.behind = None;
                 self.act(&Action::Press(Target::Name(steps[0].clone())))?;
-                self.behind = Some(before.clone());
+                self.behind = self.on_menu.map(|w| (w, before.clone()));
                 pressed = self.act(&press);
             }
             self.behind = None;
@@ -94,14 +94,15 @@ impl Worker {
         self.before = there;
         Ok(())
     }
-    /// An item of the menu that is open, as soon as it is there.
-    fn item(&mut self, name: &str, behind: &[(String, Rect)]) -> Result<Control, String> {
+    /// An item of the menu that is open, as soon as it is there. One that opened in a window of its own is new even if
+    /// the same one was still fading out before.
+    fn item(&mut self, name: &str, menu: Window, behind: &[(String, Rect)]) -> Result<Control, String> {
         let (mut found, mut all, start) = (None, vec![], Instant::now());
         self.unopened = false;
         until(2500, || {
             self.follow();
             let Some(r) = self.eye.since(self.window, self.acted) else { return person::stopped() };
-            let is_new = |c: &&Control| !behind.iter().any(|(n, r)| *n == c.name && *r == c.rect);
+            let is_new = |c: &&Control| c.window != menu || !behind.iter().any(|(n, r)| *n == c.name && *r == c.rect);
             all = r.controls.iter().filter(|c| c.kind == Kind::Menu).filter(is_new).cloned().collect();
             found = all.iter().find(|c| same_item(&c.name, name) && !c.disabled).cloned();
             self.unopened = all.is_empty() && start.elapsed() > Duration::from_millis(900);
@@ -132,8 +133,8 @@ impl Worker {
     }
     /// From the state we hold, or as soon as it appears.
     fn named(&mut self, name: &str) -> Result<Control, String> {
-        if let Some(behind) = self.behind.take() {
-            return self.item(name, &behind);
+        if let Some((menu, behind)) = self.behind.take() {
+            return self.item(name, menu, &behind);
         }
         let held = self.eye.latest().filter(|r| r.window == self.window);
         if let Some(r) = held {

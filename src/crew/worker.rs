@@ -33,12 +33,12 @@ pub struct Worker {
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
-    /// The last press was on a menu.
-    pub(super) on_menu: bool,
+    /// The last press was on a menu, in this window.
+    pub(super) on_menu: Option<Window>,
     /// It was pressed, and nothing opened.
     pub(super) unopened: bool,
-    /// What there was before a menu opened, while the next press has to be in it.
-    pub(super) behind: Option<Vec<(String, Rect)>>,
+    /// The window of the menu that was pressed and what there was before, while the next press has to be in what opened.
+    pub(super) behind: Option<(Window, Vec<(String, Rect)>)>,
     /// Windows there were when a program was asked for that has not shown one yet.
     pub(super) coming: Option<Vec<Window>>,
     /// Windows of the person's it was sent to. What they do there later is read only when the AI asks.
@@ -140,7 +140,7 @@ impl Worker {
             before: None,
             bare: false,
             typed: Typed::default(),
-            on_menu: false,
+            on_menu: None,
             unopened: false,
             behind: None,
             coming: None,

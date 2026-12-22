@@ -91,7 +91,10 @@ impl Worker {
             Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
-                self.on_menu = matches!(&aim, Aim::Control(c) if c.kind == Kind::Menu);
+                self.on_menu = match &aim {
+                    Aim::Control(c) if c.kind == Kind::Menu => Some(c.window),
+                    _ => None,
+                };
                 let risk = match a {
                     Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
                     _ => None,
