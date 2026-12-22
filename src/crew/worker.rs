@@ -33,8 +33,8 @@ pub struct Worker {
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
-    /// The last press was on a menu, in this window.
-    pub(super) on_menu: Option<Window>,
+    /// The last press was on a menu: its window, and how many menus deep it is.
+    pub(super) on_menu: Option<(Window, usize)>,
     /// It was pressed, and nothing opened.
     pub(super) unopened: bool,
     /// The window of the menu that was pressed and what there was before, while the next press has to be in what opened.

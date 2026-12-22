@@ -91,24 +91,32 @@ impl Worker {
             Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
-                self.on_menu = match &aim {
-                    Aim::Control(c) if c.kind == Kind::Menu => Some(c.window),
-                    _ => None,
-                };
+                let was = self.on_menu.take();
+                let deep = was.filter(|(w, _)| matches!(&aim, Aim::Control(c) if c.window != *w)).map_or(0, |(_, n)| n);
+                if let Aim::Control(c) = &aim {
+                    self.on_menu = (c.kind == Kind::Menu).then_some((c.window, deep + 1))
+                }
                 let risk = match a {
                     Action::Press(_) | Action::Double(_) => self.may_press(&aim)?,
                     _ => None,
                 };
-                let (at, over) = match aim {
-                    Aim::Control(c) => (self.spot(&c)?, c.window),
-                    Aim::Point(p) => (p, self.window),
-                };
-                let hand = self.hand()?;
-                match a {
-                    Action::Hover(_) => hand.hover(at, over)?,
-                    Action::Right(_) => hand.right(at, over)?,
-                    Action::Double(_) => hand.click(at, over).and_then(|_| hand.click(at, over))?,
-                    _ => hand.click(at, over)?,
+                match (a, aim) {
+                    (Action::Press(_), Aim::Control(c)) if deep > 0 && c.kind == Kind::Menu => {
+                        self.press_item(&c, deep)?
+                    }
+                    (_, aim) => {
+                        let (at, over) = match aim {
+                            Aim::Control(c) => (self.spot(&c)?, c.window),
+                            Aim::Point(p) => (p, self.window),
+                        };
+                        let hand = self.hand()?;
+                        match a {
+                            Action::Hover(_) => hand.hover(at, over)?,
+                            Action::Right(_) => hand.right(at, over)?,
+                            Action::Double(_) => hand.click(at, over).and_then(|_| hand.click(at, over))?,
+                            _ => hand.click(at, over)?,
+                        }
+                    }
                 }
                 risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
             }
