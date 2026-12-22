@@ -36,6 +36,9 @@ const LONG: Duration = Duration::from_secs(40);
 /// The last job should have let go by now.
 const STUCK: Duration = Duration::from_secs(25);
 
+/// Until our window is looked for again.
+const SOON: Duration = Duration::from_millis(50);
+
 /// The two places one can write in.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Spot {
@@ -248,7 +251,20 @@ impl Home {
         self.app.window().set_minimized(false);
         let _ = self.app.show();
         self.fit(!self.seen.replace(true));
-        let Some(w) = self.handle(Spot::Window) else { return };
+        self.come_forward()
+    }
+    /// In front, with the keyboard where one writes. The system makes our window only once we run, so the first time
+    /// it is not there yet.
+    fn come_forward(&self) {
+        let Some(w) = self.handle(Spot::Window) else {
+            return Timer::single_shot(SOON, || {
+                on_window(|h| {
+                    if h.app.window().is_visible() {
+                        h.come_forward()
+                    }
+                })
+            });
+        };
         OURS[0].store(w, SeqCst);
         window::bring_forward(w);
         if self.app.get_page() != Page::Home {
