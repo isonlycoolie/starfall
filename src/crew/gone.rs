@@ -76,3 +76,37 @@ impl Worker {
         Err(format!("{words:?} is still there. If it only takes long, wait gone again"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_is_over_when_it_was_there_and_stays_away() {
+        let (start, mut l) = (Instant::now(), Leaving::default());
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(!l.over(Some(true), at(0)));
+        assert!(!l.over(Some(false), at(100)));
+        assert!(!l.over(Some(true), at(200)), "it came back");
+        assert!(!l.over(Some(false), at(300)));
+        assert!(!l.over(None, at(550)), "a look that failed proves nothing");
+        assert!(!l.over(Some(false), at(600)));
+        assert!(l.over(Some(false), at(900)));
+    }
+
+    #[test]
+    fn what_was_never_seen_may_still_come() {
+        let (start, mut l) = (Instant::now(), Leaving::default());
+        assert!(!l.over(Some(false), start));
+        assert!(!l.over(Some(false), start + Duration::from_millis(1900)));
+        assert!(l.over(Some(false), start + LATE));
+    }
+
+    #[test]
+    fn dots_do_not_matter_and_a_bar_needs_no_name() {
+        let words = |s: &str| alternatives(s);
+        assert!(says("Saving…", "", Kind::Text, &words("saving...")));
+        assert!(says("", "40", Kind::Progress, &words("progress")));
+        assert!(!says("Saved", "", Kind::Text, &words("Saving…|Loading")));
+    }
+}
