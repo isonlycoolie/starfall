@@ -147,3 +147,60 @@ impl Agents {
         let other = |n: usize| if n < 2 { name.to_string() } else { format!("{name} {n}") };
         (1..).map(other).find(|n| !taken(n)).unwrap_or_default()
     }
+    pub fn get(&self, id: u64) -> Option<&Agent> {
+        self.all.iter().find(|a| a.id == id)
+    }
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut Agent> {
+        self.all.iter_mut().find(|a| a.id == id)
+    }
+    /// Who "@Name do this" is for, and what to do. The longest name counts: there may be a Bank and a Bank 2.
+    pub fn called(&self, words: &str) -> Option<(u64, String)> {
+        let said = words.trim_start().strip_prefix('@')?;
+        let after = |a: &Agent| {
+            let (name, rest) = (said.get(..a.name.len())?, &said[a.name.len()..]);
+            let ends = rest.chars().next().is_none_or(|c| !c.is_alphanumeric());
+            (name.eq_ignore_ascii_case(&a.name) && ends).then_some(rest)
+        };
+        let all = self.all.iter().filter_map(|a| Some((a, after(a)?)));
+        let (agent, rest) = all.max_by_key(|(a, _)| a.name.len())?;
+        Some((agent.id, rest.trim_start_matches([',', ':', ' ']).trim().into()))
+    }
+    /// Those that "@re" may become.
+    pub fn like(&self, words: &str) -> Vec<&Agent> {
+        let Some(begun) = words.strip_prefix('@') else { return vec![] };
+        let begun = begun.to_lowercase();
+        self.all.iter().filter(|a| a.name.to_lowercase().starts_with(&begun)).collect()
+    }
+    fn to_json(&self) -> Value {
+        let one = |a: &Agent| {
+            json!({
+                "id": a.id, "name": a.name, "does": a.does, "places": a.places, "asks": a.asks,
+                "notes": a.notes, "last": a.last, "day": a.day, "ready": a.ready,
+            })
+        };
+        self.all.iter().map(one).collect()
+    }
+}
+
+impl From<&Value> for Agents {
+    fn from(v: &Value) -> Agents {
+        let one = |v: &Value| {
+            let text = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+            Agent {
+                id: v["id"].as_u64().unwrap_or(0),
+                name: text("name"),
+                does: text("does"),
+                places: text("places"),
+                asks: v["asks"] != false,
+                notes: serde_json::from_value(v["notes"].clone()).unwrap_or_default(),
+                last: serde_json::from_value(v["last"].clone()).unwrap_or_default(),
+                day: v["day"].as_u64().unwrap_or(0),
+                ready: text("ready"),
+            }
+        };
+        Agents { all: v.as_array().into_iter().flatten().map(one).collect(), closed: false }
+    }
+}
+
+#[cfg(test)]
+mod tests;
