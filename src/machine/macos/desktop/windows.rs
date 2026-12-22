@@ -1,5 +1,8 @@
 //! The windows on screen. No program is known by name here.
-use crate::machine::system::{ax::Ax, Rect};
+use crate::machine::system::{
+    ax::{front_program, Ax},
+    Rect,
+};
 use objc2_application_services::AXError;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
 use objc2_core_graphics::*;
@@ -120,18 +123,17 @@ pub fn exists(w: Window) -> bool {
 
 /// It had two seconds to answer and did not.
 pub fn frozen(w: Window) -> bool {
-    Ax::everything();
+    Ax::be_patient();
     w > 0 && Ax::program(pid(w)).ask("AXRole").err() == Some(AXError::CannotComplete)
 }
 
 /// The window in front, or 0 when it is our own.
 pub fn front() -> Window {
-    let Some(program) = Ax::everything().one("AXFocusedApplication") else {
+    if front_program().is_none() {
         return on_screen().iter().find(|t| t.layer == 0).map_or(0, |t| t.window);
-    };
-    if program.pid() == std::process::id() {
-        return 0;
     }
+    Ax::be_patient();
+    let Some(program) = Ax::in_front() else { return 0 };
     let window = program.one("AXFocusedWindow").or_else(|| program.one("AXMainWindow"));
     window.and_then(|w| w.window()).map_or(0, |w| w as Window)
 }

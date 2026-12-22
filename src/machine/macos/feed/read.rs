@@ -77,7 +77,7 @@ impl Reader {
         if !(hooks::watch() && hooks::are_set()) {
             return Err("it cannot notice your hand, so it will not drive. Start starfall again".into());
         }
-        Ax::everything();
+        Ax::be_patient();
         Ok(Reader)
     }
     /// Everything in a window, and whether it looks like a page that is still arriving.
