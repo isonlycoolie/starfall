@@ -1,8 +1,9 @@
 //! Bringing something straight to how it should end up: a page to a share of its height, words in a text marked.
-use super::Reader;
-use crate::feed::{middle, Control};
+use super::{element::plain, Element, Reader};
+use crate::feed::{middle, span, Control};
 use crate::machine::desktop::{frame, hwnd, Window};
 use crate::machine::{high, until};
+use windows::core::BSTR;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 
@@ -55,6 +56,42 @@ impl Reader {
                 (r.right - r.left) as i64 * (r.bottom - r.top) as i64
             };
             (0..all.Length().ok()?).filter_map(|i| all.GetElement(i).ok()).max_by_key(size).and_then(|e| scrolls(&e))
+        }
+    }
+}
+
+impl Element {
+    /// Marks these words, or all from the first to the last.
+    pub fn select(&self, from: &str, to: Option<&str>) -> Result<(), String> {
+        let el = match self {
+            Element::Far(id) => return high::select(*id, from, to),
+            Element::Here(el) => el,
+        };
+        span(&self.all_text(), from, to)?;
+        self.mark(el, from, to).map_err(|_| "it does not let its text be marked: drag over it, or use keys".to_string())
+    }
+    fn mark(&self, el: &IUIAutomationElement, from: &str, to: Option<&str>) -> windows::core::Result<()> {
+        unsafe {
+            let find = |r: &IUIAutomationTextRange, words: &str| {
+                let find = |words: &str| r.FindText(&BSTR::from(words), false, false);
+                // Rich text ends its lines with a lone return.
+                find(words).or_else(|_| find(&words.replace('\n', "\r")))
+            };
+            let whole = self.whole()?;
+            let part = find(&whole, from)?;
+            if let Some(to) = to {
+                whole.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &part, TextPatternRangeEndpoint_End)?;
+                let last = find(&whole, to)?;
+                part.MoveEndpointByRange(TextPatternRangeEndpoint_End, &last, TextPatternRangeEndpoint_End)?;
+            }
+            part.Select()?;
+            let _ = part.ScrollIntoView(true);
+            // Some say yes and mark nothing.
+            let text: IUIAutomationTextPattern = el.GetCurrentPatternAs(UIA_TextPatternId)?;
+            let said = |r: &IUIAutomationTextRange| r.GetText(-1).map(|t| plain(&t.to_string())).unwrap_or_default();
+            let marked =
+                || text.GetSelection().and_then(|all| all.GetElement(0)).is_ok_and(|r| said(&r) == said(&part));
+            until(500, marked).then_some(()).ok_or(windows::Win32::Foundation::E_FAIL.into())
         }
     }
 }

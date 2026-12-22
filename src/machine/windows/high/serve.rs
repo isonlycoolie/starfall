@@ -115,6 +115,7 @@ fn element(el: &Element, q: &Value) -> Result<Value, String> {
         "is_on" => json!(el.is_on()),
         "chosen" => json!(el.chosen()),
         "set_number" => json!(el.set_number(q["number"].as_f64().unwrap_or(0.0))?),
+        "select" => json!(el.select(q["from"].as_str().unwrap_or_default(), q["to"].as_str())?),
         "all_text" => json!(el.all_text()),
         other => return Err(format!("the helper does not do {other:?}")),
     })
