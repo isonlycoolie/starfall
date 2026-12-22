@@ -1,10 +1,13 @@
 //! What a person has to allow on a Mac before starfall can work, each asked for by its own name.
 use super::ax;
+use super::replace::ID;
 use super::run::show_page;
 use crate::machine::Permission;
 use objc2_application_services::{kAXTrustedCheckOptionPrompt, AXIsProcessTrustedWithOptions};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFString};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Answer {
@@ -49,18 +52,38 @@ pub fn show_sound() {
 
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
 
+/// A yes given to an earlier copy of starfall stays in the list, switched on, but no longer counts: the person would
+/// find everything allowed already and be stuck. It is taken out, so the system asks anew. Only once, as the yes they
+/// give now may be seen only when starfall opens again.
+///
+/// If that was done, the system is sure to ask, and only its own question puts starfall into the list. The list must
+/// not be opened by us then: it would cover the question, without starfall in it.
+fn system_asks_anew(service: &str, done: &AtomicBool) -> bool {
+    !done.swap(true, SeqCst)
+        && Command::new("/usr/bin/tccutil").args(["reset", service, ID]).output().is_ok_and(|o| o.status.success())
+}
+
 fn ask_for_control() {
-    // The first time this makes the system add starfall to the list the person then sees.
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if ax::allowed() {
+        return;
+    }
+    let asks = system_asks_anew("Accessibility", &DONE);
     let options = unsafe {
         CFDictionary::<CFString, CFBoolean>::from_slices(&[kAXTrustedCheckOptionPrompt], &[CFBoolean::new(true)])
     };
-    if !unsafe { AXIsProcessTrustedWithOptions(Some(options.as_ref())) } {
+    if !unsafe { AXIsProcessTrustedWithOptions(Some(options.as_ref())) } && !asks {
         show_page(&format!("{SETTINGS}Accessibility"))
     }
 }
 
 fn ask_for_pictures() {
-    if !CGRequestScreenCaptureAccess() {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if CGPreflightScreenCaptureAccess() {
+        return;
+    }
+    let asks = system_asks_anew("ScreenCapture", &DONE);
+    if !CGRequestScreenCaptureAccess() && !asks {
         show_page(&format!("{SETTINGS}ScreenCapture"))
     }
 }

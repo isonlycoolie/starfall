@@ -176,6 +176,8 @@ pub fn only(w: Window, r: RECT) {
 
 /// The mark never has the keyboard here: Windows gives it to the program behind.
 pub fn take_over(_: Window) {}
+/// Here every key comes by itself.
+pub fn follow_command(_: &slint::Window) {}
 
 /// Not in the taskbar or Alt+Tab, it never takes the keyboard by appearing, and it has no frame that Windows could
 /// draw for a moment.

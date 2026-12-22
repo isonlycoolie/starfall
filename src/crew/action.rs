@@ -65,6 +65,8 @@ pub enum Action {
     Plan(Vec<String>),
     /// A step finished, or, with words, changed.
     Step(usize, Option<String>),
+    /// A line an agent keeps about the person, or a new one for that number. Without words it is forgotten.
+    Remember(Option<usize>, String),
     Join,
     Ask(String),
     Done(String),
@@ -130,6 +132,15 @@ fn step(s: &str) -> Option<Action> {
         words if words.starts_with('"') => Some(Action::Step(n, Some(text(words)))),
         _ => None,
     }
+}
+
+/// "words", or a number and "words". Anything else that begins with the word is a thought.
+fn remember(s: &str) -> Option<Action> {
+    if let Some((line, _)) = quoted(s) {
+        return Some(Action::Remember(None, line));
+    }
+    let (n, line) = s.trim().split_once(' ')?;
+    Some(Action::Remember(Some(n.parse().ok()?), quoted(line)?.0))
 }
 
 /// to 80%, to bottom, 12 to top.
@@ -273,6 +284,10 @@ impl Action {
                 Some(a) => a,
                 None => return Ok(None),
             },
+            "remember" => match remember(rest) {
+                Some(a) => a,
+                None => return Ok(None),
+            },
             "join" => Action::Join,
             "ask" => Action::Ask(whole(rest)),
             "done" => Action::Done(whole(rest)),
@@ -301,6 +316,12 @@ mod tests {
         assert_eq!(read("double 10,20.6"), Double(At(10, 20)));
         assert_eq!(read("press A1"), Press(Name("A1".into())));
         assert!(Action::read("press").is_err());
+    }
+    #[test]
+    fn a_line_to_keep_is_in_quotes() {
+        assert_eq!(read(r#"remember "Reply in Swahili""#), Remember(None, "Reply in Swahili".into()));
+        assert_eq!(read(r#"remember 2 """#), Remember(Some(2), String::new()));
+        assert_eq!(Action::read("remember to save it"), Ok(None));
     }
     #[test]
     fn seeing_takes_a_part_a_box_or_nothing() {

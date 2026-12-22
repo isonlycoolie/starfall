@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Field } from "field.slint";
+import { Chosen } from "agents.slint";
 import { Arrive, Icon, IconButton, Icons, Words } from "parts.slint";
 
 // A line of the menu.
@@ -47,6 +48,12 @@ export component Composer inherits Rectangle {
     in property <[string]> models;
     in property <int> model;
     in property <int> effort;
+    in property <string> agent-name;
+    in property <string> agent-stopped;
+    in property <bool> agent-anew;
+    callback written(string);
+    callback leave-agent;
+    callback set-anew(bool);
     callback send(string);
     callback listen;
     callback stop;
@@ -75,10 +82,23 @@ export component Composer inherits Rectangle {
             hearing: root.hearing;
             send(words) => { root.send(words); }
             leave => { root.leave(); }
+            written(words) => { root.written(words); }
         }
         HorizontalLayout {
             height: 32px;
             spacing: 4px;
+            if root.agent-name == "" && !root.busy: IconButton {
+                icon: Icons.at;
+                label: "Call an agent";
+                clicked => { root.text = "@"; input.go-on(); }
+            }
+            if root.agent-name != "": Chosen {
+                name: root.agent-name;
+                stopped: root.busy ? "" : root.agent-stopped;
+                anew: root.agent-anew;
+                leave => { root.leave-agent(); }
+                set-anew(on) => { root.set-anew(on); }
+            }
             Rectangle { horizontal-stretch: 1; }
             chip := Rectangle {
                 border-radius: 9px;

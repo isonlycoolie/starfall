@@ -196,8 +196,11 @@ export component Hello inherits Rectangle {
     in property <string> ai-note;
     in property <[Wanted]> wanted;
     in property <bool> allowed: true;
+    // They went to allow it, and it is not seen yet.
+    in property <bool> asked;
     callback agree;
     callback allow(int);
+    callback reopen;
     VerticalLayout {
         alignment: center;
         padding-left: 90px;
@@ -237,6 +240,18 @@ export component Hello inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             TextButton { text: "Start"; strong: true; enabled: root.allowed; min-width: 92px; clicked => { root.agree(); } }
+        }
+        if root.asked && !root.allowed: HorizontalLayout {
+            spacing: 14px;
+            Words {
+                text: "Switched it on, but nothing changes here? Open starfall again.";
+                color: Theme.soft;
+                font-size: Theme.small;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            TextButton { text: "Open again"; clicked => { root.reopen(); } }
         }
     }
 }

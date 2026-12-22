@@ -15,6 +15,7 @@ mod long;
 mod pace;
 mod plan;
 mod prove;
+mod role;
 mod see;
 mod session;
 mod team;
@@ -29,6 +30,7 @@ use std::sync::LazyLock;
 
 pub use high::allow_admin;
 pub use kept::keep_out;
+pub use role::Role;
 pub use session::Session;
 pub use team::{Event, Mail, Outcome, Report};
 

@@ -7,10 +7,11 @@ import { Connection, Settings } from "settings.slint";
 import { Companion } from "companion.slint";
 import { Item } from "dropdown.slint";
 import { News, NewVersion } from "update.slint";
+import { AgentPage, AgentRow, Suggested } from "agents.slint";
 
-export { Companion, Connection, Item, Message, Mood, News, Theme, Wanted }
+export { AgentRow, Companion, Connection, Item, Message, Mood, News, Theme, Wanted }
 
-export enum Page { home, settings, hello }
+export enum Page { home, settings, hello, agent }
 
 export component App inherits Window {
     in-out property <Page> page: Page.home;
@@ -31,6 +32,7 @@ export component App inherits Window {
     in property <string> shortcut;
     in property <[Wanted]> wanted;
     in property <bool> allowed: true;
+    in property <bool> asked;
 
     in property <int> plan;
     in property <[Connection]> connections;
@@ -68,6 +70,33 @@ export component App inherits Window {
     in property <bool> update-busy;
     in property <string> update-wrong;
 
+    // The person's agents, those "@" may mean, and the one that was chosen.
+    in property <[AgentRow]> agents;
+    in property <[string]> ready-agents;
+    in property <[AgentRow]> suggested;
+    in property <string> agent-name;
+    in property <string> agent-stopped;
+    in-out property <bool> agent-anew;
+    // The one whose page is open.
+    in-out property <string> edit-name;
+    in-out property <string> edit-does;
+    in-out property <string> edit-places;
+    in-out property <bool> edit-asks;
+    in property <string> edit-craft;
+    in property <[string]> edit-notes;
+    in property <string> edit-last;
+    callback written(string);
+    callback choose-agent(int);
+    callback set-agent-anew(bool);
+    callback open-agent(int);
+    callback add-agent(int);
+    callback agent-changed;
+    callback set-agent-asks(bool);
+    callback change-note(int, string);
+    callback forget-note(int);
+    callback forget-last;
+    callback delete-agent;
+
     callback send(string);
     callback listen;
     callback stop;
@@ -76,6 +105,7 @@ export component App inherits Window {
     callback drag;
     callback agree;
     callback allow(int);
+    callback reopen;
     callback start-over;
     callback choose-plan(int);
     callback connection-action(int, int);
@@ -173,13 +203,18 @@ export component App inherits Window {
                     label: "Back";
                     clicked => { root.page = root.back; }
                 }
+                if root.page == Page.agent: IconButton {
+                    icon: Icons.back;
+                    label: "Back";
+                    clicked => { root.page = Page.settings; }
+                }
                 if root.page == Page.home && root.messages.length > 0: IconButton {
                     icon: Icons.new;
                     label: "New conversation";
                     clicked => { root.start-over(); }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if root.page != Page.settings: IconButton {
+                if root.page != Page.settings && root.page != Page.agent: IconButton {
                     icon: Icons.settings;
                     label: "Settings";
                     clicked => { root.show-settings(); }
@@ -197,7 +232,9 @@ export component App inherits Window {
             wanted: root.wanted;
             allowed: root.allowed;
             agree => { root.agree(); }
+            asked: root.asked;
             allow(i) => { root.allow(i); }
+            reopen => { root.reopen(); }
         }
         if root.page == Page.settings: Arrive {
             y: 46px;
@@ -249,6 +286,29 @@ export component App inherits Window {
             flip-ahead => { root.flip-ahead(); }
             choose-look(i) => { root.choose-look(i); }
             look-for-update => { root.look-for-update(); }
+            agents: root.agents;
+            ready-agents: root.ready-agents;
+            open-agent(id) => { root.open-agent(id); }
+            add-agent(i) => { root.add-agent(i); }
+            }
+        }
+        if root.page == Page.agent: Arrive {
+            y: 46px;
+            height: parent.height - 48px;
+            AgentPage {
+                name <=> root.edit-name;
+                does <=> root.edit-does;
+                places <=> root.edit-places;
+                asks: root.edit-asks;
+                craft: root.edit-craft;
+                notes: root.edit-notes;
+                last: root.edit-last;
+                changed-by-hand => { root.agent-changed(); }
+                set-asks(on) => { root.edit-asks = on; root.set-agent-asks(on); }
+                change-note(i, line) => { root.change-note(i, line); }
+                forget-note(i) => { root.forget-note(i); }
+                forget-last => { root.forget-last(); }
+                delete => { root.delete-agent(); }
             }
         }
 
@@ -310,6 +370,19 @@ export component App inherits Window {
                 leave => { root.leave(); }
                 choose-model(i) => { root.choose-model(i); }
                 choose-effort(i) => { root.choose-effort(i); }
+                agent-name: root.agent-name;
+                agent-stopped: root.agent-stopped;
+                agent-anew: root.agent-anew;
+                written(words) => { root.written(words); }
+                leave-agent => { root.choose-agent(0); }
+                set-anew(on) => { root.agent-anew = on; root.set-agent-anew(on); }
+            }
+            if root.suggested.length > 0: Suggested {
+                x: composer.x;
+                width: 340px;
+                y: composer.y - self.height - 8px;
+                agents: root.suggested;
+                choose(id) => { root.choose-agent(id); }
             }
         }
 

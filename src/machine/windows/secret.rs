@@ -46,6 +46,14 @@ pub fn unlock(text: &str) -> Option<String> {
     }
 }
 
+/// The person's agents, all in one text.
+pub fn lock_all(text: &str) -> Option<String> {
+    lock(text)
+}
+pub fn unlock_all(text: &str) -> Option<String> {
+    unlock(text)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

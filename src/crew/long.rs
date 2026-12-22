@@ -1,5 +1,5 @@
 //! Jobs that take long: the plan, going round in circles, and a fresh conversation when the old one is full.
-use super::{action::Action, plan::Plan, team::*, track::*, worker::*};
+use super::{action::Action, plan::Plan, role::Role, team::*, track::*, worker::*};
 use crate::brain::Brain;
 use crate::feed::{cut, Kind, Known, Reading};
 use std::collections::VecDeque;
@@ -57,6 +57,7 @@ impl Worker {
     pub(in crate::crew) fn new_job(&mut self, job: &str) {
         (self.track, self.plan, self.asked_back, self.plan_checked) = Default::default();
         self.jobs = vec![job.into()];
+        self.before_job = self.report.actions;
         self.show_plan()
     }
     /// What they answered to a question belongs to the same job.
@@ -109,7 +110,8 @@ impl Worker {
         // The new conversation knows no ids yet.
         (self.known, self.lent) = (Known::default(), Default::default());
         self.note("a fresh conversation takes over, since the last one was full".into());
-        let job = takeover(&self.jobs, &self.plan, &self.recent);
+        let role = self.role.as_ref().map(Role::told).unwrap_or_default();
+        let job = takeover(&self.jobs, &self.plan, &self.recent) + role.as_str();
         let text = self.brief(&job, true);
         // Its window was met by the old conversation only, so all of it is told again.
         Ok(if self.window == 0 { text } else { text + &*self.state(None, false) })
