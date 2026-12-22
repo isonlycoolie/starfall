@@ -26,7 +26,9 @@ impl Reading {
     /// Nothing in it differs from this other one.
     pub fn says_the_same(&self, other: &Reading) -> bool {
         let same = |(a, b): (&Control, &Control)| {
-            (&a.key, &a.name, &a.value, a.state, a.focused) == (&b.key, &b.name, &b.value, b.state, b.focused)
+            a.state == b.state
+                && (&a.key, &a.name, &a.value, a.disabled, a.focused)
+                    == (&b.key, &b.name, &b.value, b.disabled, b.focused)
         };
         self.window == other.window
             && self.controls.len() == other.controls.len()

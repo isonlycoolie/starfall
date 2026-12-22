@@ -52,6 +52,8 @@ pub struct Control {
     pub name: String,
     pub value: String,
     pub state: &'static str,
+    /// There, but not to be used now.
+    pub disabled: bool,
     pub shortcut: String,
     pub help: String,
     pub out_of_view: bool,

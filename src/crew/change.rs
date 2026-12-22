@@ -65,14 +65,19 @@ impl Worker {
     }
 
     pub(super) fn check(&mut self, c: &Control, on: bool) -> Result<(), String> {
-        if c.el.is_on() != Some(on) {
+        // One that is half on may need a second press to come to what is wanted.
+        let presses = if c.state == "mixed" { 2 } else { 1 };
+        for _ in 0..presses {
+            if c.el.is_on() == Some(on) {
+                return Ok(());
+            }
             let at = self.spot(c)?;
             self.hand()?.click(at, c.window)?;
-            if !until(500, || c.el.is_on() == Some(on)) {
-                return Err("it did not change".into());
+            if until(500, || c.el.is_on() == Some(on)) {
+                return Ok(());
             }
         }
-        Ok(())
+        Err("it did not change".into())
     }
 
     pub(super) fn pick(&mut self, c: &Control, option: &str) -> Result<(), String> {

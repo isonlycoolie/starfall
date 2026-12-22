@@ -116,13 +116,15 @@ impl Element {
         }
         self.its_value().and_then(|p| unsafe { p.CurrentIsReadOnly() }).map_or(true, |r| !r.as_bool())
     }
+    /// None if it is neither.
     pub fn is_on(&self) -> Option<bool> {
         let el = match self {
             Element::Far(id) => return far(*id, "is_on").as_bool(),
             Element::Here(el) => el,
         };
         let p = unsafe { el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) }.ok()?;
-        unsafe { p.CurrentToggleState() }.ok().map(|s| s == ToggleState_On)
+        let state = unsafe { p.CurrentToggleState() }.ok()?;
+        (state != ToggleState_Indeterminate).then_some(state == ToggleState_On)
     }
     /// What a list shows as chosen. Old ones only say it to whoever asks their window.
     pub fn chosen(&self) -> String {

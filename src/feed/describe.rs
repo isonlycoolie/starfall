@@ -22,9 +22,8 @@ pub(super) fn describe(c: &Control, frame: Rect) -> String {
     } else if !c.value.is_empty() && c.value != c.name {
         line += &format!(" = {}", cut(&c.value, 1500))
     }
-    if !c.state.is_empty() {
-        line += &format!(" [{}]", c.state)
-    }
+    let states = [c.state, if c.disabled { "disabled" } else { "" }];
+    states.iter().filter(|s| !s.is_empty()).for_each(|s| line += &format!(" [{s}]"));
     if c.focused {
         line += " [focus]"
     }

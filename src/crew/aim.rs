@@ -14,7 +14,7 @@ pub(super) enum Aim {
 /// The best control whose name begins with this: exact first, then in view.
 fn pick(all: &[Control], name: &str) -> Option<Control> {
     let low = name.to_lowercase();
-    let usable = |c: &&Control| !c.kind.is_label() && c.state != "disabled";
+    let usable = |c: &&Control| !c.kind.is_label() && !c.disabled;
     let mut found: Vec<&Control> =
         all.iter().filter(usable).filter(|c| c.name.to_lowercase().starts_with(&low)).collect();
     found.sort_by_key(|c| (c.name != name, c.name.to_lowercase() != low, c.out_of_view));

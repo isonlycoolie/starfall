@@ -3,7 +3,7 @@ use super::{action::Target, worker::*};
 use crate::feed::{alternatives, Control, Reading};
 use std::time::{Duration, Instant};
 
-const STATES: [&str; 6] = ["on", "off", "selected", "open", "closed", "disabled"];
+const STATES: [&str; 6] = ["on", "off", "mixed", "selected", "open", "closed"];
 
 fn mentions(c: &Control, low: &str) -> bool {
     c.name.to_lowercase().contains(low) || c.value.to_lowercase().contains(low)
@@ -21,6 +21,9 @@ fn same_number(a: &str, b: &str) -> bool {
 /// Is this true of the control?
 fn holds(c: &Control, wanted: &str) -> bool {
     let low = wanted.to_lowercase();
+    if low == "disabled" {
+        return c.disabled;
+    }
     if STATES.contains(&low.as_str()) {
         // A pressed toggle says "on", a chosen tab or option says "selected".
         return c.state == low || (low == "on" && c.state == "selected") || (low == "selected" && c.state == "on");
@@ -30,7 +33,9 @@ fn holds(c: &Control, wanted: &str) -> bool {
 }
 
 fn says(c: &Control) -> String {
-    let words = [c.value.as_str(), c.state].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(", ");
+    let disabled = if c.disabled { "disabled" } else { "" };
+    let words =
+        [c.value.as_str(), c.state, disabled].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(", ");
     if words.is_empty() {
         "nothing".into()
     } else {

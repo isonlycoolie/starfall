@@ -1,5 +1,5 @@
 //! Reads a window, with one question for each control in it.
-use super::element::Element;
+use super::element::{Element, MIXED};
 use super::words::{is_frame, is_list, is_nothing, kind, window_button};
 use crate::feed::{middle, worth_telling, Control, Kind};
 use crate::machine::desktop::{element, family, frame, pid, Window};
@@ -263,6 +263,7 @@ fn control(e: &Ax, f: &Facts, walk: Walk) -> Option<Control> {
         key: key(e),
         kind,
         state: state(f, kind, role == "AXDisclosureTriangle" || role == "AXMenuButton"),
+        disabled: f.yes(ENABLED) == Some(false),
         value: value.chars().take(20_000).collect(),
         shortcut: shortcut(f),
         help: if help == name { String::new() } else { help },
@@ -286,15 +287,15 @@ fn state(f: &Facts, kind: Kind, opens: bool) -> &'static str {
         return "on";
     }
     let on = f.yes(VALUE) == Some(true);
+    if kind == Kind::Check && f.text(VALUE) == MIXED {
+        return "mixed";
+    }
     if kind == Kind::Check {
         return if on { "on" } else { "off" };
     }
     let chosen = matches!(kind, Kind::Radio | Kind::Tab) && on;
     if chosen || f.yes(SELECTED) == Some(true) {
-        return "selected";
-    }
-    if f.yes(ENABLED) == Some(false) {
-        "disabled"
+        "selected"
     } else {
         ""
     }

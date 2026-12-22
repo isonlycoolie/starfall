@@ -167,6 +167,7 @@ unsafe fn control(el: IUIAutomationElement, window: Window) -> Result<Option<Con
         key: key(&el),
         kind,
         state: state(&el)?,
+        disabled: !el.CachedIsEnabled()?.as_bool(),
         value,
         shortcut: el.CachedAcceleratorKey().unwrap_or_default().to_string(),
         help: if help == name { String::new() } else { help },
@@ -204,14 +205,18 @@ unsafe fn state(el: &IUIAutomationElement) -> Result<&'static str> {
         }
     }
     if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
-        return Ok(if p.CachedToggleState()? == ToggleState_On { "on" } else { "off" });
+        return Ok(match p.CachedToggleState()? {
+            ToggleState_On => "on",
+            ToggleState_Indeterminate => "mixed",
+            _ => "off",
+        });
     }
     if let Ok(p) = el.GetCachedPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
         if p.CachedIsSelected()?.as_bool() {
             return Ok("selected");
         }
     }
-    Ok(if el.CachedIsEnabled()?.as_bool() { "" } else { "disabled" })
+    Ok("")
 }
 
 /// Ids are a few numbers long. A program without one gives a marker instead of an array: reading that as an array
