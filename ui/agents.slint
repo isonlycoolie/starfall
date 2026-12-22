@@ -1,0 +1,81 @@
+import { Theme } from "theme.slint";
+import { Field as Line, Icon, IconButton, Icons, Switch, TextButton, Words } from "parts.slint";
+import { Field } from "field.slint";
+import { Card, Row, Rule, Title } from "cards.slint";
+
+export struct AgentRow {
+    id: int,
+    name: string,
+    // The letter it is known by.
+    first: string,
+    about: string,
+}
+
+export component Badge inherits Rectangle {
+    in property <string> letter;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: Theme.pressed;
+    Words { text: root.letter; font-size: 12px; font-weight: 500; }
+}
+
+component Entry inherits Rectangle {
+    in property <AgentRow> agent;
+    in property <length> side: 16px;
+    callback clicked;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.agent.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Badge { letter: root.agent.first; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Words { text: root.agent.name; overflow: elide; }
+            if root.agent.about != "": Words {
+                text: root.agent.about;
+                color: Theme.faint;
+                font-size: Theme.small;
+                overflow: elide;
+            }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// In settings: everyone there is, and a way to add one.
+export component AgentList inherits VerticalLayout {
+    in property <[AgentRow]> agents;
+    in property <[string]> ready;
+    callback open(int);
+    callback add(int);
+    property <bool> adding;
+    spacing: 10px;
+    Title { text: "Agents"; }
+    Card {
+        for a[i] in root.agents: VerticalLayout {
+            if i > 0: Rule { }
+            Entry { height: 56px; agent: a; clicked => { root.open(a.id); } }
+        }
+        if root.agents.length > 0: Rule { }
+        Row {
+            name: root.adding ? "Begin with" : "";
+            note: root.adding ? "" : "Call one with @ and its name. It learns how you like things done.";
+            HorizontalLayout {
+                spacing: 8px;
+                if !root.adding: TextButton { text: "Add an agent"; clicked => { root.adding = true; } }
+                for name[i] in root.adding ? root.ready : []: TextButton {
+                    text: name;
+                    clicked => { root.adding = false; root.add(i); }
+                }
+            }
+        }
+    }
+}
+
