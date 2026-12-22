@@ -45,6 +45,8 @@ pub enum Action {
     Pause(u64),
     /// Words to wait for, and how long to keep waiting even when nothing else changes.
     Wait(String, Option<u64>),
+    /// Words to wait for until they are no longer there.
+    Gone(String, Option<u64>),
     /// The control, and what must be true of it. Nothing means it must be there.
     Expect(Target, Option<String>),
     Find(String),
@@ -124,6 +126,21 @@ fn step(s: &str) -> Option<Action> {
     }
 }
 
+/// Words to wait for, and for how long: "Skip" 14s, gone "Saving", "Saving" gone 14s.
+fn wait(rest: &str) -> Action {
+    let first = rest.trim().strip_prefix("gone").filter(|r| r.trim_start().starts_with('"'));
+    let Some((words, after)) = quoted(first.unwrap_or(rest)) else { return Action::Wait(text(rest), None) };
+    let after = after.trim();
+    let last = after.strip_prefix("gone");
+    let time = last.unwrap_or(after).trim().strip_suffix('s').and_then(|n| n.parse::<f64>().ok());
+    let time = time.map(|s| (s * 1000.0) as u64);
+    if first.or(last).is_some() {
+        Action::Gone(words, time)
+    } else {
+        Action::Wait(words, time)
+    }
+}
+
 fn point(s: &str) -> Result<Target, String> {
     let number = |v: &str| v.trim().parse::<f64>().map(|v| v as i32).map_err(|_| format!("{s:?} is not a point"));
     let (x, y) = s.trim_start_matches('@').split_once(',').ok_or(format!("{s:?} is not a point"))?;
@@ -197,14 +214,7 @@ impl Action {
             }
             "wait" => match rest.trim().parse() {
                 Ok(ms) => Action::Pause(ms),
-                Err(_) => {
-                    let (words, after) = quoted(rest).unwrap_or_default();
-                    let time = after.trim().strip_suffix('s').and_then(|n| n.parse::<f64>().ok());
-                    match time {
-                        Some(s) if !words.is_empty() => Action::Wait(words, Some((s * 1000.0) as u64)),
-                        _ => Action::Wait(text(rest), None),
-                    }
-                }
+                Err(_) => wait(rest),
             },
             "expect" => {
                 let (t, more) = target(rest)?;
@@ -289,6 +299,9 @@ mod tests {
         assert_eq!(read("wait 200"), Pause(200));
         assert_eq!(read(r#"wait "Skip" 14s"#), Wait("Skip".into(), Some(14000)));
         assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into(), None));
+        assert_eq!(read("wait Gone Home"), Wait("Gone Home".into(), None));
+        assert_eq!(read(r#"wait gone "Saving…""#), Gone("Saving…".into(), None));
+        assert_eq!(read(r#"wait "Loading|Saving" gone 14s"#), Gone("Loading|Saving".into(), Some(14000)));
     }
     #[test]
     fn a_plan_is_its_steps_and_steps_are_ticked_by_number() {
