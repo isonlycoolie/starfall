@@ -61,3 +61,38 @@ impl Reading {
         self.arriving || (self.controls.len() < FEW && is_big(self.window))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How long a window is waited for that shows so many things from each moment on.
+    fn waited(big: bool, shows: &[(u64, usize)]) -> u64 {
+        let (start, mut f) = (Instant::now(), Filling::default());
+        let size = |at| shows.iter().rev().find(|s| s.0 <= at).unwrap().1;
+        (0..200).map(|n| n * 50).find(|at| !f.more(1, size(*at), big, false, start + ms(*at))).unwrap()
+    }
+
+    #[test]
+    fn a_frame_is_not_taken_for_the_whole_program() {
+        // As a real one was seen to fill up.
+        assert_eq!(waited(true, &[(0, 5), (2300, 9), (3100, 54)]), 3100);
+        assert_eq!(waited(true, &[(0, 5)]), 2500, "a game never says more");
+    }
+
+    #[test]
+    fn a_full_window_and_a_small_question_wait_no_longer_than_they_must() {
+        assert_eq!(waited(true, &[(0, 60)]), 0);
+        assert_eq!(waited(false, &[(0, 5)]), 1200);
+        assert_eq!(waited(false, &[(0, 14)]), 0);
+    }
+
+    #[test]
+    fn a_page_that_is_empty_is_waited_for_but_not_for_ever() {
+        let (start, mut f) = (Instant::now(), Filling::default());
+        assert!(f.more(1, 60, true, true, start));
+        assert!(f.more(1, 60, true, true, start + ms(7900)));
+        assert!(!f.more(1, 60, true, true, start + LONGEST));
+        assert!(f.more(2, 60, true, true, start + LONGEST), "another window starts anew");
+    }
+}
