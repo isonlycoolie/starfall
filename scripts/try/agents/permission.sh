@@ -14,7 +14,10 @@ yes_for() { # what the system writes down when somebody switches on the starfall
   sudo pkill tccd; sleep 2
 }
 row() { sudo sqlite3 "$db" "SELECT auth_value, hex(csreq) FROM access WHERE client = 'app.starfall.desktop' AND service = 'kTCCServiceAccessibility';"; }
-asks() { press "nothing has this name" | grep -q "mouse and keyboard for you"; }
+there() { osascript -l JavaScript scripts/try/mac-press.js "nothing has this name" 2>&1; }
+# The system's own question is a window of another program.
+question() { osascript -l JavaScript scripts/try/mac-press.js "$1" universalAccessAuthWarn 2>&1 | cut -c1-300; }
+asks() { there | grep -q "mouse and keyboard for you"; }
 is() { "${@:2}" && note "- ok: $1" || fault "$1"; }
 not() { ! "$@"; }
 echo '{"plan":"api","picked":true,"agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","model":"pretend"}}' > "$home/settings.json"
@@ -29,12 +32,19 @@ step "0.1.8 with the yes of another version"; pkill -x starfall; sleep 1; yes_fo
 before=$(row); press Allow; sleep 5; picture; is "0.1.8 leaves them stuck: still switched on, still not counted" [ "$(row)" = "$before" ]
 osascript -e 'tell application "System Settings" to quit'
 step "the new one with the yes of 0.1.8"; pkill -x starfall; sleep 1; yes_for "$old"; rm -rf "$app"; cp -R /tmp/new.app "$app"; start; picture; is "it asks" asks
-press Allow; sleep 5; picture; echo "in the list: $(row | cut -c1-200)"
+press Allow; sleep 5; picture
 is "the old yes is gone" not grep -q "^2" <(row)
-is "it offers to open again" grep -q "Open again" <(press "nothing has this name")
-osascript -e 'tell application "System Settings" to quit'
-step "they switch it on"; yes_for "$new"; sleep 4; picture
-if press "nothing has this name" | grep -q "Open again"; then echo "it was not told"; press "Open again"; sleep 9; else echo "it was told"; press Start; sleep 2; fi
+is "nothing covers the question" not pgrep -x "System Settings"
+is "it offers to open again" grep -q "Open again" <(there)
+question "Open System Settings"; sleep 6; picture; echo "in the list: $(row | cut -c1-200)"
+is "starfall is in the list, switched off" grep -q "^0" <(row)
+step "they switch it on"
+sudo sqlite3 "$db" "UPDATE access SET auth_value = 2 WHERE client = 'app.starfall.desktop' AND service = 'kTCCServiceAccessibility';"; sudo pkill tccd; sleep 5
+osascript -e 'tell application "System Settings" to quit'; open "$app"; sleep 2; picture
+if there | grep -q "Open again"; then note "- it was not told, so it is opened again"; press "Open again"; sleep 9; else note "- it was told at once"; press Start; sleep 2; fi
 picture; is "it works again" not asks; alive
+step "somebody new"; pkill -x starfall; sleep 1; sudo sqlite3 "$db" "DELETE FROM access WHERE client = 'app.starfall.desktop';"; sudo pkill tccd; rm "$home/settings.json"; start
+press Allow; sleep 5; picture; is "nothing covers the question" not pgrep -x "System Settings"
+question "Open System Settings"; sleep 6; is "starfall is in the list, switched off" grep -q "^0" <(row); osascript -e 'tell application "System Settings" to quit'
 step "Allow twice does not take the new yes away"; pkill -x starfall; sleep 1; sudo sqlite3 "$db" "DELETE FROM access WHERE client = 'app.starfall.desktop';"; sudo pkill tccd; start
 press Allow; sleep 3; yes_for "$new"; press Allow; sleep 3; is "it is still there" grep -q "^2" <(row); finish
