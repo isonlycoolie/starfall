@@ -79,3 +79,82 @@ export component AgentList inherits VerticalLayout {
     }
 }
 
+// Over the place one writes in, while "@" is being written.
+export component Suggested inherits Rectangle {
+    in property <[AgentRow]> agents;
+    callback choose(int);
+    height: 12px + 46px * min(root.agents.length, 5);
+    background: Theme.menu;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shade;
+    Flickable {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 12px;
+        content-height: 46px * root.agents.length;
+        VerticalLayout {
+            for a in root.agents: Entry {
+                height: 46px;
+                side: 10px;
+                border-radius: 9px;
+                agent: a;
+                clicked => { root.choose(a.id); }
+            }
+        }
+    }
+}
+
+// Who the next words are for, and if it goes on where it stopped.
+export component Chosen inherits HorizontalLayout {
+    in property <string> name;
+    // When it stopped, as "yesterday". Empty if there is nothing to go on from.
+    in property <string> stopped;
+    in property <bool> anew;
+    callback leave;
+    callback set-anew(bool);
+    spacing: 6px;
+    Rectangle {
+        border-radius: 9px;
+        background: Theme.hover;
+        HorizontalLayout {
+            padding-left: 10px;
+            spacing: 2px;
+            Words { text: "@" + root.name; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    width: 26px;
+                    height: 26px;
+                    icon: Icons.close;
+                    icon-size: 12px;
+                    label: "Without " + root.name;
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+    }
+    if root.stopped != "": Rectangle {
+        border-radius: 9px;
+        background: way.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: root.anew ? "Starts new" : "Goes on from " + root.stopped;
+        accessible-action-default => { root.set-anew(!root.anew); }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Words {
+                text: root.anew ? "Starts new" : "Goes on from " + root.stopped;
+                color: Theme.soft;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+        way := TouchArea { mouse-cursor: pointer; clicked => { root.set-anew(!root.anew); } }
+    }
+}
+
