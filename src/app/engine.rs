@@ -67,6 +67,10 @@ impl Engine {
     pub fn add(&self, words: String) {
         self.mail.put(words)
     }
+    /// Said too late for the job that ended: nobody has read it.
+    pub fn left(&self) -> Vec<String> {
+        self.mail.take()
+    }
     /// Forgets the conversation.
     pub fn start_over(&self) {
         let _ = self.orders.send(Order::StartOver);
@@ -188,7 +192,12 @@ impl Work {
             }
             // Said at the very moment it finished.
             let late = self.mail.take();
-            if late.is_empty() || matches!(ended.0, Outcome::Stopped | Outcome::Failed(_)) {
+            if matches!(ended.0, Outcome::Failed(_)) {
+                // For the next job, which begins when they are told of this.
+                late.into_iter().for_each(|words| self.mail.put(words));
+                break ended;
+            }
+            if late.is_empty() || matches!(ended.0, Outcome::Stopped) {
                 break ended;
             }
             asking = late.join("\n")

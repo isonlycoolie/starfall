@@ -22,6 +22,11 @@ export component Field inherits Rectangle {
     callback send(string);
     callback leave;
     public function take-keyboard() { input.focus(); }
+    // Writing goes on after what is there already.
+    public function go-on() {
+        input.focus();
+        input.set-selection-offsets(1000000, 1000000);
+    }
 
     property <bool> written: input.text != "" || input.preedit-text != "";
     property <bool> hears: root.hearing.length > 0;

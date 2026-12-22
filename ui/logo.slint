@@ -21,9 +21,12 @@ export component Logo inherits Rectangle {
     property <float> swell: (root.mood == Mood.still ? 1 : 0.94 + 0.06 * root.breath) + 0.14 * root.heard;
     property <float> heard: root.voice;
     animate heard { duration: 110ms; }
-    property <length> radius: root.size * 0.375 * root.swell;
-    property <angle> gap: 38deg;
-    property <length> star: root.size * (root.mood == Mood.still ? 0.44 : 0.40 + 0.10 * root.breath);
+    // The mark fills its box: the ring sits a little left and low, so the star reaches the corner.
+    property <length> radius: root.size * 0.4041 * root.swell;
+    property <angle> gap: 47.25deg;
+    property <length> star: root.size * (root.mood == Mood.still ? 0.515 : 0.468 + 0.117 * root.breath);
+    property <length> centre-x: root.width / 2 - root.size * 0.0334;
+    property <length> centre-y: root.height / 2 + root.size * 0.0334;
 
     width: 24px;
     height: 24px;
@@ -36,14 +39,14 @@ export component Logo inherits Rectangle {
         viewbox-width: 100;
         viewbox-height: 100;
         stroke: Theme.mark;
-        stroke-width: max(1.5px, root.size * 0.072);
+        stroke-width: max(1.5px, root.size * 0.125);
         stroke-line-cap: round;
         fill: transparent;
         property <float> r: root.radius / root.size * 100;
-        MoveTo { x: 50 + r * cos(root.turn + root.gap); y: 50 + r * sin(root.turn + root.gap); }
+        MoveTo { x: 46.66 + r * cos(root.turn + root.gap); y: 53.34 + r * sin(root.turn + root.gap); }
         ArcTo {
-            x: 50 + r * cos(root.turn - root.gap);
-            y: 50 + r * sin(root.turn - root.gap);
+            x: 46.66 + r * cos(root.turn - root.gap);
+            y: 53.34 + r * sin(root.turn - root.gap);
             radius-x: r;
             radius-y: r;
             large-arc: true;
@@ -53,11 +56,11 @@ export component Logo inherits Rectangle {
     Path {
         width: root.star;
         height: root.star;
-        x: root.width / 2 + root.radius * cos(root.turn) - self.width / 2;
-        y: root.height / 2 + root.radius * sin(root.turn) - self.height / 2;
+        x: root.centre-x + root.radius * cos(root.turn) - self.width / 2;
+        y: root.centre-y + root.radius * sin(root.turn) - self.height / 2;
         viewbox-width: 24;
         viewbox-height: 24;
         fill: Theme.mark;
-        commands: "M12 0.6 C13.9 7.6 16.4 10.1 23.4 12 C16.4 13.9 13.9 16.4 12 23.4 C10.1 16.4 7.6 13.9 0.6 12 C7.6 10.1 10.1 7.6 12 0.6 Z";
+        commands: "M12 0.6 C13.82 7.8 16.2 10.18 23.4 12 C16.2 13.82 13.82 16.2 12 23.4 C10.18 16.2 7.8 13.82 0.6 12 C7.8 10.18 10.18 7.8 12 0.6 Z";
     }
 }

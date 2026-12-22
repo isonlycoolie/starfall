@@ -75,23 +75,28 @@ impl Worker {
     pub(super) fn go_through(&mut self, steps: Vec<String>) -> Result<(), String> {
         let there = self.eye.latest().filter(|r| r.window == self.window);
         let before: Vec<_> = there.iter().flat_map(|r| &r.controls).map(|c| (c.name.clone(), c.rect)).collect();
-        self.on_menu = None;
-        for (n, step) in steps.iter().enumerate() {
-            let press = Action::Press(Target::Name(step.clone()));
-            self.behind = self.on_menu.map(|w| (w, before.clone()));
-            let mut pressed = self.act(&press);
-            // Right after a menu closed, the system can swallow the press that should open the next.
-            if n == 1 && pressed.is_err() && self.unopened && !person::stopped() {
-                self.behind = None;
-                self.act(&Action::Press(Target::Name(steps[0].clone())))?;
-                self.behind = self.on_menu.map(|w| (w, before.clone()));
-                pressed = self.act(&press);
+        let mut pressed = self.walk(&steps, &before);
+        // Right after a menu closed, the system can swallow a press, or take it as closing the one that opens.
+        for _ in 0..2 {
+            if pressed.is_ok() || !self.unopened || person::stopped() {
+                break;
             }
+            pressed = self.walk(&steps, &before)
+        }
+        pressed?;
+        // That the menu closed is not yet what came of it.
+        self.before = there;
+        Ok(())
+    }
+    /// `unopened` says afterwards whether it ended because no menu was there. Nothing was chosen then.
+    fn walk(&mut self, steps: &[String], before: &[(String, Rect)]) -> Result<(), String> {
+        (self.on_menu, self.unopened) = (None, false);
+        for step in steps {
+            self.behind = self.on_menu.map(|w| (w, before.to_vec()));
+            let pressed = self.act(&Action::Press(Target::Name(step.clone())));
             self.behind = None;
             pressed?
         }
-        // That the menu closed is not yet what came of it.
-        self.before = there;
         Ok(())
     }
     /// An item of the menu that is open, as soon as it is there. One that opened in a window of its own is new even if
@@ -179,7 +184,8 @@ impl Worker {
         let mut over = None;
         // A menu inside a menu takes its time to open, and is told of before it is there.
         until(if c.kind == Kind::Menu { 2500 } else { 500 }, || {
-            over = self.reader.covering(c, at);
+            // The menu it opened is called the same.
+            over = self.reader.covering(c, at).filter(|name| c.kind != Kind::Menu || *name != c.name);
             over.is_none() || person::stopped()
         });
         let Some(name) = over else { return c.place() };
