@@ -84,3 +84,21 @@ pub(super) fn is_waking(pid: u32, seen: bool) -> bool {
     a.seen |= seen;
     a.is_waking(Instant::now())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_program_with_pages_that_stay_away_is_asked_strongly() {
+        let start = Instant::now();
+        let asked = |draws_pages, seen, strongly| Asked { at: start, draws_pages, seen, strongly };
+        let later = start + Duration::from_secs(3);
+        assert!(asked(true, false, false).needs_more(later));
+        assert!(!asked(true, false, false).needs_more(start), "it may only be slow");
+        assert!(!asked(false, false, false).needs_more(later));
+        assert!(!asked(true, true, false).needs_more(later));
+        assert!(!asked(true, false, true).needs_more(later));
+        assert!(asked(true, false, false).is_waking(later) && !asked(true, false, false).is_waking(start + LATE));
+    }
+}
