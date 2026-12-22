@@ -51,6 +51,9 @@ impl Pipe {
     pub fn next(&mut self, limit: Duration) -> Result<Value, Gone> {
         wait::next(&self.from, limit, self.heeds)
     }
+    pub fn ended(&mut self) -> bool {
+        self.child.try_wait().is_ok_and(|how| how.is_some())
+    }
     pub fn complaint(&self) -> String {
         self.complaints.lock().map(|c| c.trim().to_string()).unwrap_or_default()
     }
