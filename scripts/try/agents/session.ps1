@@ -1,0 +1,61 @@
+# A visit to the agents on Windows, as a person would: pasting, calling one with @, correcting it, coming back later.
+param([string]$Out)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+New-Item -ItemType Directory -Force $Out | Out-Null
+$script:n = 0; $script:faults = 0
+$exe = "$PWD\target\dist\starfall.exe"; $keep = "$env:APPDATA\starfall"
+function Shot($name) {
+  $script:n++; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i)
+  $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$Out\$('{0:d2}' -f $script:n)-$name.png"); $g.Dispose(); $i.Dispose()
+}
+function Is($what, $ok) { if ($ok) { "ok     $what" } else { $script:faults++; "FAULT  $what" } }
+function Keys($k, $ms = 700) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $ms }
+function Root { $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'starfall')
+  [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c) }
+function Find($name) { $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  $r = Root; if ($r) { $r.FindFirst('Descendants', $c) } }
+function Names { $r = Root; if ($r) { $r.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } } }
+function Press($name) { $e = Find $name; if (-not $e) { Is "there is `"$name`"" $false; return }
+  $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 900 }
+function Written { $e = Find 'What should we do?'; if ($e) { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } }
+function Open { Start-Process $exe; Start-Sleep 6 }
+function Log { Get-Content -Encoding utf8 "$Out\told.txt" -Raw }
+
+New-Item -ItemType Directory -Force $keep | Out-Null
+'{"plan":"api","picked":true,"agreed":true,"api":{"address":"http://127.0.0.1:1234/v1","model":"pretend"}}' | Set-Content -Encoding ascii "$keep\settings.json"
+$ai = Start-Process node "$PSScriptRoot\..\ai.js $PSScriptRoot\said.txt 1234" -PassThru -NoNewWindow -RedirectStandardOutput "$Out\told.txt"
+Start-Sleep 2; Open; Shot 'opened'
+
+Set-Clipboard 'pasted words'; Keys '^v'; Is "Ctrl+V in the window: '$(Written)'" ((Written) -eq 'pasted words'); Shot 'pasted'
+Keys '^a{DEL}'; Keys '+{INSERT}'; Is "Shift+Insert: '$(Written)'" ((Written) -eq 'pasted words'); Keys '^a{DEL}'
+Press 'Settings'; Press 'Back'; Keys '^v'; Is "Ctrl+V after the settings: '$(Written)'" ((Written) -eq 'pasted words'); Keys '^a{DEL}'
+
+Keys '@'; Shot 'at'; $names = Names; Is 'all three are offered' (($names -contains 'Researcher') -and ($names -contains 'Writer') -and ($names -contains 'Designer'))
+Keys 're'; Shot 'at-re'; Keys '~'; Shot 'chosen'; Is 'Researcher is chosen' ((Names) -contains 'Without Researcher')
+Keys 'what does it cost~' 6000; Is 'the AI hears who it is' ((Log) -match 'YOU WORK AS Researcher'); Open; Shot 'answer'
+Keys 'no, in Tanzanian shillings~' 8000; Is 'a phone number is not kept' ((Log) -match 'this is private and is not kept'); Open; Shot 'corrected'
+Is 'it is told who it is only once' (([regex]::Matches((Log), 'YOU WORK AS')).Count -eq 1)
+Is 'nobody can read them in the file' (-not ((Get-Content "$keep\agents.json" -Raw) -match 'shillings'))
+
+Stop-Process -Name starfall -Force; Start-Sleep 2; Open
+Keys '@Researcher~'; Shot 'later'; Is 'it goes on from today' ((Names) -contains 'Goes on from today')
+Keys 'go on~' 6000; $last = ((Log) -split 'TOLD')[-1]
+Is 'it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 'it knows where it stopped' ($last -match 'LAST TIME')
+Is 'the number is not in it' (-not ($last -match '0712')); Open; Shot 'went-on'
+Press 'Without Researcher'; Keys 'and now you~' 6000; Is 'without it, it works as usual' ((Log) -match 'You are not Researcher any more'); Open
+
+Press 'Settings'; Shot 'settings'; (Find 'Agents') | Out-Null
+$area = Find 'Add an agent'; try { $area.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch {}
+$b = (Root).Current.BoundingRectangle; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($b.X + $b.Width / 2)), ([int]($b.Y + $b.Height / 2))
+Add-Type -Name M -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+1..3 | ForEach-Object { [W.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 300 }; Shot 'settings-agents'
+Press 'Researcher'; Shot 'researcher'; 1..6 | ForEach-Object { [W.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 200 }; Shot 'researcher-learned'
+Press 'Back'; Press 'Add an agent'; Shot 'add'; Press 'Empty'; Shot 'empty'
+Press 'Back'; $names = Names; Is 'the new one is in the list' ($names -contains 'New agent'); Shot 'list'
+Press 'Settings' 2>$null | Out-Null
+Is 'starfall is still there' ([bool](Get-Process starfall -ErrorAction SilentlyContinue))
+Get-Content -Encoding utf8 "$keep\log\*.txt" | Out-File -Encoding utf8 "$Out\log.txt"
+Stop-Process -Name starfall -Force; Stop-Process -Id $ai.Id
+"$script:faults faults"
+exit [int]($script:faults -gt 0)

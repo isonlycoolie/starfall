@@ -1,0 +1,32 @@
+name: agents
+# A visit to the agents, on real machines. It may only read, so it cannot touch a release.
+on:
+  push:
+    branches: [test/agents]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: cargo build --profile dist --locked --bin starfall
+      - shell: powershell
+        run: ./scripts/try/agents/session.ps1 "$PWD\tried"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-windows, path: tried, retention-days: 3 }
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: |
+          security create-keychain -p "" checks.keychain
+          security unlock-keychain -p "" checks.keychain
+          security list-keychains -d user -s checks.keychain
+          security default-keychain -d user -s checks.keychain
+      - run: cargo test --profile dist --locked --lib
