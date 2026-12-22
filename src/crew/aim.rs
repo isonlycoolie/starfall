@@ -6,7 +6,7 @@ use super::{
 use crate::feed::{as_words, told_name, Control, Kind};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{family, frame, pid, Window};
-use crate::machine::{Point, Rect};
+use crate::machine::{pointer, Point, Rect};
 use std::time::{Duration, Instant};
 
 pub(super) enum Aim {
@@ -27,6 +27,15 @@ fn pick(all: &[Control], name: &str) -> Option<Control> {
     found.sort_by_key(|(far, c)| (*far, c.out_of_view));
     // Something out of view may have no place yet; it gets one when it is brought into view.
     found.into_iter().map(|(_, c)| c).find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
+}
+
+/// Where the pointer turns on its way through a menu.
+fn corner(from: Point, to: Point, deep: usize) -> Point {
+    if deep == 1 {
+        Point { x: from.x, y: to.y }
+    } else {
+        Point { x: to.x, y: from.y }
+    }
 }
 
 /// The dots only say that it will ask something more.
@@ -92,7 +101,7 @@ impl Worker {
     fn walk(&mut self, steps: &[String], before: &[(String, Rect)]) -> Result<(), String> {
         (self.on_menu, self.unopened) = (None, false);
         for step in steps {
-            self.behind = self.on_menu.map(|w| (w, before.to_vec()));
+            self.behind = self.on_menu.map(|(w, _)| (w, before.to_vec()));
             let pressed = self.act(&Action::Press(Target::Name(step.clone())));
             self.behind = None;
             pressed?
@@ -178,6 +187,20 @@ impl Worker {
         found.ok_or(format!("nothing called {name:?} appeared"))
     }
 
+    /// Presses an item of the menu that is open: `deep` menus were pressed to get here. The first opens downwards and
+    /// the next ones to the side, so the pointer goes that way first and touches no other menu.
+    pub(super) fn press_item(&mut self, c: &Control, deep: usize) -> Result<(), String> {
+        let (from, to) = (pointer::at(), self.spot(c)?);
+        let there = self.hand()?.hover_by(Some(corner(from, to, deep)), to, c.window);
+        // Another menu may have opened after all. Its item would get the press.
+        let other = self.reader.covering(c, to).filter(|name| *name != c.name);
+        if there.is_err() || other.is_some() || !c.rect_now().is_some_and(|r| holds(&r, &to)) {
+            self.unopened = true;
+            return there.and(Err(format!("{:?} is not under the pointer any more", c.name)));
+        }
+        self.hand()?.click(to, c.window)
+    }
+
     /// Where to press it, once nothing else lies over it.
     pub(super) fn spot(&self, c: &Control) -> Result<Point, String> {
         let at = c.place()?;
@@ -213,6 +236,15 @@ mod tests {
         assert_eq!(distance("Do not save", "Save"), None);
         let long = "a very long name ".repeat(10);
         assert!(distance(&long, &crate::feed::cut(&long, 110)).is_some());
+    }
+
+    #[test]
+    fn the_pointer_touches_no_other_menu_on_its_way() {
+        // View, with Help right beside it, then Zoom and Zoom In.
+        let (view, zoom, zoom_in) = (Point { x: 223, y: 117 }, Point { x: 279, y: 141 }, Point { x: 484, y: 165 });
+        let (down, across) = (corner(view, zoom, 1), corner(zoom, zoom_in, 2));
+        assert_eq!((down.x, down.y), (223, 141));
+        assert_eq!((across.x, across.y), (484, 141));
     }
 
     #[test]
