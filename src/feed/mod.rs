@@ -1,6 +1,7 @@
 //! The feed: what a window is, as states. The system describes every program in the same words.
 mod control;
 mod describe;
+mod filling;
 mod find;
 mod known;
 mod limits;
@@ -13,6 +14,7 @@ pub(crate) use control::worth_telling;
 pub use control::{middle, Control, Found, Kind};
 pub use describe::is_surface;
 pub(crate) use describe::{as_words, cut, told_name};
+pub use filling::Filling;
 pub use find::alternatives;
 pub use known::Known;
 pub(crate) use limits::Limits;
