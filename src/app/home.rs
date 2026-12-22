@@ -246,8 +246,16 @@ impl Home {
         let Some(w) = self.handle(Spot::Window) else { return };
         OURS[0].store(w, SeqCst);
         window::bring_forward(w);
-        if self.app.get_page() == Page::Home {
-            self.app.invoke_take_keyboard()
+        if self.app.get_page() != Page::Home {
+            return;
+        }
+        self.app.invoke_take_keyboard();
+        // What they began to write on the bar goes on here.
+        let begun = self.companion.get_words();
+        if !begun.is_empty() {
+            self.companion.set_words("".into());
+            self.app.set_words(format!("{}{begun}", self.app.get_words()).into());
+            self.app.invoke_go_on()
         }
     }
     /// Whole on the screen, however small that is. `anew`: it has no place yet.
@@ -304,6 +312,7 @@ impl Home {
             self.engine.add(words.into())
         } else {
             self.asked.set(self.asked.get() + 1);
+            self.engine.left();
             self.forget_trouble();
             self.engine.ask(self.asked.get(), words.into());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
@@ -375,6 +384,14 @@ impl Home {
         if self.began.borrow_mut().take().is_none() {
             return;
         }
+        let (late, stopped) = (self.engine.left(), matches!(outcome, Outcome::Stopped));
+        self.finished(outcome, report);
+        // Said while it ended. It is not lost: it is the next thing to do.
+        if !late.is_empty() && !stopped {
+            self.begin(&late.join("\n"))
+        }
+    }
+    fn finished(&self, outcome: Outcome, report: Report) {
         let asks = matches!(outcome, Outcome::Asks(_));
         if report.turns > 0 && !matches!(outcome, Outcome::Failed(_)) {
             self.learned(Health::Fine)
