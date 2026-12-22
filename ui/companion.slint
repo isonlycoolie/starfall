@@ -69,6 +69,12 @@ export component Companion inherits Window {
     // Somebody who begins to write before the box is ready, or without pressing it, loses no letter.
     keys := FocusScope {
         key-pressed(e) => {
+            if (e.modifiers.control && (e.text == "v" || e.text == "V")) || (e.modifiers.shift && e.text == Key.Insert) {
+                root.writing = true;
+                input.go-on();
+                input.paste();
+                return accept;
+            }
             if e.modifiers.control || e.modifiers.meta || !root.writes(e.text) { return reject; }
             root.writing = true;
             root.words += e.text;
