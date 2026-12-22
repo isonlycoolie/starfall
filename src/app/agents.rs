@@ -58,3 +58,58 @@ impl Home {
     fn agents(&self) -> &RefCell<Agents> {
         self.helpers.kept.get_or_init(|| RefCell::new(Agents::load()))
     }
+    pub fn connect_agents(&self) {
+        let app = &self.app;
+        app.on_written(|words| on_window(move |h| h.suggest(&words)));
+        app.on_choose_agent(|id| {
+            on_window(move |h| {
+                h.choose_agent(id as u64);
+                h.app.set_words("".into());
+                h.app.invoke_take_keyboard()
+            })
+        });
+        app.on_set_agent_anew(|anew| on_window(move |h| h.helpers.anew.set(anew)));
+        app.on_open_agent(|id| on_window(move |h| h.show_agent(id as u64)));
+        app.on_add_agent(|ready| on_window(move |h| h.add_agent(ready as usize)));
+        app.on_agent_changed(|| on_window(|h| h.take_fields()));
+        app.on_set_agent_asks(|on| on_window(move |h| h.change_agent(|a| a.asks = on)));
+        app.on_change_note(|i, line| {
+            on_window(move |h| {
+                h.change_agent(|a| {
+                    if let Some(n) = a.notes.get_mut(i as usize) {
+                        *n = line.trim().into()
+                    }
+                })
+            })
+        });
+        app.on_forget_note(|i| {
+            on_window(move |h| {
+                h.change_agent(|a| {
+                    if (i as usize) < a.notes.len() {
+                        a.notes.remove(i as usize);
+                    }
+                });
+                h.show_agent(h.helpers.shown.get())
+            })
+        });
+        app.on_forget_last(|| {
+            on_window(|h| {
+                h.change_agent(|a| a.last.clear());
+                h.show_agent(h.helpers.shown.get())
+            })
+        });
+        app.on_delete_agent(|| on_window(|h| h.delete_agent()));
+        let ready: Vec<String> =
+            std::iter::once("Empty").chain(READY.iter().map(|r| r.name)).map(String::from).collect();
+        app.set_ready_agents(strings(&ready))
+    }
+
+    /// "@re" shows who that may be.
+    fn suggest(&self, words: &str) {
+        let list = if words.starts_with('@') && !self.busy() {
+            rows(self.agents().borrow().like(words))
+        } else {
+            Default::default()
+        };
+        self.app.set_suggested(list)
+    }
