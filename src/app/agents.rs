@@ -191,3 +191,73 @@ impl Home {
         self.choose_agent(0)
     }
 
+    fn save_agents(&self) {
+        let saved = self.agents().borrow().save();
+        if let Err(e) = saved {
+            self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
+        }
+    }
+    pub fn show_agents(&self) {
+        let agents = self.agents().borrow();
+        self.app.set_agents(rows(agents.all.iter().collect()))
+    }
+    fn show_agent(&self, id: u64) {
+        let Some(a) = self.agents().borrow().get(id).cloned() else { return };
+        self.helpers.shown.set(id);
+        let app = &self.app;
+        app.set_edit_name(a.name.as_str().into());
+        app.set_edit_does(a.does.as_str().into());
+        app.set_edit_places(a.places.as_str().into());
+        app.set_edit_asks(a.asks);
+        app.set_edit_craft(a.craft().map(|r| r.about).unwrap_or_default().into());
+        app.set_edit_notes(strings(&a.notes));
+        let stopped = a.last.last().map(|(they, _)| format!("{}: {they}", a.stopped()));
+        app.set_edit_last(stopped.unwrap_or_default().into());
+        app.set_page(Page::Agent)
+    }
+    /// 0 is an empty one, then ours in their order.
+    fn add_agent(&self, ready: usize) {
+        let new = match ready.checked_sub(1).and_then(|i| READY.get(i)) {
+            Some(r) => Agent::from_ready(r),
+            None => Agent { name: "New agent".into(), asks: true, ..Agent::default() },
+        };
+        let id = self.agents().borrow_mut().add(new);
+        self.save_agents();
+        self.show_agent(id)
+    }
+    fn change_agent(&self, how: impl FnOnce(&mut Agent)) {
+        if let Some(a) = self.agents().borrow_mut().get_mut(self.helpers.shown.get()) {
+            how(a)
+        }
+        self.helpers.saving.start(TimerMode::SingleShot, PAUSE, || on_window(|h| h.save_agents()))
+    }
+    /// What stands in the fields of its page.
+    fn take_fields(&self) {
+        let app = &self.app;
+        let (name, does, places) = (app.get_edit_name(), app.get_edit_does(), app.get_edit_places());
+        let name = self.agents().borrow().free_name(&name, self.helpers.shown.get());
+        self.change_agent(|a| (a.name, a.does, a.places) = (name, does.trim().into(), places.trim().into()))
+    }
+    fn delete_agent(&self) {
+        let id = self.helpers.shown.take();
+        self.agents().borrow_mut().all.retain(|a| a.id != id);
+        if self.helpers.chosen.get() == id {
+            self.leave_agent()
+        }
+        self.save_agents();
+        self.app.set_page(Page::Settings)
+    }
+    /// Another page was opened: what was written is kept, and shown there.
+    pub fn agents_page_changed(&self, page: Page) {
+        if self.helpers.saving.running() {
+            self.helpers.saving.stop();
+            self.save_agents()
+        }
+        if page == Page::Settings {
+            self.show_agents()
+        }
+        if page == Page::Home {
+            self.refresh_chosen()
+        }
+    }
+}
