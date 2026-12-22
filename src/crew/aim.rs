@@ -1,6 +1,6 @@
 //! Finding what an action is about.
 use super::{action::Target, worker::*};
-use crate::feed::{Control, Kind};
+use crate::feed::{as_words, told_name, Control, Kind};
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{family, frame, pid, Window};
 use crate::machine::Point;
@@ -11,15 +11,19 @@ pub(super) enum Aim {
     Point(Point),
 }
 
+/// How far a control's name is from the one asked for. None if it does not begin with it.
+fn distance(called: &str, name: &str) -> Option<(bool, bool)> {
+    let (called_low, low) = (as_words(called), as_words(told_name(name)));
+    called_low.starts_with(&low).then(|| (called != name, called_low != low))
+}
+
 /// The best control whose name begins with this: exact first, then in view.
 fn pick(all: &[Control], name: &str) -> Option<Control> {
-    let low = name.to_lowercase();
     let usable = |c: &&Control| !c.kind.is_label() && !c.disabled;
-    let mut found: Vec<&Control> =
-        all.iter().filter(usable).filter(|c| c.name.to_lowercase().starts_with(&low)).collect();
-    found.sort_by_key(|c| (c.name != name, c.name.to_lowercase() != low, c.out_of_view));
+    let mut found: Vec<_> = all.iter().filter(usable).filter_map(|c| Some((distance(&c.name, name)?, c))).collect();
+    found.sort_by_key(|(far, c)| (*far, c.out_of_view));
     // Something out of view may have no place yet; it gets one when it is brought into view.
-    found.into_iter().find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
+    found.into_iter().map(|(_, c)| c).find(|c| c.rect_now().is_some() || c.out_of_view).cloned()
 }
 
 impl Worker {
@@ -95,5 +99,20 @@ impl Worker {
             None => c.place(),
             Some(name) => Err(format!("{name:?} lies over it")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_fits_as_it_was_told() {
+        assert_eq!(distance("Save", "Save"), Some((false, false)));
+        assert_eq!(distance("Save\u{a0}as", "save as"), Some((true, false)));
+        assert_eq!(distance("Save as", "Save"), Some((true, true)));
+        assert_eq!(distance("Do not save", "Save"), None);
+        let long = "a very long name ".repeat(10);
+        assert!(distance(&long, &crate::feed::cut(&long, 110)).is_some());
     }
 }

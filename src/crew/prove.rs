@@ -1,6 +1,6 @@
 //! Proof from the states, so the AI need not spend a turn on checking.
 use super::{action::Target, worker::*};
-use crate::feed::{alternatives, Control, Reading};
+use crate::feed::{alternatives, as_words, told_name, Control, Reading};
 use std::time::{Duration, Instant};
 
 const STATES: [&str; 6] = ["on", "off", "mixed", "selected", "open", "closed"];
@@ -85,8 +85,12 @@ impl Worker {
                 r.controls.iter().filter(|c| Some(&c.key) == key).collect()
             }
             Target::Name(name) => {
-                let low = name.to_lowercase();
-                let exact: Vec<_> = r.controls.iter().filter(|c| c.name.to_lowercase() == low).collect();
+                let (low, cut) = (as_words(told_name(name)), told_name(name) != name);
+                let is_it = |c: &&Control| {
+                    let called = as_words(&c.name);
+                    called == low || (cut && called.starts_with(&low))
+                };
+                let exact: Vec<_> = r.controls.iter().filter(is_it).collect();
                 if !exact.is_empty() {
                     return exact;
                 }
