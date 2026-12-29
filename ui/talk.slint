@@ -226,17 +226,79 @@ component Answer inherits VerticalLayout {
             Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; vertical-alignment: center; }
         }
     }
-    if root.message.note != "": Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; }
+    if root.message.asks: HorizontalLayout {
+        padding-top: 8px;
+        Arrive {
+            Rectangle {
+                width: min(440px, root.room);
+                height: 42px;
+                border-radius: 21px;
+                border-width: 1px;
+                border-color: better.has-focus ? Theme.focus : Theme.edge;
+                HorizontalLayout {
+                    padding: 5px;
+                    padding-left: 15px;
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        Words {
+                            x: 0;
+                            visible: better.text == "";
+                            text: root.message.who != "" ? "What should " + root.message.who + " do next time?" : "What was wrong?";
+                            color: Theme.faint;
+                            font-size: 13px;
+                        }
+                        better := TextInput {
+                            width: 100%;
+                            height: 100%;
+                            single-line: true;
+                            vertical-alignment: center;
+                            color: Theme.ink;
+                            selection-background-color: Theme.selection;
+                            selection-foreground-color: Theme.ink;
+                            font-family: Theme.font;
+                            font-size: 13px;
+                            accessible-label: "What was wrong";
+                            init => { self.focus(); }
+                            accepted => { if self.text != "" { root.better(self.text); } }
+                        }
+                    }
+                    TextButton {
+                        height: 32px;
+                        text: root.message.who != "" ? "Remember" : "Try again";
+                        strong: true;
+                        clicked => { if better.text != "" { root.better(better.text); } else { better.focus(); } }
+                    }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
 }
 
-export component Talk inherits Flickable {
+export component Talk inherits Scroller {
     in property <[Message]> messages;
     in property <bool> busy;
     in property <string> step;
+    in property <duration> step-time;
+    // It was stopped, and can go on.
+    in property <bool> stopped;
+    in property <string> who;
+    in property <int> look;
     callback help(int);
-    content-height: list.preferred-height;
-    // Always at the newest word.
-    changed content-height => { self.content-y = min(0px, self.height - self.content-height); }
+    callback copy(int);
+    callback share(int);
+    callback like(int, int);
+    callback better(int, string);
+    callback go-on;
+    whole: list.preferred-height;
+    // Always at the newest word, unless something opened in between.
+    property <int> count: root.messages.length;
+    property <bool> down: true;
+    changed count => { root.down = true; }
+    changed whole => { if root.down || root.busy { root.at = min(0px, self.height - self.whole); } }
+    changed height => { root.at = min(0px, self.height - self.whole); }
+    init => { root.at = min(0px, self.height - self.whole); }
     list := VerticalLayout {
         width: root.width;
         padding-left: 44px;
