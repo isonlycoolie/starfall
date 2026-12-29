@@ -1,0 +1,483 @@
+import { Motion, Theme } from "theme.slint";
+import { Logo, Mood, Orb } from "logo.slint";
+import { Icon, IconButton, Icons, Scroller, TextButton, Words } from "parts.slint";
+import { Field } from "field.slint";
+import { Hearing } from "hearing.slint";
+import { Softly, Written } from "written.slint";
+import { Head } from "doll.slint";
+
+// What the words under the bubble are: what it is at, something new it tells, what the person says, a question, or the
+// result.
+export enum Telling { still, tells, hears, asks, ends }
+
+export struct Line {
+    kind: Telling,
+    text: string,
+    // How long it takes to write it.
+    time: duration,
+    // The answers to a question. The one it advises stands last.
+    answers: [string],
+    // It can also be left as it is.
+    leaves: bool,
+    // Something new stands in its place already.
+    gone: bool,
+    // There was nothing before it.
+    first: bool,
+}
+
+export enum Stance { resting, hears, works, stopped }
+
+// A press, or a hand that takes it somewhere else.
+component Grip inherits TouchArea {
+    callback pressed-once;
+    callback taken;
+    property <bool> gone;
+    mouse-cursor: pointer;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
+    }
+    moved => {
+        if !self.gone && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+            self.gone = true;
+            root.taken();
+        }
+    }
+    clicked => { if !self.gone { root.pressed-once(); } }
+}
+
+// An answer, on the dark words.
+component Answer inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    callback clicked;
+    height: 34px;
+    border-radius: 17px;
+    background: root.strong ? (touch.has-hover ? Theme.on-tells.mix(Theme.tells, 0.86) : Theme.on-tells) : Theme.on-tells.with-alpha(touch.has-hover ? 0.24 : 0.15);
+    animate background { duration: Motion.quick; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 15px;
+        padding-right: 15px;
+        Words {
+            text: root.text;
+            color: root.strong ? Theme.tells : Theme.on-tells;
+            font-size: 13.5px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Says inherits Rectangle {
+    in property <Line> line;
+    in property <[string]> hearing;
+    in property <bool> faced;
+    callback answer(int);
+    callback leave;
+    property <bool> here: root.line.first;
+    property <bool> asks: root.line.kind == Telling.asks;
+    property <bool> hears: root.line.kind == Telling.hears;
+    out property <length> wide: inside.preferred-width;
+    width: root.wide;
+    height: root.asks ? 48px : 38px;
+    y: root.line.gone ? -9px : root.here ? 0px : 10px;
+    opacity: root.line.gone || !root.here ? 0 : 1;
+    animate y { duration: root.line.gone ? 240ms : 340ms; easing: Motion.ease; }
+    animate opacity { duration: root.line.gone ? 200ms : 340ms; easing: Motion.ease; }
+    Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    inside := HorizontalLayout {
+        width: self.preferred-width;
+        padding-left: root.faced ? 46px : 17px;
+        padding-right: root.asks ? 7px : 17px;
+        spacing: root.asks ? 6px : 9px;
+        VerticalLayout {
+            alignment: center;
+            padding-right: root.asks ? 10px : 0px;
+            if !root.hears || root.hearing.length == 0: Written {
+                text: root.line.text;
+                time: root.line.time;
+                shines: root.line.kind == Telling.still || root.line.kind == Telling.tells;
+                ink: root.hears ? Theme.on-hears : Theme.on-tells;
+                edge: root.hears ? Theme.mark : Theme.writes;
+                font-size: 16px;
+                font-weight: 500;
+                letter-spacing: -0.08px;
+            }
+            if root.hears && root.hearing.length > 0: Hearing {
+                words: root.hearing;
+                ink: Theme.on-hears;
+                font-size: 16px;
+                font-weight: 500;
+                one-line: true;
+            }
+        }
+        for answer[i] in root.line.answers: VerticalLayout {
+            alignment: center;
+            Answer {
+                text: answer;
+                strong: i == root.line.answers.length - 1;
+                clicked => { root.answer(i); }
+            }
+        }
+        if root.line.leaves: VerticalLayout {
+            alignment: center;
+            padding-left: -1px;
+            padding-right: 3px;
+            Rectangle {
+                width: 28px;
+                height: 34px;
+                opacity: cross.has-hover ? 1 : 0.6;
+                accessible-role: button;
+                accessible-label: "Leave it here";
+                accessible-action-default => { root.leave(); }
+                Icon { source: Icons.close; width: 14px; height: 14px; tint: Theme.on-tells; }
+                cross := TouchArea { mouse-cursor: pointer; clicked => { root.leave(); } }
+            }
+        }
+        if root.line.kind == Telling.ends: VerticalLayout {
+            property <bool> shown;
+            alignment: center;
+            Timer { interval: max(1ms, root.line.time); running: !parent.shown; triggered => { parent.shown = true; } }
+            Words {
+                text: "Open";
+                color: Theme.on-tells;
+                font-size: 13.5px;
+                font-weight: 500;
+                opacity: parent.shown ? 0.75 : 0;
+                animate opacity { duration: 300ms; }
+                Rectangle { y: parent.height - 2px; height: 1px; background: Theme.on-tells; }
+            }
+        }
+    }
+}
+
+// What stays on the screen while starfall works or listens: its mark on a soft blue shape, and one line of words
+// under it that never closes between two of them. It opens into a small box when there is more to read or to write,
+// and can be put anywhere.
+export component Bubble inherits Window {
+    in property <Stance> stance;
+    in property <Mood> mood: Mood.resting;
+    in property <float> voice;
+    in property <bool> there;
+    in property <[Line]> lines;
+    // Whether the line of words is there at all, and whether it is the person's.
+    in property <bool> told;
+    in property <bool> yours;
+    in property <[string]> hearing;
+    // Whose face goes with the words: its look, or -1.
+    in property <int> look: -1;
+    in property <string> who;
+
+    // The small box: what it says, what there is to read with it, and the answers.
+    in-out property <bool> box;
+    in property <string> said;
+    in property <[[string]]> said-softly;
+    in property <int> said-count;
+    in property <string> quote-title;
+    in property <string> quote;
+    in property <[string]> answers;
+    in property <string> hint: "Tell it more";
+    in property <bool> listening;
+    in-out property <string> words <=> input.text;
+
+    // The parts that are there. Clicks go through everywhere else.
+    out property <length> pod-width: root.box ? 440px : 62px;
+    out property <length> pod-height: root.box ? inner.preferred-height : 62px;
+    out property <length> line-width: root.told && !root.box ? root.wide : 0px;
+    out property <length> line-height: root.high;
+
+    callback press;
+    callback answer(int);
+    callback leave;
+    callback send(string);
+    callback listen;
+    callback open;
+    callback shut;
+    callback drag;
+    callback shape-changed;
+    // Somebody writes without having pressed anything.
+    callback begins;
+    // Whether a key writes something.
+    callback writes(string) -> bool;
+
+    public function take-keyboard() { input.take-keyboard(); }
+    public function await-letters() { keys.focus(); }
+    // It is on its way from the send button, and is there in a moment.
+    public function fly() {
+        root.landed = false;
+        root.unrolled = false;
+    }
+
+    property <bool> landed: true;
+    property <bool> unrolled: true;
+    property <length> wide;
+    property <length> high: 38px;
+    property <bool> grows;
+    changed pod-width => { root.shape-changed(); }
+    changed pod-height => { root.shape-changed(); }
+    changed line-width => { root.shape-changed(); }
+    changed line-height => { root.shape-changed(); }
+    changed box => { if !root.box { keys.focus(); } }
+    Timer { interval: 350ms; running: !root.landed; triggered => { root.landed = true; root.unrolled = true; } }
+
+    title: "starfall bubble";
+    icon: @image-url("../assets/star.png");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    forward-focus: keys;
+    width: 560px;
+    height: 500px;
+
+    // Somebody who begins to write before the box is ready, or without pressing it, loses no letter.
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.modifiers.control && (e.text == "v" || e.text == "V")) || (e.modifiers.shift && e.text == Key.Insert) {
+                root.begins();
+                input.go-on();
+                input.paste();
+                return accept;
+            }
+            if e.modifiers.control || e.modifiers.meta || !root.writes(e.text) { return reject; }
+            root.begins();
+            root.words += e.text;
+            input.go-on();
+            accept
+        }
+    }
+
+    // The words under it.
+    Rectangle {
+        property <float> open: root.unrolled ? 1 : 0;
+        animate open { duration: root.unrolled ? 380ms : 0ms; easing: Motion.ease; }
+        visible: self.open > 0;
+        clip: self.open < 1;
+        width: self.open < 1 ? pill.width * self.open : pill.width + 60px;
+        height: 98px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 102px;
+        pill := Rectangle {
+            property <bool> shown: root.told && !root.box;
+            y: 30px + (self.shown ? 0px : 6px);
+            width: root.wide;
+            height: root.high;
+            opacity: self.shown ? 1 : 0;
+            transform-scale: self.shown ? 1 : 0.965;
+            border-radius: root.high > 40px ? 24px : 19px;
+            background: root.yours ? Theme.hears : Theme.tells;
+            border-width: root.yours ? 1px : 0px;
+            border-color: Theme.hears-edge;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000030;
+            animate y, opacity, transform-scale { duration: root.grows ? 240ms : 320ms; easing: Motion.ease; }
+            animate width, height { duration: root.grows ? Motion.grow : 0ms; easing: Motion.flow; }
+            animate border-radius, background { duration: 320ms; easing: Motion.ease; }
+            Grip {
+                pressed-once => { if root.stance == Stance.resting { root.open(); } }
+                taken => { root.drag(); }
+            }
+            Rectangle {
+                border-radius: parent.border-radius;
+                clip: true;
+                for line in root.lines: Says {
+                    line: line;
+                    hearing: root.hearing;
+                    faced: root.look >= 0 && !root.yours;
+                    // What one says oneself keeps its beginning. When it gets long, its end is what counts.
+                    x: line.kind == Telling.hears ? min(0px, pill.width - self.wide) : (pill.width - self.width) / 2;
+                    answer(i) => { root.answer(i); }
+                    leave => { root.leave(); }
+                    function fits() {
+                        if !line.gone {
+                            root.grows = !line.first;
+                            root.wide = min(self.wide, 500px);
+                            root.high = self.height;
+                        }
+                    }
+                    init => { self.fits(); }
+                    changed wide => { self.fits(); root.grows = true; }
+                    changed height => { self.fits(); }
+                }
+                if root.look >= 0 && !root.yours: Head {
+                    x: 8px;
+                    look: root.look;
+                    ground: Theme.on-tells.with-alpha(0.17);
+                }
+            }
+        }
+    }
+
+    pod := Rectangle {
+        width: root.pod-width;
+        height: root.pod-height;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 77px - self.height;
+        opacity: root.there ? 1 : 0;
+        visible: self.opacity > 0;
+        transform-scale: root.there || root.box ? 1 : 0.6;
+        animate width, height, opacity, transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+
+        // The bubble itself.
+        ball := Rectangle {
+            property <bool> shown: root.landed && !root.box;
+            property <bool> over: grip.has-hover && root.landed;
+            property <bool> halts: self.over && root.stance == Stance.works;
+            property <bool> goes: self.over && root.stance == Stance.stopped;
+            width: 62px;
+            height: 62px;
+            opacity: self.shown ? 1 : 0;
+            visible: self.opacity > 0;
+            transform-scale: grip.pressed ? 0.94 : 1;
+            animate opacity { duration: root.landed ? 110ms : 0ms; }
+            animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+            accessible-role: button;
+            accessible-label: root.stance == Stance.works ? "Stop" : root.stance == Stance.stopped ? "Go on" : root.stance == Stance.hears ? "Stop listening" : "Tell it more";
+            accessible-action-default => { root.press(); }
+            Orb { width: 62px; marked: false; mood: root.mood; voice: root.voice; glow: 7px; }
+            Rectangle {
+                opacity: ball.halts || ball.goes ? 0 : 1;
+                transform-scale: ball.halts || ball.goes ? 0.6 : 1;
+                animate opacity { duration: Motion.quick; }
+                animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+                Logo { y: (parent.height - self.height) / 2 + 1px; width: 29px; height: 29px; tint: #0b2f9e40; mood: root.mood; voice: root.voice; }
+                Logo { width: 29px; height: 29px; tint: white; mood: root.mood; voice: root.voice; }
+            }
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 5.5px;
+                background: white;
+                opacity: ball.halts ? 1 : 0;
+                transform-scale: ball.halts ? 1 : 0.4;
+                animate opacity { duration: Motion.quick; }
+                animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+            }
+            Icon {
+                source: Icons.play-full;
+                width: 26px;
+                height: 26px;
+                tint: white;
+                opacity: ball.goes ? 1 : 0;
+                transform-scale: ball.goes ? 1 : 0.5;
+                animate opacity { duration: Motion.quick; }
+                animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+            }
+            grip := Grip {
+                enabled: ball.shown;
+                pressed-once => { root.press(); }
+                taken => { root.drag(); }
+            }
+        }
+
+        // The small box it opens into.
+        Rectangle {
+            visible: self.opacity > 0;
+            opacity: root.box ? 1 : 0;
+            animate opacity { duration: root.box ? Motion.smooth : Motion.quick; }
+            border-radius: root.box ? 24px : 31px;
+            animate border-radius { duration: Motion.smooth; easing: Motion.ease; }
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.edge;
+            drop-shadow-blur: 22px;
+            drop-shadow-offset-y: 5px;
+            drop-shadow-color: Theme.shade;
+            Grip { mouse-cursor: default; taken => { root.drag(); } }
+            Rectangle {
+                border-radius: parent.border-radius;
+                clip: true;
+                inner := VerticalLayout {
+                    x: (parent.width - 440px) / 2;
+                    y: parent.height - self.height;
+                    width: 440px;
+                    height: self.preferred-height;
+                    if root.said != "": Scroller {
+                        height: min(220px, reads.preferred-height);
+                        whole: reads.preferred-height;
+                        reads := VerticalLayout {
+                            width: parent.width;
+                            padding: 18px;
+                            padding-bottom: 2px;
+                            if root.who != "": HorizontalLayout {
+                                spacing: 7px;
+                                padding-bottom: 6px;
+                                Head { look: max(0, root.look); }
+                                Words { text: root.who; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                            }
+                            if root.said-count > 0: Softly { lines: root.said-softly; count: root.said-count; }
+                            if root.said-count == 0: Words { text: root.said; wrap: word-wrap; }
+                            if root.quote != "": VerticalLayout {
+                                padding-top: 10px;
+                                Rectangle {
+                                    border-radius: 12px;
+                                    background: Theme.well;
+                                    VerticalLayout {
+                                        padding: 13px;
+                                        padding-top: 11px;
+                                        padding-bottom: 11px;
+                                        spacing: 4px;
+                                        if root.quote-title != "": Words { text: root.quote-title; color: Theme.faint; font-size: Theme.small; }
+                                        Words { text: root.quote; font-size: 13px; wrap: word-wrap; line-height-factor: 1.24; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.answers.length > 0: HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        padding-top: 12px;
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-bottom: 2px;
+                        for answer[i] in root.answers: TextButton {
+                            text: answer;
+                            strong: i == root.answers.length - 1;
+                            clicked => { root.answer(i); }
+                        }
+                    }
+                    Rectangle {
+                        height: 56px + input.wanted - input.line;
+                        Orb { x: 11px; y: parent.height - 44px; width: 32px; mark: 15px; mood: root.listening ? Mood.listening : Mood.resting; voice: root.voice; }
+                        input := Field {
+                            x: 54px;
+                            y: (parent.height - self.height) / 2;
+                            width: 266px;
+                            height: self.wanted;
+                            enabled: root.box;
+                            lines: 5;
+                            font-size: Theme.text;
+                            label: root.hint;
+                            hint: root.hint;
+                            hearing: root.hearing;
+                            send(words) => { root.send(words); }
+                            leave => { root.shut(); }
+                        }
+                        HorizontalLayout {
+                            x: 324px;
+                            y: parent.height - 44px;
+                            height: 32px;
+                            spacing: 4px;
+                            IconButton { icon: Icons.expand; label: "Open the conversation"; clicked => { root.open(); } }
+                            IconButton {
+                                icon: Icons.mic;
+                                label: root.listening ? "Stop listening" : "Speak";
+                                tint: root.listening ? Theme.mark : Theme.soft;
+                                open: root.listening;
+                                voice: root.voice;
+                                clicked => { root.listen(); }
+                            }
+                            if input.text == "": IconButton { icon: Icons.close; label: "Close"; clicked => { root.shut(); } }
+                            if input.text != "": IconButton { icon: Icons.send; label: "Send"; strong: true; clicked => { root.send(input.text); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

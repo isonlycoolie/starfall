@@ -1,14 +1,15 @@
-import { Theme } from "theme.slint";
+import { Motion, Theme } from "theme.slint";
 import { Words } from "parts.slint";
 
 // A word lights up in the colour of the mark, then becomes writing like any other.
 component Word inherits Words {
+    in property <color> ink: Theme.ink;
     property <bool> here;
     // One clock for both: what cannot be seen yet would not begin to change its colour.
     property <float> age: root.here ? 1 : 0;
-    animate age { duration: 900ms; }
-    opacity: min(1, root.age * 3);
-    color: Theme.ink.mix(Theme.mark, clamp((root.age - 0.45) / 0.55, 0, 1));
+    animate age { duration: Motion.grow; easing: Motion.ease; }
+    opacity: root.age;
+    color: root.ink.mix(Theme.mark, root.age);
     Timer {
         interval: 1ms;
         running: !root.here;
@@ -21,9 +22,11 @@ export component Hearing inherits FlexboxLayout {
     in property <[string]> words;
     in property <length> font-size: Theme.text;
     in property <bool> one-line;
+    in property <color> ink: Theme.ink;
+    in property <int> font-weight: 400;
     flex-wrap: root.one-line ? no-wrap : wrap;
     alignment: start;
     // As wide as a space.
     spacing-horizontal: root.font-size * 0.28;
-    for w in root.words: Word { text: w; font-size: root.font-size; }
+    for w in root.words: Word { text: w; ink: root.ink; font-size: root.font-size; font-weight: root.font-weight; }
 }

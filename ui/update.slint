@@ -1,6 +1,6 @@
 import { Motion, Theme } from "theme.slint";
 import { TextButton, Words } from "parts.slint";
-import { Logo, Mood } from "logo.slint";
+import { Mood, Orb } from "logo.slint";
 
 export struct News {
     version: string,
@@ -57,7 +57,7 @@ export component NewVersion inherits Rectangle {
             spacing: 8px;
             HorizontalLayout {
                 alignment: start;
-                Logo { width: 40px; height: 40px; mood: root.busy ? Mood.working : Mood.resting; }
+                Orb { width: 48px; mark: 23px; glow: 5px; mood: root.busy ? Mood.working : Mood.resting; }
             }
             Rectangle { height: 6px; }
             Words {

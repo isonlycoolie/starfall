@@ -18,7 +18,17 @@ export component Field inherits Rectangle {
     // Enter starts a new line, as in a letter.
     in property <bool> breaks;
     out property <bool> has-focus: input.has-focus;
-    out property <length> line: root.font-size * 1.21;
+    in property <float> airy: 1.198;
+    out property <length> line: root.font-size * 1.21 * root.airy;
+    // Where one writes, counted in bytes.
+    out property <int> at: input.cursor-position-byte-offset;
+    // A menu is open over it: its keys belong to that.
+    in property <bool> menu;
+    callback move(int);
+    callback take;
+    callback drop;
+    // Backspace, where nothing is written.
+    callback back;
     // How tall it would like to be.
     out property <length> wanted: clamp(root.filled ? input.preferred-height : root.hears ? hearing.preferred-height : hint.preferred-height, root.line, root.line * root.lines);
     callback send(string);
@@ -32,6 +42,13 @@ export component Field inherits Rectangle {
         input.set-selection-offsets(1000000, 1000000);
     }
 
+    // These words, with the place one writes at so far in.
+    public function put(words: string, at: int) {
+        input.text = words;
+        input.focus();
+        input.set-selection-offsets(at, at);
+    }
+
     property <bool> filled: input.text != "" || input.preedit-text != "";
     property <bool> hears: root.hearing.length > 0;
     property <length> whole: max(root.height, input.preferred-height);
@@ -41,6 +58,7 @@ export component Field inherits Rectangle {
         area.content-y = clamp(area.content-y, root.height - root.whole, 0px);
     }
     changed text => { root.written(root.text); }
+    changed at => { root.written(root.text); }
     changed height => { root.follow(); }
     changed whole => { root.follow(); }
     clip: true;
@@ -54,6 +72,7 @@ export component Field inherits Rectangle {
         color: Theme.faint;
         wrap: word-wrap;
         font-size: root.font-size;
+        line-height-factor: root.airy;
     }
     hearing := Hearing {
         visible: !root.filled;
@@ -85,12 +104,20 @@ export component Field inherits Rectangle {
             selection-foreground-color: Theme.ink;
             font-family: Theme.font;
             font-size: root.font-size;
+            line-height-factor: root.airy;
             accessible-label: root.label;
             cursor-position-changed(at) => {
                 root.cursor = at.y;
                 root.follow();
             }
             key-pressed(event) => {
+                if root.menu {
+                    if event.text == Key.LeftArrow || event.text == Key.UpArrow { root.move(-1); return accept; }
+                    if event.text == Key.RightArrow || event.text == Key.DownArrow { root.move(1); return accept; }
+                    if event.text == Key.Return || event.text == Key.Tab { root.take(); return accept; }
+                    if event.text == Key.Escape { root.drop(); return accept; }
+                }
+                if event.text == Key.Backspace && self.text == "" { root.back(); }
                 if event.text == Key.Escape {
                     root.leave();
                     return accept;
@@ -108,11 +135,11 @@ export component Field inherits Rectangle {
         }
     }
     if root.filled && root.whole > root.height + 1px: Rectangle {
-        x: parent.width - 3px;
+        x: parent.width - 4px;
         y: -area.content-y / root.whole * root.height;
-        width: 3px;
+        width: 4px;
         height: root.height * root.height / root.whole;
-        border-radius: 1.5px;
-        background: Theme.focus;
+        border-radius: 2px;
+        background: Theme.pressed;
     }
 }
