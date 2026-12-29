@@ -331,21 +331,102 @@ export component App inherits Window {
                     IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
                 }
             }
-            HorizontalLayout {
-                y: 8px;
-                height: 32px;
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 2px;
-                if root.page == Page.settings: IconButton {
-                    icon: Icons.back;
-                    label: "Back";
-                    clicked => { root.page = root.back; }
+
+            if root.page == Page.hello: Hello {
+                y: 46px;
+                height: parent.height - 80px;
+                ai: root.ai;
+                ai-note: root.ai-note;
+                wanted: root.wanted;
+                allowed: root.allowed;
+                agree => { root.agree(); }
+                asked: root.asked;
+                allow(i) => { root.allow(i); }
+                reopen => { root.reopen(); }
+            }
+            if root.page == Page.settings: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                Settings {
+                    plan: root.plan;
+                    connections: root.connections;
+                    accounts: root.accounts;
+                    account: root.account;
+                    account-text: root.account-text;
+                    effort: root.effort;
+                    star: root.star;
+                    pictures: root.pictures;
+                    admin: root.admin;
+                    sound: root.sound;
+                    keeps: root.keeps;
+                    past: root.past-count;
+                    apart: root.apart-count;
+                    lifts: root.lifts;
+                    ahead: root.ahead;
+                    shortcut: root.shortcut;
+                    version: root.version;
+                    voice-says: root.voice-says;
+                    voice-fixes: root.voice-fixes;
+                    voice-help(i) => { root.voice-help(i); }
+                    version-says: root.version-says;
+                    address <=> root.address;
+                    key <=> root.key;
+                    api-model <=> root.api-model;
+                    service: root.service;
+                    connected: root.connected;
+                    api-models: root.api-models;
+                    api-chosen: root.api-chosen;
+                    api-listed: root.api-listed;
+                    api-says: root.api-says;
+                    api-wrong: root.api-wrong;
+                    api-busy: root.api-busy;
+                    choose-plan(i) => { root.choose-plan(i); }
+                    connection-action(i, n) => { root.connection-action(i, n); }
+                    choose-account(i) => { root.choose-account(i); }
+                    choose-effort(i) => { root.choose-effort(i); }
+                    choose-service(i) => { root.choose-service(i); }
+                    choose-api-model(i) => { root.choose-api-model(i); }
+                    search-models(words) => { root.search-models(words); }
+                    get-key => { root.get-key(); }
+                    connect(a, k, m) => { root.connect(a, k, m); }
+                    flip-star => { root.flip-star(); }
+                    flip-pictures => { root.flip-pictures(); }
+                    flip-admin => { root.flip-admin(); }
+                    flip-ahead => { root.flip-ahead(); }
+                    flip-sound => { root.flip-sound(); }
+                    flip-keeps => { root.flip-keeps(); }
+                    forget-past => { root.forget-past(); }
+                    choose-look(i) => { root.choose-look(i); }
+                    look-for-update => { root.look-for-update(); }
+                    agents: root.agents;
+                    open-agents => { root.show-agents(); }
+                    open-apart => { root.page = Page.apart; }
                 }
-                if root.page == Page.agent: IconButton {
-                    icon: Icons.back;
-                    label: "Back";
-                    clicked => { root.page = Page.settings; }
+            }
+            if root.page == Page.agents: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                AgentsPage { agents: root.agents; open(id) => { root.open-agent(id); } add => { root.add-agent(); } }
+            }
+            if root.page == Page.agent: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                AgentForm {
+                    property <int> wants-its-name: root.wants-name;
+                    property <int> wants-its-does: root.wants-does;
+                    changed wants-its-name => { self.to-name(); }
+                    changed wants-its-does => { self.to-does(); }
+                    form: root.form;
+                    name <=> root.form-name;
+                    does <=> root.form-does;
+                    place <=> root.form-place;
+                    places: root.form-places;
+                    offers: root.form-offers;
+                    notes: root.form-notes;
+                    ready: root.ready-agents;
+                    ends-place(words) => { root.form-ends-place(words) }
+                    written => { root.form-written(); }
+                    set-from(i) => { root.form-from(i); }
                 }
                 if root.page == Page.home && root.messages.length > 0: IconButton {
                     icon: Icons.new;
