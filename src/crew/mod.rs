@@ -29,10 +29,10 @@ use crate::machine;
 use std::sync::LazyLock;
 
 pub use high::allow_admin;
-pub use kept::keep_out;
+pub use kept::{keep_out, site_of};
 pub use role::Role;
 pub use session::Session;
-pub use team::{Event, Mail, Outcome, Report};
+pub use team::{Event, Mail, Outcome, Question, Report};
 
 /// What the AI is told about the bridge. No program is named in it.
 pub static RULES: LazyLock<String> = LazyLock::new(|| format!("{}{}", include_str!("rules.txt"), machine::RULES));
