@@ -130,3 +130,88 @@ impl Home {
         app.set_ready_agents(strings(&ready))
     }
 
+    fn open_form(&self, agent: Agent) {
+        let (d, app) = (&self.draft, &self.app);
+        d.tab.set(0);
+        d.tried.set(false);
+        *d.places.borrow_mut() = parts(&agent.places);
+        app.set_form_name(agent.name.as_str().into());
+        app.set_form_does(agent.does.as_str().into());
+        app.set_form_place("".into());
+        let agent = Agent { places: d.places.borrow().join(", "), ..agent };
+        *d.was.borrow_mut() = agent.clone();
+        *d.now.borrow_mut() = agent;
+        self.show_notes();
+        self.show_places();
+        app.set_page(Page::Agent)
+    }
+    /// One that is not there yet, called by this name.
+    pub fn new_agent(&self, name: &str) {
+        let look = self.agents().borrow().free_look();
+        self.open_form(Agent { name: name.into(), asks: true, look, ..Agent::default() });
+        // The page is there in a moment.
+        let named = !name.is_empty();
+        Timer::single_shot(Duration::from_millis(30), move || {
+            on_window(move |h| if named { h.app.invoke_to_form_does() } else { h.app.invoke_to_form_name() })
+        })
+    }
+    /// 0 is an empty one, then ours in their order.
+    fn form_from(&self, i: usize) {
+        let ready = i.checked_sub(1).and_then(|i| Some((i, READY.get(i)?)));
+        let name = self.app.get_form_name();
+        // What they wrote themselves stays.
+        if name.trim().is_empty() || READY.iter().any(|r| name == r.name) {
+            let new = ready.map_or("", |(_, r)| r.name);
+            let taken = self.agents().borrow().is_taken(new, 0);
+            self.app.set_form_name(if taken { "" } else { new }.into())
+        }
+        self.draft.tried.set(false);
+        self.change_form(|a| {
+            a.ready = ready.map(|(_, r)| r.key).unwrap_or_default().into();
+            if let Some((look, _)) = ready {
+                a.look = look
+            }
+        });
+        self.app.invoke_to_form_name()
+    }
+    fn change_form(&self, how: impl FnOnce(&mut Agent)) {
+        how(&mut self.draft.now.borrow_mut());
+        self.refresh_form()
+    }
+    fn show_notes(&self) {
+        self.app.set_form_notes(strings(&self.draft.now.borrow().notes))
+    }
+    fn add_places(&self, words: &str) {
+        let mut places = self.draft.places.borrow_mut();
+        for p in parts(words) {
+            if !places.iter().any(|x| x.to_lowercase() == p.to_lowercase()) {
+                places.push(p)
+            }
+        }
+        drop(places);
+        self.app.set_form_place("".into());
+        self.show_places()
+    }
+    fn show_places(&self) {
+        let places = self.draft.places.borrow().clone();
+        let offers = PLACES.iter().filter(|p| !places.iter().any(|x| x == *p)).map(|p| p.to_string());
+        self.app.set_form_offers(strings(&offers.collect::<Vec<_>>()));
+        self.app.set_form_places(strings(&places));
+        self.change_form(|a| a.places = places.join(", "))
+    }
+
+    /// The draft with what stands in the fields.
+    fn draft(&self) -> Agent {
+        let mut a = self.draft.now.borrow().clone();
+        a.name = self.app.get_form_name().trim().chars().take(NAME).collect();
+        a.does = self.app.get_form_does().trim().into();
+        a
+    }
+    fn is_changed(&self) -> bool {
+        let was = self.draft.was.borrow();
+        self.draft() != Agent { does: was.does.trim().into(), ..was.clone() }
+    }
+    fn wrong_name(&self, a: &Agent) -> String {
+        wrong_name(&a.name, &self.draft.was.borrow().name, self.agents().borrow().is_taken(&a.name, a.id))
+    }
+    /// What the page says about the draft.
