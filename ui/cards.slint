@@ -1,11 +1,11 @@
-import { Theme } from "theme.slint";
-import { Words } from "parts.slint";
+import { Motion, Theme } from "theme.slint";
+import { Icon, IconButton, Icons, Scroller, Words } from "parts.slint";
 
-// What the pages of settings are made of.
-export component Title inherits Words {
-    color: Theme.soft;
-    font-size: 13px;
-    font-weight: 500;
+// What the pages with things to set are made of.
+export component Title inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 10px;
+    Words { text: root.text; color: Theme.soft; font-size: 13px; font-weight: 500; }
 }
 
 export component Card inherits Rectangle {
@@ -13,26 +13,97 @@ export component Card inherits Rectangle {
     border-radius: 14px;
     border-width: 1px;
     border-color: Theme.line;
-    VerticalLayout { @children }
+    VerticalLayout {
+        padding: 1px;
+        @children
+    }
 }
 
 export component Rule inherits Rectangle { height: 1px; background: Theme.line; }
 
-export component Row inherits HorizontalLayout {
+// A part of a card that lights up under the pointer.
+export component Lit inherits Rectangle {
+    in property <bool> lit;
+    // At the edge of a card it is as round as the card.
+    in property <bool> first;
+    in property <bool> last;
+    border-top-left-radius: root.first ? 13px : 0px;
+    border-top-right-radius: root.first ? 13px : 0px;
+    border-bottom-left-radius: root.last ? 13px : 0px;
+    border-bottom-right-radius: root.last ? 13px : 0px;
+    background: root.lit ? Theme.hover : transparent;
+}
+
+// Its words stand in the middle, and never wider than one reads well.
+export component Wide inherits Scroller {
+    in property <bool> middle;
+    out property <length> inner: min(560px, root.width) - 48px;
+    whole: page.preferred-height;
+    page := VerticalLayout {
+        x: (root.width - self.width) / 2;
+        y: 0;
+        width: min(560px, root.width);
+        height: max(self.preferred-height, root.middle ? root.height : 0px);
+        alignment: root.middle ? center : start;
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 4px;
+        padding-bottom: 32px;
+        spacing: 10px;
+        @children
+    }
+}
+
+export component Row inherits Lit {
+    in property <image> icon;
+    // A mark in its own colours.
+    in property <bool> coloured;
+    in property <bool> dark;
     in property <string> name;
     in property <string> note;
-    padding-left: 16px;
-    padding-right: 16px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    spacing: 16px;
+    // It leads somewhere, and is one button.
+    in property <bool> leads;
+    callback clicked;
     min-height: 56px;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        spacing: 3px;
-        if root.name != "": Words { text: root.name; }
-        if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
+    lit: root.leads && touch.has-hover;
+    touch := TouchArea { enabled: root.leads; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if root.leads: Rectangle {
+        accessible-role: button;
+        accessible-label: root.name;
+        accessible-action-default => { root.clicked(); }
     }
-    VerticalLayout { alignment: center; @children }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { width: 20px; height: 20px; source: root.icon; tint: root.coloured ? transparent : root.dark ? Theme.ink : Theme.soft; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            if root.name != "": Words { text: root.name; overflow: elide; }
+            if root.note != "": Words { text: root.note; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; @children }
+        if root.leads: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.next; width: 16px; height: 16px; tint: Theme.faint; }
+        }
+    }
+}
+
+// The small square an app or a website is shown with.
+export component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <bool> over;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: root.over ? Theme.pressed : Theme.hover;
+    Icon { source: root.icon; tint: Theme.soft; }
 }
