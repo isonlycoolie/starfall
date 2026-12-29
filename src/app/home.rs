@@ -628,34 +628,61 @@ impl Home {
             self.begin(&late.join("\n"), "")
         }
     }
-    fn finished(&self, outcome: Outcome, report: Report) {
-        let asks = matches!(outcome, Outcome::Asks(_));
+    fn finished(&self, outcome: Outcome, report: Report, time: Duration) {
         if report.turns > 0 && !matches!(outcome, Outcome::Failed(_)) {
             self.learned(Health::Fine)
         }
-        self.set_busy(false);
-        self.set_step("".into());
+        self.set_step("");
         let said = match &outcome {
-            Outcome::Done(x) | Outcome::Asks(x) => x.clone(),
-            // The step it was on is where the next time begins.
+            Outcome::Done(x) => x.clone(),
+            Outcome::Asks(q) => q.text.clone(),
             Outcome::Stopped | Outcome::Failed(_) => format!("(stopped before the end) {}", self.aim.borrow()),
         };
-        let note = self.agent_ended(&self.asking.borrow(), &said);
-        if matches!(outcome, Outcome::Failed(_)) && !note.is_empty() {
-            self.said.push(Message { note: note.as_str().into(), ..Default::default() })
-        }
-        let text = match outcome {
-            Outcome::Done(x) | Outcome::Asks(x) => x,
-            Outcome::Stopped => "Stopped.".into(),
+        let kept = self.agent_ended(&self.asking.borrow(), &said);
+        let (text, asks) = match outcome {
+            Outcome::Done(x) => (x, None),
+            Outcome::Asks(q) => (q.text.clone(), Some(q)),
+            Outcome::Stopped => return,
             Outcome::Failed(t) => return self.failed(t),
         };
-        if text.is_empty() {
+        if text.trim().is_empty() {
             // Words that were not meant for us.
-            return if self.is_listening() { self.show_companion() } else { self.hide_companion() };
+            return match () {
+                _ if self.window_open() => {}
+                _ if self.is_listening() => self.show_bubble(),
+                _ => self.put_away(),
+            };
         }
-        self.said.push(Message { text: text.clone().into(), note: note.into(), ..Default::default() });
+        let took = if asks.is_some() { String::new() } else { took(time) };
+        let note = [took, kept].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        *self.asks.borrow_mut() = asks;
+        self.answer_with(&text, note);
         self.tuck_away(text.chars().count());
-        self.say(text, asks)
+        self.show_state();
+        if self.window_open() {
+            self.refresh_bubble()
+        } else {
+            self.tell_end(&text)
+        }
+    }
+    /// It joins the conversation, and its words come up softly where it is read first.
+    fn answer_with(&self, text: &str, note: String) {
+        let (softly, count) = words_of(text);
+        let run = self.run.borrow();
+        let answers = self.asks.borrow().as_ref().map(|q| super::agents::strings(&q.answers)).unwrap_or_default();
+        self.said.push(Message {
+            text: text.into(),
+            softly,
+            count,
+            note: note.into(),
+            fixes: answers,
+            who: run.name.as_str().into(),
+            look: run.look as i32,
+            ..Default::default()
+        });
+        drop(run);
+        *self.answered.borrow_mut() = text.trim().into();
+        self.keep_past()
     }
 
     fn failed(&self, t: Trouble) {
@@ -672,23 +699,44 @@ impl Home {
         self.show_trouble(t, self.asking.borrow().clone());
         if !helps {
             self.tuck_away(text.chars().count());
-            return self.say(text, false);
+            *self.answered.borrow_mut() = text.clone();
+            self.show_state();
+            return if self.window_open() { self.refresh_bubble() } else { self.tell_end(&text) };
         }
         // The buttons that help are in the window.
-        if !self.is_listening() {
-            let _ = self.companion.hide();
-        }
+        self.show_state();
         if self.app.get_page() != Page::Hello {
             self.app.set_page(Page::Home)
         }
         self.open()
     }
 
+    /// What sways at rest does so only as long as somebody can see it.
+    fn keep_beating(&self) {
+        if self.beat.running() || self.app.global::<Still>().get_on() {
+            return;
+        }
+        self.beat.start(TimerMode::Repeated, BEAT, || {
+            on_window(|h| {
+                let (open, there) = (h.app.window().is_visible() && !h.app.window().is_minimized(), h.pod.there.get());
+                if open {
+                    h.app.global::<Beat>().invoke_strike()
+                }
+                if there {
+                    h.bubble.global::<Beat>().invoke_strike()
+                }
+                if !open && !there {
+                    h.beat.stop()
+                }
+            })
+        })
+    }
+
     fn tick(&self) {
         let began = self.began.borrow().map(|b| b.1.elapsed());
         if let Some(time) = began {
-            if time > LONG && self.app.get_step() == THINKING {
-                self.set_step("Still thinking".into())
+            if time > LONG && *self.step.borrow() == THINKING {
+                self.set_step("Still thinking")
             }
             if time > STUCK && !self.taken.get() {
                 // The one before is still being ended. This one must not begin later, when nobody expects it.
@@ -696,12 +744,22 @@ impl Home {
                 self.ended(Outcome::Failed(Trouble::new(Kind::Stuck, "")), Report::default())
             }
         }
+        self.make_bubble();
+        self.keep_beating();
+        // They took the window up again from the taskbar.
+        if self.pod.there.get() && self.window_open() {
+            self.put_away()
+        }
         let w = self.app.window();
-        if w.is_visible() && w.scale_factor() != self.scale.get() && self.spoken.dragged.get().is_none() {
+        if w.is_visible() && w.scale_factor() != self.scale.get() && self.pod.dragged.get().is_none() {
             self.fit(false)
         }
         self.look_from_time_to_time();
         self.refresh_permissions();
         self.follow_drag()
     }
+}
+
+fn thinks(step: &str) -> bool {
+    step.ends_with("hinking")
 }
