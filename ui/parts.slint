@@ -188,9 +188,16 @@ export component Arrive inherits Rectangle {
         running: !root.here;
         triggered => { root.here = true; }
     }
-    VerticalLayout {
-        padding-top: root.away;
-        padding-bottom: -root.away;
+    preferred-width: inner.preferred-width;
+    preferred-height: inner.preferred-height;
+    min-width: inner.min-width;
+    min-height: inner.min-height;
+    // Only its place changes. With a padding, everything in it would be measured again for every picture.
+    inner := VerticalLayout {
+        x: 0;
+        y: root.away;
+        width: root.width;
+        height: root.height;
         @children
     }
 }
