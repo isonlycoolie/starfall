@@ -157,3 +157,51 @@ impl Home {
         self.app.set_apart_found(model(self.found(&words)))
     }
     /// On the list, or off it again.
+    fn put_apart(&self, name: &str) {
+        let name = name.trim().to_string();
+        // On its own page it is the name of a program, whatever it looks like.
+        let site = if self.app.get_apart_own() { String::new() } else { site_of(&name) };
+        self.change(|s| {
+            let (list, name) = if site.is_empty() { (&mut s.kept_out, name) } else { (&mut s.sites, site) };
+            if has(list, &name) {
+                list.retain(|n| !n.eq_ignore_ascii_case(&name))
+            } else if !name.is_empty() {
+                list.push(name)
+            }
+        })
+    }
+    fn let_in(&self, name: &str) {
+        let was = (self.settings.borrow().kept_out.clone(), self.settings.borrow().sites.clone());
+        self.change(|s| {
+            s.kept_out.retain(|n| n != name);
+            s.sites.retain(|n| n != name)
+        });
+        self.toast_with(&format!("starfall can use {name} again"), "Undo", move |h| {
+            h.change(|s| (s.kept_out, s.sites) = was);
+            h.app.set_page(Page::Apart)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(words: &str) -> Vec<String> {
+        let programs = ["Excel", "Photos", "Word"].map(String::from);
+        let own = ["Till".to_string(), "photos".into(), "My bank".into()];
+        found(words, &programs, &own, &["example.com".into()]).iter().map(|a| format!("{}{}", a.name, a.out)).collect()
+    }
+    #[test]
+    fn own_ones_come_first_and_a_new_name_can_be_added() {
+        assert_eq!(names(""), ["My banktrue", "Tilltrue", "Excelfalse", "Photostrue", "Wordfalse"]);
+        assert_eq!(names(" wo "), ["Wordfalse", "wofalse"]);
+        assert_eq!(names("word"), ["Wordfalse"]);
+        assert_eq!(names("https://www.Example.com/a"), ["example.comtrue"]);
+    }
+    #[test]
+    fn each_is_drawn_as_what_it_is() {
+        let kinds = ["1Password", "Banking", "Google Chrome", "Excel", "Photos", "Word", "Till"].map(kind);
+        assert_eq!(kinds, [2, 3, 1, 4, 6, 8, 0]);
+    }
+}
