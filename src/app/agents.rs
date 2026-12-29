@@ -317,3 +317,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_agent_is_called_anywhere_in_the_sentence() {
+        assert_eq!(call_at("@", 1), Some((0, "")));
+        assert_eq!(call_at("tell @wri about it", 9), Some((5, "wri")));
+        assert_eq!(call_at("é @wri", 7), Some((3, "wri")));
+        for (words, at) in [("mail to asha@bank.co.tz", 23), ("@Writer tell", 12), ("tell", 4), ("@wri", 0), ("é", 1)] {
+            assert_eq!(call_at(words, at), None, "{words}");
+        }
+        assert_eq!([capital("orders"), capital("éva"), capital("")], ["Orders", "Éva", ""]);
+    }
+    #[test]
+    fn one_offers_what_it_knows_or_did_last() {
+        assert_eq!(ideas(&Agent::from_ready(&READY[1])).len(), 3);
+        let mut own = Agent { name: "Orders".into(), ..Agent::default() };
+        assert!(ideas(&own).is_empty());
+        own.ended("@Orders look up number 12", "done", false);
+        assert_eq!(ideas(&own)[0].text, "look up number 12, once more");
+    }
+}
