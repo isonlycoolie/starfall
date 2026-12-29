@@ -136,6 +136,45 @@ impl Home {
         self.app.set_calling(false)
     }
     /// The button does what "@" does, and takes it away again.
+    fn call(&self) {
+        if self.helpers.calling.borrow().is_some() {
+            self.take_out_call();
+            return self.app.invoke_take_keyboard();
+        }
+        let (words, at) = self.helpers.written.borrow().clone();
+        let words = if self.app.get_words() == words.as_str() { words } else { self.app.get_words().into() };
+        let at = if words.is_char_boundary(at) { at.min(words.len()) } else { words.len() };
+        let (before, after) = words.split_at(at);
+        let sign = if before.chars().next_back().is_none_or(char::is_whitespace) { "@" } else { " @" };
+        let (words, at) = (format!("{before}{sign}{after}"), at + sign.len());
+        self.app.invoke_put(words.as_str().into(), at as i32);
+        self.written(&words, at)
+    }
+    fn call_take(&self) {
+        let call = self.helpers.calling.borrow().as_ref().map(|c| (c.like.get(c.at).copied(), c.name.clone()));
+        let Some((agent, name)) = call else { return };
+        self.take_out_call();
+        match agent {
+            Some(id) => {
+                self.choose_agent(id);
+                self.app.invoke_take_keyboard()
+            }
+            None => self.new_agent(&name),
+        }
+    }
+    /// The "@" leaves the sentence: the agent has a line of its own.
+    fn take_out_call(&self) {
+        let Some(c) = self.helpers.calling.take() else { return };
+        self.app.set_calling(false);
+        let words = self.helpers.written.borrow().0.clone();
+        let (Some(before), Some(after)) = (words.get(..c.from), words.get(c.to..)) else { return };
+        // Not two spaces where it stood.
+        let after = if before.is_empty() || before.ends_with(' ') { after.trim_start_matches(' ') } else { after };
+        let words = format!("{before}{after}");
+        self.app.invoke_put(words.as_str().into(), before.len() as i32);
+        self.written(&words, before.len())
+    }
+
     pub fn choose_agent(&self, id: u64) {
         let h = &self.helpers;
         if h.chosen.replace(id) != id {
@@ -144,27 +183,39 @@ impl Home {
         }
         self.refresh_chosen()
     }
-    fn refresh_chosen(&self) {
+    /// The one a conversation from before belongs to, if it is still there.
+    pub fn call_by_name(&self, name: &str) {
+        let id = if name.is_empty() { None } else { self.agents().borrow().all.iter().find(|a| a.name == name).map(|a| a.id) };
+        self.choose_agent(id.unwrap_or(0));
+        self.helpers.begun.set(id.is_some())
+    }
+    pub fn refresh_chosen(&self) {
         let (h, app) = (&self.helpers, &self.app);
         // Nobody is asked to open anything before an agent is wanted.
         let chosen = if h.chosen.get() == 0 { None } else { self.agents().borrow().get(h.chosen.get()).cloned() };
         app.set_agent_name(chosen.as_ref().map(|a| a.name.as_str()).unwrap_or_default().into());
+        app.set_agent_look(chosen.as_ref().map_or(0, |a| a.look as i32));
         app.set_agent_anew(h.anew.get());
+        app.set_ideas(ModelRc::new(VecModel::from(chosen.as_ref().map(ideas).unwrap_or_default())));
         let rests = chosen.filter(|a| !a.last.is_empty() && !h.begun.get());
-        app.set_agent_stopped(rests.map(|a| a.stopped()).unwrap_or_default().into());
-        self.suggest("")
+        app.set_agent_stopped(rests.map(|a| a.stopped()).unwrap_or_default().into())
+    }
+    /// Its name and its look, for whoever shows who is at it.
+    pub fn chosen_agent(&self) -> (String, usize) {
+        let id = self.helpers.chosen.get();
+        let found = if id == 0 { None } else { self.agents().borrow().get(id).map(|a| (a.name.clone(), a.look)) };
+        found.unwrap_or_default()
     }
     /// Takes "@Name" off the words. None: they only chose somebody.
     pub fn take_call(&self, words: &str) -> Option<String> {
-        if !words.starts_with('@') || self.busy() {
-            return Some(words.into());
-        }
+        let begun = words.strip_prefix('@').filter(|_| !self.busy());
+        let Some(begun) = begun else { return Some(words.into()) };
         let called = self.agents().borrow().called(words);
         if let Some((id, rest)) = called {
             self.choose_agent(id);
             return Some(rest).filter(|r| !r.is_empty());
         }
-        let first = self.agents().borrow().like(words).first().map(|a| a.id);
+        let first = self.agents().borrow().like(begun).first().map(|a| a.id);
         match first {
             Some(id) => self.choose_agent(id),
             None => return Some(words.into()),
@@ -192,7 +243,18 @@ impl Home {
         }
         let what = if line.is_empty() { "Forgot a line".into() } else { format!("{KEPT}{line}") };
         self.helpers.learned.borrow_mut().push(what);
-        self.save_agents()
+        self.save_agents();
+        self.show_agents()
+    }
+    /// They said what was not right. False if it is not there any more.
+    pub fn teach_agent(&self, name: &str, line: &str) -> bool {
+        let mut agents = self.agents().borrow_mut();
+        let Some(a) = agents.all.iter_mut().find(|a| a.name == name) else { return false };
+        a.notes.push(line.into());
+        drop(agents);
+        self.save_agents();
+        self.show_agents();
+        true
     }
     /// Where it stopped, for the next time. Returns what it kept, for the person to read.
     pub fn agent_ended(&self, asked: &str, said: &str) -> String {
@@ -213,80 +275,45 @@ impl Home {
             self.save_agents();
             self.refresh_chosen()
         }
-        learned.join("\n")
+        learned.join(" · ")
     }
     /// A new conversation belongs to nobody yet.
     pub fn leave_agent(&self) {
         self.choose_agent(0)
     }
 
-    fn save_agents(&self) {
+    pub fn save_agents(&self) {
         let saved = self.agents().borrow().save();
         if let Err(e) = saved {
             self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
         }
     }
+    /// Their faces beside the words. A Mac may ask before it opens what they learned, and not for this.
+    pub fn show_faces(&self) {
+        if cfg!(windows) {
+            return self.show_agents();
+        }
+        let ours: Vec<Agent> = READY.iter().map(Agent::from_ready).collect();
+        self.app.set_agents(rows(ours.iter().collect()))
+    }
     pub fn show_agents(&self) {
         let agents = self.agents().borrow();
         self.app.set_agents(rows(agents.all.iter().collect()))
     }
-    fn show_agent(&self, id: u64) {
-        let Some(a) = self.agents().borrow().get(id).cloned() else { return };
-        self.helpers.shown.set(id);
-        let app = &self.app;
-        app.set_edit_name(a.name.as_str().into());
-        app.set_edit_does(a.does.as_str().into());
-        app.set_edit_places(a.places.as_str().into());
-        app.set_edit_asks(a.asks);
-        app.set_edit_craft(a.craft().map(|r| r.about).unwrap_or_default().into());
-        app.set_edit_notes(strings(&a.notes));
-        let stopped = a.last.last().map(|(they, _)| format!("{}: {they}", a.stopped()));
-        app.set_edit_last(stopped.unwrap_or_default().into());
-        app.set_page(Page::Agent)
-    }
-    /// 0 is an empty one, then ours in their order.
-    fn add_agent(&self, ready: usize) {
-        let new = match ready.checked_sub(1).and_then(|i| READY.get(i)) {
-            Some(r) => Agent::from_ready(r),
-            None => Agent { name: "New agent".into(), asks: true, ..Agent::default() },
-        };
-        let id = self.agents().borrow_mut().add(new);
-        self.save_agents();
-        self.show_agent(id)
-    }
-    fn change_agent(&self, how: impl FnOnce(&mut Agent)) {
-        if let Some(a) = self.agents().borrow_mut().get_mut(self.helpers.shown.get()) {
-            how(a)
-        }
-        self.helpers.saving.start(TimerMode::SingleShot, PAUSE, || on_window(|h| h.save_agents()))
-    }
-    /// What stands in the fields of its page.
-    fn take_fields(&self) {
-        let app = &self.app;
-        let (name, does, places) = (app.get_edit_name(), app.get_edit_does(), app.get_edit_places());
-        let name = self.agents().borrow().free_name(&name, self.helpers.shown.get());
-        self.change_agent(|a| (a.name, a.does, a.places) = (name, does.trim().into(), places.trim().into()))
-    }
-    fn delete_agent(&self) {
-        let id = self.helpers.shown.take();
-        self.agents().borrow_mut().all.retain(|a| a.id != id);
-        if self.helpers.chosen.get() == id {
-            self.leave_agent()
-        }
-        self.save_agents();
-        self.app.set_page(Page::Settings)
-    }
-    /// Another page was opened: what was written is kept, and shown there.
-    pub fn agents_page_changed(&self, page: Page) {
-        if self.helpers.saving.running() {
-            self.helpers.saving.stop();
-            self.save_agents()
-        }
-        if page == Page::Settings {
-            self.show_agents()
-        }
-        if page == Page::Home {
-            self.refresh_chosen()
-        }
+}
+
+/// What one could ask it: ours know some, the others offer what they did last.
+fn ideas(a: &Agent) -> Vec<Example> {
+    let one = |kind: Idea, text: String| Example { kind: kind as i32, text: text.into() };
+    match (READY.iter().find(|r| r.key == a.ready), a.last.last()) {
+        (Some(r), _) => r.ideas.iter().map(|(kind, text)| one(*kind, text.to_string())).collect(),
+        (None, Some((asked, _))) => vec![one(Idea::Again, format!("{}, once more", crate::history::title(asked)))],
+        _ => vec![],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
