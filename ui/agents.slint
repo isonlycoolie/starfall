@@ -531,4 +531,25 @@ export component AgentForm inherits Rectangle {
             }
         }
     }
+
+    pure callback ends-place(string) -> bool;
+
+    Rectangle {
+        y: parent.height - 57px;
+        height: 57px;
+        background: Theme.canvas;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding: 11px;
+            padding-top: 12px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 8px;
+            Words { text: root.form.says; color: Theme.soft; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if !root.form.old || root.form.changed: TextButton { text: root.form.old ? "Undo changes" : "Cancel"; clicked => { root.cancel(); } }
+            TextButton { text: root.form.old ? "Save" : "Create agent"; strong: true; enabled: !root.form.old || root.form.changed; clicked => { root.save(); } }
+        }
+    }
 }
