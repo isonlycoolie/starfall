@@ -64,3 +64,96 @@ fn found(words: &str, programs: &[String], out: &[String], sites: &[String]) -> 
 }
 
 impl Home {
+    pub fn connect_apart(&self) {
+        let app = &self.app;
+        app.on_apart_add(|| on_window(|h| h.add_apart()));
+        app.on_apart_find(|words| {
+            on_window(move |h| {
+                *h.aparts.written.borrow_mut() = words.into();
+                h.show_found()
+            })
+        });
+        app.on_apart_put(|name| {
+            on_window(move |h| {
+                h.put_apart(&name);
+                h.app.set_apart_name("".into())
+            })
+        });
+        app.on_apart_first(|| {
+            on_window(|h| {
+                let words = h.aparts.written.take();
+                if words.trim().is_empty() {
+                    return;
+                }
+                let first = h.found(&words).into_iter().find(|a| !a.out);
+                h.show_found();
+                if let Some(first) = first {
+                    h.put_apart(&first.name)
+                }
+            })
+        });
+        app.on_apart_to_own(|| {
+            on_window(|h| {
+                let words = h.aparts.written.take();
+                let words = if site_of(&words).is_empty() { words.trim() } else { "" };
+                h.app.set_apart_name(words.into());
+                h.app.set_apart_own(true);
+                h.show_found()
+            })
+        });
+        app.on_apart_file(|| {
+            std::thread::spawn(|| {
+                let Some(file) = choose_program("Choose the program") else { return };
+                let name = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                on_window(move |h| h.app.set_apart_name(name.into()))
+            });
+        });
+        app.on_apart_done(|| {
+            on_window(|h| {
+                h.app.set_adding(false);
+                h.app.set_apart_own(false);
+                h.app.set_apart_name("".into())
+            })
+        });
+        app.on_apart_let_in(|name| on_window(move |h| h.let_in(&name)))
+    }
+
+    /// The page and what the settings say about it.
+    pub fn show_apart(&self) {
+        let (s, app) = (self.settings.borrow(), &self.app);
+        let one = |n: &String, kind: i32| Apart { name: n.into(), kind, out: true, ..Apart::default() };
+        app.set_apart_apps(model(s.kept_out.iter().rev().map(|n| one(n, kind(n))).collect()));
+        app.set_apart_sites(model(s.sites.iter().rev().map(|n| one(n, WEB)).collect()));
+        app.set_apart_count((s.kept_out.len() + s.sites.len()) as i32);
+        let often = OFTEN.map(|n| Apart { name: n.into(), kind: kind(n), ..Apart::default() });
+        app.set_apart_often(model(often.into()));
+        drop(s);
+        if app.get_adding() {
+            self.show_found()
+        }
+    }
+    fn add_apart(&self) {
+        self.aparts.written.take();
+        self.app.set_apart_own(false);
+        self.app.set_adding(true);
+        self.show_found();
+        std::thread::spawn(|| {
+            let mut names: Vec<String> = programs().into_iter().map(|p| p.name).collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            names.dedup();
+            on_window(move |h| {
+                *h.aparts.programs.borrow_mut() = names;
+                h.show_found()
+            })
+        });
+    }
+    fn found(&self, words: &str) -> Vec<Apart> {
+        let s = self.settings.borrow();
+        found(words, &self.aparts.programs.borrow(), &s.kept_out, &s.sites)
+    }
+    fn show_found(&self) {
+        let words = self.aparts.written.borrow().clone();
+        self.app.set_apart_looking(!words.trim().is_empty());
+        self.app.set_apart_found(model(self.found(&words)))
+    }
+    /// On the list, or off it again.
