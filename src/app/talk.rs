@@ -79,3 +79,65 @@ impl Home {
         };
         self.said.iter().filter(|m| !m.text.is_empty()).map(one).collect::<Vec<_>>().join("\n\n")
     }
+    fn share(&self, how: i32) {
+        let text = self.conversation();
+        let first = self.said.iter().find(|m| m.mine).map(|m| title(&m.text)).unwrap_or_default();
+        match how {
+            0 => {
+                self.app.invoke_copy(text.into());
+                self.toast("The conversation is copied")
+            }
+            1 => drop(std::thread::spawn(move || {
+                let Some(place) = choose_place(&file_name(&first)) else { return };
+                let kept = std::fs::write(place, text.replace('\n', if cfg!(windows) { "\r\n" } else { "\n" }));
+                on_window(move |h| h.toast(if kept.is_ok() { "The file is saved" } else { "It could not be saved there" }))
+            })),
+            _ => {
+                let (about, body) = (in_address(&first), in_address(&text));
+                if body.len() <= MAIL {
+                    return show_page(&format!("mailto:?subject={about}&body={body}"));
+                }
+                self.app.invoke_copy(text.into());
+                show_page(&format!("mailto:?subject={about}"));
+                self.toast("It is long, so it is copied. Paste it into the mail.")
+            }
+        }
+    }
+
+    fn like(&self, i: usize, n: i32) {
+        self.change_message(i, |m| {
+            m.liked = if m.liked == n { 0 } else { n };
+            m.asks = m.liked < 0
+        });
+        self.keep_past()
+    }
+    /// The agent keeps what they say. Without one it is done again.
+    fn better(&self, i: usize, words: &str) {
+        let Some(m) = self.said.row_data(i).filter(|_| !words.is_empty()) else { return };
+        self.change_message(i, |m| m.asks = false);
+        if m.who.is_empty() {
+            self.ask(words, NOT_RIGHT)
+        } else if self.teach_agent(&m.who, words) {
+            self.toast(&format!("{} will remember that", m.who))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_is_its_lines_and_their_words() {
+        let (lines, count) = words_of("Your budget\n\nis ready");
+        assert_eq!((lines.row_count(), count), (3, 4));
+        assert_eq!(lines.row_data(1).unwrap().row_count(), 0);
+        assert_eq!(words_of(&"word ".repeat(SOFTLY + 1)).1, 0);
+    }
+    #[test]
+    fn a_text_fits_into_an_address_and_a_title_into_a_name() {
+        assert_eq!(in_address("Hi & bye?\né"), "Hi%20%26%20bye%3F%0D%0A%C3%A9");
+        assert_eq!(file_name("Budget: 3/4 \"trip\"…"), "Budget 34 trip");
+        assert_eq!(file_name("???"), "starfall");
+    }
+}
