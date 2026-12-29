@@ -1,56 +1,93 @@
-import { Theme } from "theme.slint";
-import { Field as Line, Icon, IconButton, Icons, Switch, TextButton, Words } from "parts.slint";
+import { Motion, Theme } from "theme.slint";
+import { Arrive, Choice, Icon, IconButton, Icons, Link, Scroller, Sheet, Switch, TextButton, Words } from "parts.slint";
 import { Field } from "field.slint";
-import { Card, Row, Rule, Title } from "cards.slint";
+import { Card, Lit, Row, Rule, Title, Wide } from "cards.slint";
+import { Doll, Dolls, Head } from "doll.slint";
+import { Chip, Pick } from "menu.slint";
 
 export struct AgentRow {
     id: int,
     name: string,
-    // The letter it is known by.
-    first: string,
-    about: string,
+    look: int,
+    // How many lines it has learned.
+    learned: int,
 }
 
-export component Badge inherits Rectangle {
-    in property <string> letter;
-    width: 26px;
-    height: 26px;
-    border-radius: 13px;
-    background: Theme.pressed;
-    Words { text: root.letter; font-size: 12px; font-weight: 500; }
-}
-
-component Entry inherits Rectangle {
-    in property <AgentRow> agent;
-    in property <length> side: 16px;
-    callback clicked;
-    background: touch.has-hover ? Theme.hover : transparent;
-    accessible-role: button;
-    accessible-label: root.agent.name;
-    accessible-action-default => { root.clicked(); }
-    HorizontalLayout {
-        padding-left: root.side;
-        padding-right: root.side;
-        spacing: 12px;
-        VerticalLayout { alignment: center; Badge { letter: root.agent.first; } }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Words { text: root.agent.name; overflow: elide; }
-            if root.agent.about != "": Words {
-                text: root.agent.about;
-                color: Theme.faint;
-                font-size: Theme.small;
-                overflow: elide;
+// Who the words are for: a line of its own, always in the same place.
+export component Seat inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> look;
+    // When it stopped, as "yesterday". Empty if there is nothing to go on from.
+    in property <string> stopped;
+    in property <bool> anew;
+    // It works right now, so it stays.
+    in property <bool> fixed;
+    callback leave;
+    callback set-anew(bool);
+    spacing: 8px;
+    VerticalLayout { alignment: center; Head { look: root.look; hops: true; } }
+    Words { text: root.name; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+    if root.stopped != "" && !root.fixed: VerticalLayout {
+        alignment: center;
+        chip := Chip {
+            height: 26px;
+            quiet: true;
+            text: root.anew ? "Starts new" : "Goes on from " + root.stopped;
+            clicked => { menu.show(); }
+            menu := PopupWindow {
+                x: 0;
+                y: chip.absolute-position.y > 330px ? -self.height - 8px : 32px;
+                width: 250px;
+                height: 78px;
+                Arrive {
+                    Sheet {
+                        VerticalLayout {
+                            padding: 7px;
+                            Pick { text: "Go on from " + root.stopped; chosen: !root.anew; clicked => { root.set-anew(false); menu.close(); } }
+                            Pick { text: "Start new"; chosen: root.anew; clicked => { root.set-anew(true); menu.close(); } }
+                        }
+                    }
+                }
             }
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Rectangle { horizontal-stretch: 1; }
+    if !root.fixed: VerticalLayout {
+        alignment: center;
+        IconButton { width: 28px; height: 28px; icon: Icons.close; icon-size: 14px; label: "Without " + root.name; clicked => { root.leave(); } }
+    }
 }
 
-// In settings: everyone there is, and a way to add one.
-export component AgentList inherits VerticalLayout {
+component Called inherits Rectangle {
+    in property <string> name;
+    in property <bool> chosen;
+    callback clicked;
+    callback over;
+    width: 86px;
+    height: 87px;
+    border-radius: 14px;
+    background: root.chosen ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    @children
+    Words {
+        x: 4px;
+        y: 63px;
+        width: parent.width - 8px;
+        text: root.name;
+        font-size: 12.5px;
+        font-weight: root.chosen ? 500 : 400;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea { mouse-cursor: pointer; moved => { root.over(); } clicked => { root.clicked(); } }
+    property <bool> on: touch.has-hover;
+    changed on => { if self.on { root.over(); } }
+}
+
+// They stand in a row over the place one writes in.
+export component Cast inherits Arrive {
     in property <[AgentRow]> agents;
     in property <[string]> ready;
     callback open(int);
