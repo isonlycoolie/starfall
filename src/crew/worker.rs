@@ -54,7 +54,7 @@ pub struct Worker {
     /// What the AI has to hear first when it is asked next.
     pub(super) meanwhile: String,
     /// A press waits for the person's yes. This is the question.
-    pub(super) needs_yes: Option<String>,
+    pub(super) needs_yes: Option<Question>,
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
@@ -274,14 +274,15 @@ impl Worker {
         if let Some(question) = self.needs_yes.take() {
             let left: Vec<String> = turn.undone.iter().take(20).map(|l| cut(l, 200)).collect();
             self.meanwhile = format!(
-                "STOPPED before a press that needs their yes. They were asked: {question}\nLEFT UNDONE\n{}\n",
+                "STOPPED before a press that needs their yes. They were asked: {}\nLEFT UNDONE\n{}\n",
+                question.text,
                 left.join("\n")
             );
             return Err(Outcome::Asks(question));
         }
         // Some give up before they have tried anything. Once, they are told that they can.
-        let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x)) if !x.is_empty());
-        let clarifies = matches!(&turn.end, Some(Action::Ask(_))) && self.may_clarify();
+        let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x, _)) if !x.is_empty());
+        let clarifies = matches!(&turn.end, Some(Action::Ask(..))) && self.may_clarify();
         // Keeping what they said may be all there was to do.
         let kept = turn.acts.iter().any(|l| l.starts_with("remember "));
         if gave_up && !clarifies && !kept && !self.tried && self.report.actions == 0 {
@@ -298,7 +299,7 @@ impl Worker {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
         self.remember_done(&turn.acts);
-        if matches!(&turn.end, Some(Action::Ask(_))) && !clarifies && turn.failed.is_none() {
+        if matches!(&turn.end, Some(Action::Ask(..))) && !clarifies && turn.failed.is_none() {
             if let Some(back) = self.sends_back() {
                 return Ok(back + &*self.plan.header());
             }
@@ -310,9 +311,9 @@ impl Worker {
         }
         let (mut join, mut find, mut read, mut see, mut watch) = (false, None, None, None, None);
         match turn.end {
-            Some(Action::Ask(question)) => {
-                self.team.consent.lock().unwrap().question(&question);
-                return Err(Outcome::Asks(question));
+            Some(Action::Ask(text, answers)) => {
+                self.team.consent.lock().unwrap().question(&text);
+                return Err(Outcome::Asks(Question { text, answers }));
             }
             // "Done" counts only if everything before it held and what was typed is really there.
             Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
@@ -372,6 +373,12 @@ impl Worker {
                 + &*format!("{:?}: {FROZEN}. wait, or work elsewhere, or ask the person.\n", title(self.window));
         }
         let Some(r) = self.settled() else { return answered + "This window does not say what is in it.\n" };
+        if let Some(out) = super::kept::page_listed(&r.controls) {
+            // Nothing of it is told, and nothing can be done in it.
+            self.release();
+            self.window = 0;
+            return format!("{answered}{}. You have no window now.\n", super::kept::refusal(&out));
+        }
         self.screen = screen_of(&r);
         let mut notes = answered + &*self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
@@ -465,7 +472,7 @@ impl Turn {
     }
     fn line(&mut self, line: &str, w: &mut Worker) {
         // An answer may run over several lines.
-        if let Some(Action::Done(x) | Action::Ask(x)) = &mut self.end {
+        if let Some(Action::Done(x) | Action::Ask(x, _)) = &mut self.end {
             *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
             return;
         }
