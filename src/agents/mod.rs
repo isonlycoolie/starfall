@@ -2,18 +2,23 @@
 //! Kept on this computer, locked, and told only to the AI of the person, when that agent works.
 mod ready;
 
-pub use ready::{Ready, READY};
+pub use ready::{Idea, Ready, READY};
 
 use crate::crew::Role;
 use crate::feed::cut;
-use crate::machine::{run::keeps, secret};
+use crate::locked::{Found, Locked};
+use crate::machine::secret;
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What was asked and answered last, so many times back, and so many letters of each.
 const RECENT: usize = 6;
 const LETTERS: usize = 300;
+/// So many dolls there are to choose from.
+pub const LOOKS: usize = 8;
+
+const FILE: Locked = Locked { name: "agents", lock: secret::lock_all, unlock: secret::unlock_all };
 
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Agent {
@@ -31,6 +36,8 @@ pub struct Agent {
     pub day: u64,
     /// The one of ours it was made from. Its craft comes with starfall and gets better with it.
     pub ready: String,
+    /// Which of the dolls it is.
+    pub look: usize,
 }
 
 fn today() -> u64 {
@@ -48,7 +55,8 @@ fn ago(days: u64) -> String {
 
 impl Agent {
     pub fn from_ready(r: &Ready) -> Agent {
-        Agent { name: r.name.into(), does: String::new(), asks: true, ready: r.key.into(), ..Agent::default() }
+        let look = READY.iter().position(|o| o.key == r.key).unwrap_or(0);
+        Agent { name: r.name.into(), asks: true, ready: r.key.into(), look, ..Agent::default() }
     }
     pub fn craft(&self) -> Option<&'static Ready> {
         READY.iter().find(|r| r.key == self.ready)
@@ -89,10 +97,6 @@ pub struct Agents {
     closed: bool,
 }
 
-fn file() -> Option<PathBuf> {
-    Some(keeps()?.join("starfall").join("agents.json"))
-}
-
 impl Agents {
     /// Ours are there from the start.
     fn first() -> Agents {
@@ -103,35 +107,23 @@ impl Agents {
         all
     }
     pub fn load() -> Agents {
-        file().map_or_else(Agents::first, |f| Agents::read(&f))
+        FILE.file().map_or_else(Agents::first, |f| Agents::read(&f))
     }
-    /// What cannot be opened is never written over: it may be all they taught them. On a Mac they can still say yes
-    /// the next time; on Windows it is put aside.
     fn read(file: &Path) -> Agents {
-        let Ok(text) = std::fs::read_to_string(file) else { return Agents::first() };
-        let kept: Value = serde_json::from_str(&text).unwrap_or_default();
-        let open = kept["agents"].as_str().and_then(secret::unlock_all).and_then(|t| serde_json::from_str(&t).ok());
-        match open {
-            Some(v) => Agents::from(&v),
-            None => {
-                let aside = cfg!(windows) && std::fs::rename(file, file.with_extension("unread")).is_ok();
-                Agents { closed: !aside, ..Agents::first() }
-            }
+        match FILE.read(file) {
+            Found::Open(v) => Agents::from(&v),
+            Found::Nothing => Agents::first(),
+            Found::Closed => Agents { closed: true, ..Agents::first() },
         }
     }
     pub fn save(&self) -> std::io::Result<()> {
-        self.write(&file().ok_or(std::io::ErrorKind::NotFound)?)
+        self.write(&FILE.file().ok_or(std::io::ErrorKind::NotFound)?)
     }
-    /// Written beside it first: a computer that goes off in the middle must not leave half a file.
     fn write(&self, file: &Path) -> std::io::Result<()> {
         if self.closed {
             return Err(std::io::ErrorKind::PermissionDenied.into());
         }
-        let locked = secret::lock_all(&self.to_json().to_string()).ok_or(std::io::ErrorKind::PermissionDenied)?;
-        let new = file.with_extension("new");
-        file.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-        std::fs::write(&new, json!({ "agents": locked }).to_string())?;
-        std::fs::rename(new, file)
+        FILE.write(file, &self.to_json())
     }
     pub fn add(&mut self, mut agent: Agent) -> u64 {
         agent.id = self.all.iter().map(|a| a.id).max().unwrap_or(0) + 1;
@@ -140,12 +132,17 @@ impl Agents {
         self.all.last().map_or(0, |a| a.id)
     }
     /// Two of one name could not be told apart by it.
-    pub fn free_name(&self, name: &str, id: u64) -> String {
-        let name = name.trim().trim_start_matches('@');
-        let name = if name.is_empty() { "Agent" } else { name };
-        let taken = |n: &str| self.all.iter().any(|a| a.id != id && a.name.eq_ignore_ascii_case(n));
+    fn free_name(&self, name: &str, id: u64) -> String {
         let other = |n: usize| if n < 2 { name.to_string() } else { format!("{name} {n}") };
-        (1..).map(other).find(|n| !taken(n)).unwrap_or_default()
+        (1..).map(other).find(|n| !self.is_taken(n, id)).unwrap_or_default()
+    }
+    /// Another one than this has the name.
+    pub fn is_taken(&self, name: &str, id: u64) -> bool {
+        self.all.iter().any(|a| a.id != id && a.name.to_lowercase() == name.to_lowercase())
+    }
+    /// The first doll that none of them is yet.
+    pub fn free_look(&self) -> usize {
+        (0..LOOKS).find(|l| self.all.iter().all(|a| a.look != *l)).unwrap_or(LOOKS - 1)
     }
     pub fn get(&self, id: u64) -> Option<&Agent> {
         self.all.iter().find(|a| a.id == id)
@@ -165,17 +162,17 @@ impl Agents {
         let (agent, rest) = all.max_by_key(|(a, _)| a.name.len())?;
         Some((agent.id, rest.trim_start_matches([',', ':', ' ']).trim().into()))
     }
-    /// Those that "@re" may become.
-    pub fn like(&self, words: &str) -> Vec<&Agent> {
-        let Some(begun) = words.strip_prefix('@') else { return vec![] };
+    /// Those that "@re" may become: a word of the name begins so.
+    pub fn like(&self, begun: &str) -> Vec<&Agent> {
         let begun = begun.to_lowercase();
-        self.all.iter().filter(|a| a.name.to_lowercase().starts_with(&begun)).collect()
+        let fits = |a: &&Agent| a.name.to_lowercase().split_whitespace().any(|w| w.starts_with(&begun));
+        self.all.iter().filter(fits).collect()
     }
     fn to_json(&self) -> Value {
         let one = |a: &Agent| {
             json!({
                 "id": a.id, "name": a.name, "does": a.does, "places": a.places, "asks": a.asks,
-                "notes": a.notes, "last": a.last, "day": a.day, "ready": a.ready,
+                "notes": a.notes, "last": a.last, "day": a.day, "ready": a.ready, "look": a.look,
             })
         };
         self.all.iter().map(one).collect()
@@ -196,9 +193,23 @@ impl From<&Value> for Agents {
                 last: serde_json::from_value(v["last"].clone()).unwrap_or_default(),
                 day: v["day"].as_u64().unwrap_or(0),
                 ready: text("ready"),
+                look: v["look"].as_u64().map_or(LOOKS, |l| l as usize),
             }
         };
-        Agents { all: v.as_array().into_iter().flatten().map(one).collect(), closed: false }
+        let mut all = Agents { all: v.as_array().into_iter().flatten().map(one).collect(), closed: false };
+        // Those from before 0.2 have none yet. Ours get theirs first.
+        for i in 0..all.all.len() {
+            let ours = READY.iter().position(|r| r.key == all.all[i].ready);
+            if let Some(look) = ours.filter(|_| all.all[i].look >= LOOKS) {
+                all.all[i].look = look
+            }
+        }
+        for i in 0..all.all.len() {
+            if all.all[i].look >= LOOKS {
+                all.all[i].look = all.free_look()
+            }
+        }
+        all
     }
 }
 
