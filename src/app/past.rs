@@ -89,3 +89,96 @@ impl Home {
         })
     }
 
+    pub fn show_past(&self) {
+        let h = self.history().borrow();
+        self.app.set_past_count(h.all.len() as i32);
+        if self.app.get_history() {
+            let rows = rows(h.with(&self.before.search.borrow()), now(), self.before.open.get());
+            self.app.set_past(ModelRc::new(VecModel::from(rows)))
+        }
+    }
+    fn save_past(&self) {
+        let writer = self.before.writer.get_or_init(Writer::start);
+        if let Some(to) = &*writer.0.lock().unwrap() {
+            let _ = to.send(self.history().borrow().clone());
+        }
+        self.show_past()
+    }
+    /// The last of it is written before starfall ends.
+    pub fn end_past(&self) {
+        if let Some(Writer(to, thread)) = self.before.writer.get() {
+            to.lock().unwrap().take();
+            if let Some(thread) = thread.lock().unwrap().take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// Something was said, or liked. Without history the conversation is only on the screen.
+    pub fn keep_past(&self) {
+        let open = &self.before.open;
+        if open.get() == 0 {
+            let first = self.said.iter().find(|m| m.mine);
+            let Some(first) = first.filter(|_| self.settings.borrow().keeps) else { return };
+            let agent = self.run.borrow().name.clone();
+            open.set(self.history().borrow_mut().begin(&first.text, &agent))
+        }
+        let line = |m: Message| Said {
+            mine: m.mine,
+            text: m.text.into(),
+            note: m.note.into(),
+            who: m.who.into(),
+            look: m.look as usize,
+            liked: m.liked,
+        };
+        let said = self.said.iter().filter(|m| !m.failed && !m.text.is_empty()).map(line).collect();
+        self.history().borrow_mut().keep(open.get(), said);
+        self.save_past()
+    }
+    fn open_past(&self, id: u64) {
+        if id == self.before.open.get() {
+            return self.app.invoke_take_keyboard();
+        }
+        if self.busy() {
+            return self.toast_with("It is still at work", "Stop", move |h| {
+                h.stop();
+                h.open_past(id)
+            });
+        }
+        let Some(past) = self.history().borrow().get(id).cloned() else { return };
+        self.begin_anew();
+        self.engine.turn_to(past.told());
+        let line = |s: &Said| Message {
+            mine: s.mine,
+            text: s.text.as_str().into(),
+            note: s.note.as_str().into(),
+            who: s.who.as_str().into(),
+            look: s.look as i32,
+            liked: s.liked,
+            ..Message::default()
+        };
+        self.said.set_vec(past.said.iter().map(line).collect::<Vec<_>>());
+        self.before.open.set(id);
+        self.call_by_name(&past.agent);
+        self.show_past();
+        self.app.set_page(Page::Home);
+        self.app.invoke_take_keyboard()
+    }
+    fn delete_past(&self, id: u64) {
+        let at = self.history().borrow().all.iter().position(|p| p.id == id);
+        let Some(at) = at else { return };
+        let gone = self.history().borrow_mut().all.remove(at);
+        if self.before.open.get() == id {
+            self.stop();
+            self.begin_anew();
+            self.engine.start_over()
+        }
+        self.save_past();
+        self.toast_with("Deleted", "Undo", move |h| {
+            let mut history = h.history().borrow_mut();
+            let at = at.min(history.all.len());
+            history.all.insert(at, gone);
+            drop(history);
+            h.save_past()
+        })
+    }
