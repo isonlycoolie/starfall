@@ -115,9 +115,11 @@ impl Home {
                 }
             })
         });
-        app.on_form_save(|| on_window(|h| {
+        app.on_form_save(|| {
+            on_window(|h| {
                 h.save_form(true);
-            }));
+            })
+        });
         app.on_form_delete(|| {
             on_window(|h| {
                 let title = format!("Delete {}?", h.draft.was.borrow().name);
@@ -254,7 +256,11 @@ impl Home {
         if wrong || !missing(&a).is_empty() {
             self.draft.tab.set(0);
             self.refresh_form();
-            if wrong { self.app.invoke_to_form_name() } else { self.app.invoke_to_form_does() }
+            if wrong {
+                self.app.invoke_to_form_name()
+            } else {
+                self.app.invoke_to_form_does()
+            }
             return false;
         }
         a.notes.iter_mut().for_each(|n| *n = n.trim().into());
@@ -328,7 +334,11 @@ impl Home {
 }
 
 fn missing(a: &Agent) -> String {
-    if a.ready.is_empty() && a.does.is_empty() { "Say what it does.".into() } else { String::new() }
+    if a.ready.is_empty() && a.does.is_empty() {
+        "Say what it does.".into()
+    } else {
+        String::new()
+    }
 }
 
 #[cfg(test)]

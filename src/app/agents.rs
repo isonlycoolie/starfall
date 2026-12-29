@@ -185,7 +185,11 @@ impl Home {
     }
     /// The one a conversation from before belongs to, if it is still there.
     pub fn call_by_name(&self, name: &str) {
-        let id = if name.is_empty() { None } else { self.agents().borrow().all.iter().find(|a| a.name == name).map(|a| a.id) };
+        let id = if name.is_empty() {
+            None
+        } else {
+            self.agents().borrow().all.iter().find(|a| a.name == name).map(|a| a.id)
+        };
         self.choose_agent(id.unwrap_or(0));
         self.helpers.begun.set(id.is_some())
     }
@@ -321,7 +325,8 @@ mod tests {
         assert_eq!(call_at("@", 1), Some((0, "")));
         assert_eq!(call_at("tell @wri about it", 9), Some((5, "wri")));
         assert_eq!(call_at("é @wri", 7), Some((3, "wri")));
-        for (words, at) in [("mail to asha@bank.co.tz", 23), ("@Writer tell", 12), ("tell", 4), ("@wri", 0), ("é", 1)] {
+        for (words, at) in [("mail to asha@bank.co.tz", 23), ("@Writer tell", 12), ("tell", 4), ("@wri", 0), ("é", 1)]
+        {
             assert_eq!(call_at(words, at), None, "{words}");
         }
         assert_eq!([capital("orders"), capital("éva"), capital("")], ["Orders", "Éva", ""]);

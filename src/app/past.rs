@@ -40,7 +40,13 @@ impl Writer {
 fn row(p: &Past, now: u64, open: u64) -> (&'static str, Row) {
     let (day, time) = when(p.at, now);
     let note = if p.agent.is_empty() { time } else { format!("@{} · {time}", p.agent) };
-    let row = Row { id: p.id as i32, title: p.title.as_str().into(), note: note.into(), open: p.id == open, ..Row::default() };
+    let row = Row {
+        id: p.id as i32,
+        title: p.title.as_str().into(),
+        note: note.into(),
+        open: p.id == open,
+        ..Row::default()
+    };
     (day, row)
 }
 /// Under the day each belongs to. The newest come first, so every day is there once.
