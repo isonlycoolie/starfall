@@ -139,17 +139,29 @@ pub fn stand(w: &slint::Window, width: f32, height: f32, anew: bool, middle: boo
     w.set_position(LogicalPosition::new(x as f32, y as f32));
 }
 
-/// At the bottom edge, or where the person put it, as long as that is still on a screen.
-pub fn place(w: &slint::Window, width: f32, height: f32, wanted: Option<(i32, i32)>) {
+/// At the bottom edge, or where the person put it, as long as that is still on a screen. What one takes it by is so
+/// far above its lower edge.
+pub fn place(w: &slint::Window, (width, height): (f32, f32), grip: f32, wanted: Option<(i32, i32)>) {
     let (wide, high) = (width as i32, height as i32);
-    let middle = wanted.map(|(x, y)| Point { x: x + wide / 2, y: y + high - 52 });
+    let middle = wanted.map(|(x, y)| Point { x: x + wide / 2, y: y + high - grip as i32 });
     let area = free_area(middle.unwrap_or_else(pointer::at));
-    let on_screen = |p: &Point| Rect { bottom: area.bottom + 30, ..area }.holds(*p);
+    let on_screen = |p: &Point| area.holds(*p);
     let (x, y) = match wanted {
         Some(at) if middle.as_ref().is_some_and(on_screen) => at,
-        _ => ((area.left + area.right - wide) / 2, area.bottom - high + 6),
+        _ => ((area.left + area.right - wide) / 2, area.bottom - high),
     };
     w.set_position(LogicalPosition::new(x as f32, y as f32));
+}
+
+/// Where a place in the window is on the desktop. Everything there is counted in points, as in the interface.
+pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
+    let at = stands(w);
+    (Point { x: at.left + x.round() as i32, y: at.top + y.round() as i32 }, 1.0)
+}
+
+/// The person asked the system to keep still.
+pub fn calm() -> bool {
+    unsafe { msg_send![&NSWorkspace::sharedWorkspace(), accessibilityDisplayShouldReduceMotion] }
 }
 
 pub fn corner(w: Window) -> (i32, i32) {
@@ -181,8 +193,8 @@ pub fn take_over(w: Window) {
 #[derive(Default)]
 struct Mark {
     window: Cell<Window>,
-    /// The only part of it that takes clicks, from its top left corner.
-    part: Cell<Rect>,
+    /// The only parts of it that take clicks, from its top left corner.
+    parts: Cell<[Rect; 2]>,
     /// While it is dragged: from its corner to the pointer.
     grip: Cell<Option<(f64, f64)>>,
     watching: RefCell<Vec<Retained<objc2::runtime::AnyObject>>>,
@@ -232,15 +244,16 @@ pub fn let_clicks_through(w: Window, through: bool) {
     })
 }
 
-/// Only this part of the window takes clicks; around it they go to what is below. `r` is in pixels.
-pub fn only(w: Window, r: Rect) {
+/// Only these parts of the window take clicks; around them they go to what is below. They are in pixels.
+pub fn only(w: Window, parts: [Rect; 2]) {
     let Some(here) = MainThreadMarker::new() else { return };
     let scale = ours(w, here).map_or(1.0, |w| w.backingScaleFactor());
     let point = |v: i32| (v as f64 / scale).round() as i32;
-    let part = Rect { left: point(r.left), top: point(r.top), right: point(r.right), bottom: point(r.bottom) };
+    let part =
+        |r: Rect| Rect { left: point(r.left), top: point(r.top), right: point(r.right), bottom: point(r.bottom) };
     MARK.with(|m| {
         m.window.set(w);
-        m.part.set(part)
+        m.parts.set(parts.map(part))
     });
     watch_pointer();
     follow_pointer()
@@ -256,7 +269,7 @@ fn follow_pointer() {
             return w.setFrameOrigin(CGPoint::new(at.x - x, at.y - y));
         }
         let inside = Point { x: (at.x - f.origin.x) as i32, y: (f.origin.y + f.size.height - at.y) as i32 };
-        let takes = m.part.get().holds(inside) && !THROUGH.load(SeqCst);
+        let takes = m.parts.get().iter().any(|p| p.holds(inside)) && !THROUGH.load(SeqCst);
         if w.ignoresMouseEvents() == takes {
             w.setIgnoresMouseEvents(!takes)
         }
