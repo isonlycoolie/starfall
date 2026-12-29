@@ -3,10 +3,12 @@ use crate::machine::desktop::{frame, hwnd, Window};
 use crate::machine::{until, Point};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::PhysicalPosition;
-use windows::core::HSTRING;
+use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, LPARAM, POINT, RECT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetFocus, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -208,6 +210,24 @@ pub fn only(w: Window, parts: [RECT; 2]) {
 pub fn take_over(_: Window) {}
 /// Here every key comes by itself.
 pub fn follow_command(_: &slint::Window) {}
+
+/// The icon of the program, in the sizes Windows wants. Slint gives it only the small one, which looked lost between the
+/// others in the taskbar.
+pub fn show_icon(w: Window) {
+    unsafe {
+        let Ok(program) = GetModuleHandleW(None) else { return };
+        let dpi = GetDpiForWindow(hwnd(w));
+        for (kind, size) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
+            let size = GetSystemMetricsForDpi(size, dpi);
+            // The first in the program, put there by build.rs.
+            let first = PCWSTR(std::ptr::without_provenance(1));
+            if let Ok(icon) = LoadImageW(Some(program.into()), first, IMAGE_ICON, size, size, LR_DEFAULTCOLOR) {
+                let (kind, icon) = (WPARAM(kind as usize), LPARAM(icon.0 as isize));
+                SendMessageW(hwnd(w), WM_SETICON, Some(kind), Some(icon));
+            }
+        }
+    }
+}
 
 /// Not in the taskbar or Alt+Tab, it never takes the keyboard by appearing, and it has no frame that Windows could
 /// draw for a moment.
