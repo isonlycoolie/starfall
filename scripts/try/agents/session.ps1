@@ -58,21 +58,27 @@ Is 'it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 
 Is 'the number is not in it' (-not ($last -match '0712')); Open; Shot 'went-on'
 Press 'Without Researcher'; Keys 'and now you~' 6000; Is 'without it, it works as usual' ((Log) -match 'You are not Researcher any more'); Open
 
-Stop-Process -Name starfall -Force; Start-Sleep 2; Open; Keys '@Researcher~'; Press 'Goes on from today'; Shot 'anew'; Is 'it starts new' ((Names) -contains 'Starts new')
+Stop-Process -Name starfall -Force; Start-Sleep 2; Open; Keys '@Researcher~'; Press 'Goes on from today'; Press 'Start new'; Shot 'anew'; Is 'it starts new' ((Names) -contains 'Starts new')
 $b = (Root).Current.BoundingRectangle; Click ($b.X + 120) ($b.Bottom - 88); Keys 'begin anew~' 6000; $last = Told 'begin anew'
 Is 'new, it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 'new, it has no last time' ($last -and $last -notmatch 'LAST TIME')
 Open; Keys 'slowly~' 5000; Shot 'bar-works'; Set-Clipboard 'from the bar'
-$c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'starfall companion')
-$bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c); if ($bar) { $b = $bar.Current.BoundingRectangle; Click ($b.X + $b.Width / 2) ($b.Bottom - 52) }
+$c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'starfall bubble')
+$bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c); if ($bar) { $b = $bar.Current.BoundingRectangle; Click ($b.X + $b.Width / 2) ($b.Bottom - 53) }
 Keys '^v' 1000; Shot 'bar-pasted'; Keys '~' 14000; Is 'pasted into the bar while it works' ([bool](Told 'from the bar')); Open
-Press 'Settings'; Shot 'settings'; Down 4; Shot 'settings-agents'
-Press 'Researcher'; Shot 'researcher'; Down 8; Shot 'researcher-learned'; Is 'it says where it stopped' ((Names) -contains 'Where it stopped')
-Press 'Back'; Down 6; Press 'Add an agent'; Shot 'add'; Press 'Empty'; Shot 'empty'
+Press 'Settings'; Shot 'settings'; Press 'Agents'; Shot 'agents'
+Press 'Researcher'; Shot 'researcher'; Press 'What it learned'; Shot 'researcher-learned'; Is 'it says where it stopped' ((Names) -contains 'Where it stopped')
+Press 'Back'; Press 'New agent'; Shot 'new'; Press 'Create agent'; Shot 'no-name'
 Set-Clipboard 'Bank'; $r = ((Root).FindAll('Descendants', $has) | Where-Object { $_.Current.Name -eq 'Name' } | Select-Object -First 1).Current.BoundingRectangle
-Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Shot 'named'
-Press 'Back'; Down 6; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
-Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
-Open; Press 'Settings'; Down 6; Press 'Bank'; Down 8; Press 'Delete this agent'; Press 'Yes, delete it'; Start-Sleep 1; Shot 'deleted'; Down 6; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
+Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Press 'Create agent'; Shot 'no-work'; Keys 'Counts the money.'; Press 'Create agent'; Shot 'made'; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
+Press 'Back'; Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
+Open; Press 'Settings'; Press 'Agents'; Press 'Bank'; Down 12; Press 'Delete this agent'; Shot 'delete'; Press 'Delete'; Start-Sleep 1; Shot 'deleted'; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
+Press 'Back'; Press 'Stays out of'; Shot 'apart-none'; Press 'Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
+Press 'History'; Shot 'history'; Is 'the first one is in the list' ((Names) -contains 'pasted words'); Press 'Hide history'
+Keys 'slowly~' 5000; Keys '{ESC}' 2500; Shot 'stopped'; $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c)
+$all = $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition); Is "stopped, it offers to go on: $(($all | ForEach-Object { $_.Current.Name }) -join ', ')" ([bool]($all | Where-Object { $_.Current.Name -eq 'Go on' }))
+$go = $all | Where-Object { $_.Current.Name -eq 'Go on' } | Select-Object -First 1; if ($go) { $go.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Start-Sleep 3; Shot 'on-again'; Start-Sleep 14; Shot 'on-again-done'
+$p = Get-Process starfall | Select-Object -First 1; $a = $p.CPU; Start-Sleep 6; $p.Refresh(); "starfall at rest: $([math]::Round(($p.CPU - $a) / 6 * 100, 1))% of one core, $([int]($p.WorkingSet64 / 1MB)) MB"
 Is 'starfall is still there' ([bool](Get-Process starfall -ErrorAction SilentlyContinue))
 Get-Content -Encoding utf8 "$keep\log\*.txt" | Out-File -Encoding utf8 "$Out\log.txt"
 Stop-Process -Name starfall -Force; Stop-Process -Id $ai.Id
