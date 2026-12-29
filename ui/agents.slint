@@ -291,6 +291,33 @@ export struct Form {
     changed: bool,
 }
 
+export component AgentForm inherits Rectangle {
+    in property <Form> form;
+    in-out property <string> name <=> naming.text;
+    in-out property <string> does;
+    in property <[string]> places;
+    in property <[string]> offers;
+    in property <[string]> notes;
+    in property <[string]> ready;
+    in-out property <string> place;
+    callback written;
+    callback set-from(int);
+    callback set-look(int);
+    callback set-asks(bool);
+    callback set-tab(int);
+    callback add-place(string);
+    callback remove-place(int);
+    callback change-note(int, string);
+    callback forget-note(int);
+    callback add-note;
+    callback forget-last;
+    callback delete;
+    callback cancel;
+    callback save;
+    public function to-name() { page.at = 0px; naming.focus(); }
+    public function to-does() { page.at = 0px; root.wants-does += 1; }
+    property <int> wants-does;
+
         HorizontalLayout {
             padding-left: 10px;
             spacing: 2px;
