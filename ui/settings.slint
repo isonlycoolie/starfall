@@ -147,115 +147,103 @@ export component Settings inherits Wide {
 
     Words { text: "Settings"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
 
-            Title { text: "Your AI"; }
-            Card {
-                for c[i] in root.connections: VerticalLayout {
-                    if i > 0: Rule { }
-                    Source {
-                        icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
-                            : root.connected >= 0 ? Services.all[root.connected].icon : Icons.plug;
-                        plain: i == 1 || (i == 2 && (root.connected < 0 || Services.all[root.connected].plain));
-                        source: c;
-                        chosen: i == root.plan;
-                        clicked => { root.choose-plan(i); }
-                    }
-                    // What is missing, under the one that is chosen.
-                    Rectangle {
-                        property <bool> open: i == root.plan && c.actions.length > 0;
-                        clip: true;
-                        height: self.open ? helps.preferred-height : 0px;
-                        opacity: self.open ? 1 : 0;
-                        animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
-                        helps := HorizontalLayout {
-                            y: 0;
-                            width: 100%;
-                            padding-left: 50px;
-                            padding-right: 16px;
-                            padding-bottom: 16px;
-                            Fixes { labels: c.actions; press(n) => { root.connection-action(i, n); } }
-                        }
-                    }
-                    if i < 2: Rectangle {
-                        property <bool> open: i == root.plan && root.accounts.length > 0;
-                        clip: true;
-                        height: self.open ? which.preferred-height : 0px;
-                        opacity: self.open ? 1 : 0;
-                        animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
-                        which := VerticalLayout {
-                            y: 0;
-                            width: 100%;
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            padding-bottom: 16px;
-                            Dropdown {
-                                label: "Account";
-                                text: root.account-text;
-                                options: root.accounts;
-                                chosen: root.account;
-                                choose(i) => { root.choose-account(i); }
-                            }
-                        }
+    Title { text: "Your AI"; }
+    Card {
+        for c[i] in root.connections: VerticalLayout {
+            if i > 0: Rule { }
+            Source {
+                first: i == 0;
+                icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
+                    : root.connected >= 0 ? Services.all[root.connected].icon : Icons.chip;
+                plain: i == 1 || (i == 2 && (root.connected < 0 || Services.all[root.connected].plain));
+                source: c;
+                chosen: i == root.plan;
+                clicked => { root.choose-plan(i); }
+            }
+            // What is missing, under the one that is chosen.
+            Rectangle {
+                property <bool> open: i == root.plan && c.actions.length > 0;
+                clip: true;
+                height: self.open ? helps.preferred-height : 0px;
+                opacity: self.open ? 1 : 0;
+                animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                helps := HorizontalLayout {
+                    y: 0;
+                    width: 100%;
+                    padding-left: 50px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    Fixes { labels: c.actions; press(n) => { root.connection-action(i, n); } }
+                }
+            }
+            if i < 2: Rectangle {
+                property <bool> open: i == root.plan && root.accounts.length > 0;
+                clip: true;
+                height: self.open ? which.preferred-height : 0px;
+                opacity: self.open ? 1 : 0;
+                animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                which := VerticalLayout {
+                    y: 0;
+                    width: 100%;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    Dropdown {
+                        label: "Account";
+                        text: root.account-text;
+                        options: root.accounts;
+                        chosen: root.account;
+                        choose(i) => { root.choose-account(i); }
                     }
                 }
-                // Only for one's own key: unfolds when that is chosen, and folds away again.
-                Rectangle {
-                    clip: true;
-                    height: root.plan == 2 ? panel.preferred-height : 0px;
-                    opacity: root.plan == 2 ? 1 : 0;
-                    animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
-                    panel := VerticalLayout {
-                        y: 0;
-                        width: 100%;
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-bottom: 16px;
-                        spacing: 8px;
-                        Dropdown {
-                            label: "Service";
-                            options: Services.all;
-                            chosen: root.service;
-                            choose(i) => { root.choose-service(i); }
-                        }
-                        if root.custom: Field { hint: "Address, like http://localhost:8080/v1"; text <=> root.address; }
-                        if !root.local: Field {
-                            hint: root.custom ? "Key, if it needs one" : "Paste your key";
-                            secret: true;
-                            text <=> root.key;
-                        }
-                        if root.api-listed: Dropdown {
-                            label: "Model";
-                            text: root.api-model;
-                            searchable: true;
-                            options: root.api-models;
-                            chosen: root.api-chosen;
-                            choose(i) => { root.choose-api-model(i); }
-                            search(words) => { root.search-models(words); }
-                        }
-                        if root.custom && !root.api-listed: Field { hint: "Model"; text <=> root.api-model; }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            padding-top: 4px;
-                            if root.api-says == "" && !root.custom && !root.local: VerticalLayout {
-                                alignment: center;
-                                Link { text: "Get a key"; clicked => { root.get-key(); } }
-                            }
-                            Words {
-                                text: root.api-says;
-                                color: root.api-wrong ? Theme.wrong : Theme.soft;
-                                font-size: Theme.small;
-                                wrap: word-wrap;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                TextButton {
-                                    text: root.api-busy ? "Checking" : "Connect";
-                                    strong: !root.api-busy;
-                                    clicked => {
-                                        if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
-                                    }
-                                }
+            }
+        }
+        // Only for one's own key: unfolds when that is chosen, and folds away again.
+        Rectangle {
+            clip: true;
+            height: root.plan == 2 ? panel.preferred-height : 0px;
+            opacity: root.plan == 2 ? 1 : 0;
+            animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+            panel := VerticalLayout {
+                y: 0;
+                width: 100%;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                spacing: 8px;
+                Dropdown {
+                    label: "Service";
+                    options: Services.all;
+                    chosen: root.service;
+                    choose(i) => { root.choose-service(i); }
+                }
+                if root.custom: Field { hint: "Address, like http://localhost:8080/v1"; text <=> root.address; }
+                if !root.local: Field {
+                    hint: root.custom ? "Key, if it needs one" : "Paste your key";
+                    secret: true;
+                    text <=> root.key;
+                }
+                if root.api-listed: Dropdown {
+                    label: "Model";
+                    text: root.api-model;
+                    searchable: true;
+                    options: root.api-models;
+                    chosen: root.api-chosen;
+                    choose(i) => { root.choose-api-model(i); }
+                    search(words) => { root.search-models(words); }
+                }
+                if root.custom && !root.api-listed: Field { hint: "Model"; text <=> root.api-model; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    padding-top: 4px;
+                    if root.api-says == "" && !root.custom && !root.local: VerticalLayout {
+                        alignment: center;
+                        Link { text: "Get a key"; clicked => { root.get-key(); } }
+                    }
+                    Words {
+                        text: root.api-says;
+                        color: root.api-wrong ? Theme.wrong : Theme.soft;
+                        font-size: Theme.small;
                             }
                         }
                     }
