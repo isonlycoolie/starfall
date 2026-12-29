@@ -1,38 +1,23 @@
 name: mac first request
-# Uses a built starfall as a person would. It may only read, so it cannot touch a release.
+# Fetches the voice as a release does, and checks every file. It may only read, so it cannot touch a release.
 on:
   push:
     branches: [test/mac-first-request]
 permissions:
   contents: read
-  actions: read
-env: { GH_TOKEN: "${{ github.token }}", BUILT: "52598120216" }
 jobs:
   mac:
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-15, macos-26], what: [agents/permission, mac-change] }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+    runs-on: macos-15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: gh release download v0.1.9 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
-      - run: gh run download "$BUILT" -R "$GITHUB_REPOSITORY" -n fixed -D /tmp/fixed
-      - run: bash scripts/try/${{ matrix.what }}.sh tried
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "short-${{ matrix.os }}-${{ strategy.job-index }}", path: tried, retention-days: 3 }
+      - run: bash scripts/voice.sh /tmp/voice && cd /tmp/voice && shasum -a 256 -c "$GITHUB_WORKSPACE/scripts/voice-mac.sha256" && ls -la
   windows:
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - shell: bash
-        run: gh run download "$BUILT" -R "$GITHUB_REPOSITORY" -n windows -D target/dist
       - shell: powershell
-        run: ./scripts/try/agents/session.ps1 "$PWD\tried-agents"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: short-windows, path: "tried*", retention-days: 3 }
+        run: ./scripts/voice.ps1 -To "$PWD\out\voice"; Get-ChildItem out\voice | Get-FileHash | Format-Table Hash, Path
