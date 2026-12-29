@@ -376,7 +376,8 @@ export component Bubble inherits Window {
 
         // The small box it opens into.
         Rectangle {
-            visible: self.opacity > 0;
+            // There at once, not only when it can be seen: what is hidden loses the keyboard, and the letters with it.
+            visible: root.box || self.opacity > 0;
             opacity: root.box ? 1 : 0;
             animate opacity { duration: root.box ? Motion.smooth : Motion.quick; }
             border-radius: root.box ? 24px : 31px;
