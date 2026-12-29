@@ -24,11 +24,24 @@ pub enum Event {
     Learned { line: String, notes: Vec<String> },
 }
 
+/// What only the person can answer. There may be answers to press: the one that is advised stands last.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Question {
+    pub text: String,
+    pub answers: Vec<String>,
+}
+
+impl Question {
+    pub fn new(text: impl Into<String>, answers: &[&str]) -> Question {
+        Question { text: text.into(), answers: answers.iter().map(|a| a.to_string()).collect() }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Outcome {
     Done(String),
     /// Only the person can go on from here. Their reply continues the same conversation.
-    Asks(String),
+    Asks(Question),
     Failed(Trouble),
     Stopped,
 }
@@ -168,7 +181,7 @@ impl Team {
             let (outcome, report) = catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(broke);
             let said = match outcome {
                 Outcome::Done(x) => x,
-                Outcome::Asks(x) => format!("needs the person: {x}"),
+                Outcome::Asks(x) => format!("needs the person: {}", x.text),
                 Outcome::Failed(x) => format!("could not: {x}"),
                 Outcome::Stopped => "was stopped".into(),
             };
