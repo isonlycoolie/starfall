@@ -324,6 +324,56 @@ export component Settings inherits Wide {
             Switch { on: root.sound; label: "Sound"; flip => { root.flip-sound(); } }
         }
     }
+
+    Title { text: "How it works"; }
+    Card {
+        Row {
+            icon: Icons.mic;
+            name: "Voice";
+            note: root.voice-says;
+            if root.voice-fixes.length > 0: TextButton { text: root.voice-fixes[0]; clicked => { root.voice-help(0); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.bolt;
+            name: "Head start";
+            note: "Opens and scrolls while you still speak";
+            Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.image;
+            name: "Pictures";
+            note: "Only when words are not enough";
+            Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
+        }
+        if root.lifts: Rule { }
+        if root.lifts: Row {
+            icon: Icons.shield;
+            name: "Administrator windows";
+            note: "Installers, after your yes to Windows";
+            Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.no;
+            name: "Stays out of";
+            note: "Apps and websites it never touches";
+            leads: true;
+            last: true;
+            clicked => { root.open-apart(); }
+            Knows { text: root.apart == 0 ? "None" : root.apart; }
+        }
+    }
+
+    Title { text: "This app"; }
+    Card {
+        Row { icon: Icons.keys; name: "Open starfall"; Knows { text: root.shortcut; } }
+        Rule { }
+        Rectangle {
+            Orb { x: 14px; width: 24px; mark: 11.5px; }
+            HorizontalLayout {
+                padding-left: 34px;
                 Row {
                     name: "Version " + root.version;
                     note: root.version-says;
