@@ -432,3 +432,21 @@ impl Home {
     }
     /// The system moves the window, and keeps the end of it to itself. Until a window hears that the button is up,
     /// everything that is pressed in it goes to the part it was dragged by, and nothing answers.
+    pub fn follow_drag(&self) {
+        let Some(spot) = self.pod.dragged.get() else { return };
+        let Some(w) = self.handle(spot) else { return self.pod.dragged.set(None) };
+        if !window::drag_is_over(w) {
+            return;
+        }
+        self.pod.dragged.set(None);
+        let up = WindowEvent::PointerReleased { position: Default::default(), button: PointerEventButton::Left };
+        match spot {
+            Spot::Window => self.app.window().dispatch_event(up),
+            Spot::Bubble => {
+                self.bubble.window().dispatch_event(up);
+                self.settings.borrow_mut().bubble = Some(window::corner(w));
+                self.save()
+            }
+        }
+    }
+}
