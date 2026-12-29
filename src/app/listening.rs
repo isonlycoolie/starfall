@@ -7,15 +7,12 @@ use crate::brain::Trouble;
 use crate::hand::person;
 use crate::machine::{mic, permissions};
 use crate::voice::{self, Heard, State, Voice};
-use slint::{ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, Timer, TimerMode};
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
 use std::time::Duration;
 
 /// So many levels make one movement: about 100 ms. Something that gets a new goal with every picture never gets there.
 const LEVELS: u8 = 3;
-/// The wave is four small bars, the size of an icon: the voice of the last moments, newest on the right.
-const WAVE: usize = 4;
 /// While the settings are open, so that they are right again as soon as something was put right.
 const CHECK: Duration = Duration::from_secs(2);
 
@@ -23,15 +20,17 @@ const CHECK: Duration = Duration::from_secs(2);
 const ALLOWED: Duration = Duration::from_secs(1);
 const TIMES: u32 = 180;
 
+/// How long the last words of a sentence can still be read.
+const HEARD: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 pub struct Listening {
     voice: RefCell<Option<Voice>>,
     pub hearing: Hearing,
     /// The loudest since the last time it was shown, and how often it was heard since.
     loudest: Cell<(f32, u8)>,
-    /// The movements the waveform shows.
-    wave: RefCell<VecDeque<f32>>,
     tuck: Timer,
+    back: Timer,
     checks: Timer,
     allowed: Timer,
     asked: Cell<u32>,
@@ -122,27 +121,25 @@ impl Home {
         *self.listening.voice.borrow_mut() = None;
         self.engine.ahead(String::new());
         person::speaks(false);
-        self.show_listening(false);
         self.note("");
+        self.show_listening(false);
         self.listening.hearing.show("")
+    }
+    /// Words of theirs stand under the bubble right now.
+    pub fn is_hearing(&self) -> bool {
+        self.is_listening() && self.bubble.get_yours() && self.app.get_hearing().row_count() > 0
     }
     fn show_listening(&self, on: bool) {
         self.app.set_listening(on);
-        self.companion.set_listening(on);
+        self.bubble.set_listening(on);
         self.app.set_voice(0.0);
-        self.companion.set_voice(0.0);
-        *self.listening.wave.borrow_mut() = VecDeque::from(vec![0.0; WAVE]);
-        self.show_wave();
-        self.refresh_mood()
-    }
-    fn show_wave(&self) {
-        let wave: Vec<f32> = self.listening.wave.borrow().iter().copied().collect();
-        self.companion.set_voice_wave(ModelRc::new(VecModel::from(wave)))
+        self.bubble.set_voice(0.0);
+        self.refresh_bubble()
     }
     /// What the voice is doing, where one would write.
     fn note(&self, words: &str) {
         self.app.set_voice_note(words.into());
-        self.companion.set_voice_note(words.into())
+        self.refresh_bubble()
     }
 
     fn heard(&self, heard: Heard) {
@@ -151,7 +148,10 @@ impl Home {
             return;
         }
         match heard {
-            Heard::Open => self.show_listening(true),
+            Heard::Open => {
+                self.show_listening(true);
+                self.listen_aside()
+            }
             Heard::State(state) => self.note(&state.words()),
             Heard::Level(l) => {
                 let (loudest, times) = self.listening.loudest.get();
@@ -160,19 +160,15 @@ impl Home {
                 if times >= LEVELS {
                     self.listening.loudest.take();
                     self.app.set_voice(loudest);
-                    self.companion.set_voice(loudest);
-                    let mut wave = self.listening.wave.borrow_mut();
-                    wave.push_back(loudest);
-                    while wave.len() > WAVE {
-                        wave.pop_front();
-                    }
-                    drop(wave);
-                    self.show_wave()
+                    self.bubble.set_voice(loudest)
                 }
             }
             Heard::Speaking(on) => person::speaks(on),
             Heard::Saying(words) => {
                 self.listening.hearing.show(&words);
+                if !words.is_empty() {
+                    self.tell_heard()
+                }
                 if self.settings.borrow().ahead && !self.busy() {
                     self.engine.ahead(words)
                 }
@@ -184,6 +180,14 @@ impl Home {
                 } else {
                     self.send(&words)
                 }
+                // What it was at stands there again, once theirs could be read.
+                self.listening.back.start(TimerMode::SingleShot, HEARD, || {
+                    on_window(|h| {
+                        if h.busy() && h.bubble.get_yours() {
+                            h.show_bubble()
+                        }
+                    })
+                })
             }
             Heard::Failed(e) => {
                 self.stop_listening();
@@ -192,13 +196,28 @@ impl Home {
         }
     }
 
+    /// The window makes room as soon as they can speak: the bubble listens.
+    fn listen_aside(&self) {
+        if self.window_open() && self.app.get_page() == Page::Home && !self.is_unconnected() {
+            let _ = self.app.hide();
+            self.show_bubble()
+        } else if self.pod.there.get() && !self.bubble.get_box() {
+            self.show_bubble()
+        }
+    }
+    /// They have begun to write in the small box.
+    fn is_writing(&self) -> bool {
+        self.bubble.get_box() && !self.bubble.get_words().is_empty()
+    }
+
     /// While one speaks on, an answer makes room again once there was time to read it.
     pub fn tuck_away(&self, words: usize) {
         let time = Duration::from_millis(3500 + 45 * words as u64);
         self.listening.tuck.start(TimerMode::SingleShot, time, || {
             on_window(|h| {
-                if h.is_listening() && !h.busy() && !h.companion.get_asks() && !h.companion.get_writing() {
-                    h.show_companion()
+                if h.is_listening() && !h.busy() && h.asks.borrow().is_none() && h.pod.there.get() && !h.is_writing() {
+                    h.bubble.set_box(false);
+                    h.show_bubble()
                 }
             })
         })

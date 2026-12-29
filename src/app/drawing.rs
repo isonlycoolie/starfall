@@ -21,6 +21,11 @@ fn note(what: &str) {
     let _ = std::fs::write(file, what);
 }
 
+/// It draws without a graphics driver, so every picture costs the processor.
+pub fn is_plain() -> bool {
+    std::env::var("SLINT_BACKEND").is_ok_and(|b| b.contains("software"))
+}
+
 /// Before anything is drawn.
 pub fn prepare() {
     if !DRIVERS_FAIL {

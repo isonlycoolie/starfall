@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Beat, Motion, Theme } from "theme.slint";
 
 export enum Mood { still, resting, listening, thinking, working }
 
@@ -8,8 +8,10 @@ export component Logo inherits Rectangle {
     in property <Mood> mood: Mood.still;
     // How loud the person is, 0 to 1.
     in property <float> voice;
+    in property <color> tint: Theme.mark;
 
-    property <duration> now: root.mood == Mood.still ? 0ms : animation-tick();
+    property <duration> now: root.mood == Mood.still || Motion.calm ? 0ms
+        : root.mood == Mood.resting ? Beat.now : animation-tick();
     // Slow when nothing is asked of it, quicker at work.
     property <float> breath: root.mood == Mood.still ? 0
         : (1 + sin(root.now / 1ms * (root.mood == Mood.resting ? 0.075deg : 0.16deg))) / 2;
@@ -38,7 +40,7 @@ export component Logo inherits Rectangle {
         y: (root.height - self.height) / 2;
         viewbox-width: 100;
         viewbox-height: 100;
-        stroke: Theme.mark;
+        stroke: root.tint;
         stroke-width: max(1.5px, root.size * 0.125);
         stroke-line-cap: round;
         fill: transparent;
@@ -60,7 +62,113 @@ export component Logo inherits Rectangle {
         y: root.centre-y + root.radius * sin(root.turn) - self.height / 2;
         viewbox-width: 24;
         viewbox-height: 24;
-        fill: Theme.mark;
+        fill: root.tint;
         commands: "M12 0.6 C13.82 7.8 16.2 10.18 23.4 12 C16.2 13.82 13.82 16.2 12 23.4 C10.18 16.2 7.8 13.82 0.6 12 C7.8 10.18 10.18 7.8 12 0.6 Z";
     }
+}
+
+// The skins of the soft shape are drawn by the program.
+export global Shape {
+    // A closed line around the middle of a box of 100: so far out, bent by so much, at this moment, which of them.
+    pure callback skin(float, float, float, float) -> string;
+}
+
+component Skin inherits Path {
+    in property <float> reach;
+    in property <float> bend;
+    in property <float> phase;
+    in property <float> which;
+    width: 100%;
+    height: 100%;
+    viewbox-width: 100;
+    viewbox-height: 100;
+    commands: Shape.skin(root.reach, root.bend, root.phase, root.which);
+}
+
+// The mark on its soft blue shape. It never closes to a true circle: three skins, each bent by slow waves of its own.
+// They bend more while it thinks, and with the voice while it listens.
+export component Orb inherits Rectangle {
+    in property <Mood> mood: Mood.still;
+    in property <float> voice;
+    in property <length> mark: self.width * 0.48;
+    // How far its light reaches. Small ones have none.
+    in property <length> glow;
+    in property <bool> marked: true;
+
+    property <length> one: root.width / 100;
+    property <bool> hears: root.mood == Mood.listening;
+    property <float> loud: root.hears ? root.voice : 0;
+    animate loud { duration: 110ms; }
+    property <float> bend: root.hears ? 0.07 : root.mood == Mood.thinking ? 0.17 : root.mood == Mood.working ? 0.13 : 0.07;
+    animate bend { duration: 700ms; easing: ease-out; }
+    property <float> bent: root.bend + 0.2 * root.loud;
+    // Another pace goes on from where the waves are.
+    property <float> pace: root.mood == Mood.thinking ? 3.2 : root.mood == Mood.working || root.hears ? 1.9 : 0.8;
+    property <float> speed: 0.8;
+    property <float> gone;
+    property <duration> since;
+    property <duration> now: root.mood == Mood.still || root.mood == Mood.resting ? Beat.now : animation-tick();
+    property <float> phase: Motion.calm ? root.gone : root.gone + max(0, (root.now - root.since) / 1s) * root.speed;
+    init => {
+        root.since = animation-tick();
+        root.speed = root.pace;
+    }
+    changed pace => {
+        root.gone = root.phase;
+        root.since = animation-tick();
+        root.speed = root.pace;
+    }
+
+    height: self.width;
+    if root.glow > 0px: Rectangle {
+        width: 72 * root.one;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #2b63f2;
+        drop-shadow-blur: 2 * root.glow;
+        drop-shadow-spread: 7 * root.one;
+        drop-shadow-color: #2f6bff52;
+    }
+    if root.glow > 0px: Rectangle {
+        width: 72 * root.one;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #2b63f2;
+        drop-shadow-blur: 1.2 * root.glow;
+        drop-shadow-spread: 6 * root.one;
+        drop-shadow-offset-y: 0.35 * root.glow;
+        drop-shadow-color: #0d1f4d33;
+    }
+    Skin { reach: 45 + 5 * root.loud; bend: root.bent * 1.5; phase: root.phase; which: 2; fill: #a9c6ff9e; }
+    Skin { reach: 42.5 + 5 * root.loud; bend: root.bent * 1.25; phase: root.phase; which: 1; fill: #6c9affbf; }
+    Skin {
+        property <length> far: 67 * root.one;
+        property <length> across: 39 * root.one;
+        property <length> down: 31.3 * root.one;
+        reach: 39 + 5 * root.loud;
+        bend: root.bent;
+        phase: root.phase;
+        which: 0;
+        fill: @radial-gradient(circle self.far at self.across self.down, #7fa9ff 0%, #4a80ff 34%, #2b63f2 64%, #143db4 100%);
+    }
+    // Light from the upper left.
+    Rectangle {
+        property <length> wide: self.width / 2;
+        property <length> high: self.height / 2;
+        x: 20 * root.one;
+        y: 19.5 * root.one;
+        width: 34 * root.one;
+        height: 19 * root.one;
+        transform-rotation: -28deg;
+        background: @radial-gradient(ellipse self.wide self.high, #ffffff9e 0%, #ffffff00 100%);
+    }
+    if root.marked: Logo {
+        width: root.mark;
+        height: root.mark;
+        y: (parent.height - self.height) / 2 + 1px;
+        tint: #0b2f9e40;
+        mood: root.mood;
+        voice: root.voice;
+    }
+    if root.marked: Logo { width: root.mark; height: root.mark; tint: white; mood: root.mood; voice: root.voice; }
 }

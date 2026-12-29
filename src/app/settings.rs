@@ -31,18 +31,22 @@ pub struct Settings {
     pub admin: bool,
     /// They know what is sent to their AI.
     pub agreed: bool,
-    /// Where they put the companion.
-    pub place: Option<(i32, i32)>,
-    /// Programs starfall must never touch, by name.
+    /// Where they put the bubble.
+    pub bubble: Option<(i32, i32)>,
+    /// Programs and websites starfall must never touch, the newest last.
     pub kept_out: Vec<String>,
+    pub sites: Vec<String>,
+    /// What they ask is kept on this computer, until they delete it.
+    pub keeps: bool,
+    /// One hears the send button.
+    pub sound: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
         let choices = PLANS.map(Choice::of);
-        let (plan, dark, ahead, agreed, picked, place, programs) = Default::default();
-        let admin = true;
-        let kept_out = vec![];
+        let (plan, dark, ahead, agreed, picked, bubble, programs) = Default::default();
+        let (kept_out, sites) = Default::default();
         Settings {
             plan,
             choices,
@@ -52,10 +56,13 @@ impl Default for Settings {
             star: true,
             pictures: true,
             ahead,
-            admin,
+            admin: true,
             agreed,
-            place,
+            bubble,
             kept_out,
+            sites,
+            keeps: true,
+            sound: true,
         }
     }
 }
@@ -93,8 +100,11 @@ impl Settings {
             "ahead": self.ahead,
             "admin": self.admin,
             "agreed": self.agreed,
-            "place": self.place,
+            "bubble": self.bubble,
             "kept_out": self.kept_out,
+            "sites": self.sites,
+            "keeps": self.keeps,
+            "sound": self.sound,
         });
         for (name, c) in NAMES.iter().zip(&self.choices) {
             v[name] = json!({"model": c.model, "effort": c.effort});
@@ -123,8 +133,9 @@ impl From<&Value> for Settings {
             *program = v[name]["program"].as_str().unwrap_or("").into()
         }
         (s.star, s.pictures, s.dark) = (v["star"] != false, v["pictures"] != false, v["dark"] == true);
-        s.admin = v["admin"] != false;
-        s.place = serde_json::from_value(v["place"].clone()).unwrap_or_default();
+        (s.admin, s.keeps, s.sound) = (v["admin"] != false, v["keeps"] != false, v["sound"] != false);
+        s.bubble = serde_json::from_value(v["bubble"].clone()).unwrap_or_default();
+        s.sites = serde_json::from_value(v["sites"].clone()).unwrap_or_default();
         s.kept_out = serde_json::from_value(v["kept_out"].clone()).unwrap_or_default();
         for (name, c) in NAMES.iter().zip(&mut s.choices) {
             let text = |key: &str| v[name][key].as_str().filter(|s| !s.is_empty()).map(String::from);
@@ -154,8 +165,11 @@ mod tests {
             ahead: true,
             admin: false,
             agreed: true,
-            place: Some((5, -6)),
+            bubble: Some((5, -6)),
             kept_out: vec!["Bank".into()],
+            sites: vec!["example.com".into()],
+            keeps: false,
+            sound: false,
             ..Settings::default()
         };
         s.choice_mut().model = "some-model".into();

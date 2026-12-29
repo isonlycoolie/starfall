@@ -73,6 +73,23 @@ pub fn choose_program(title: &str) -> Option<PathBuf> {
     }
 }
 
+/// Where the person wants to keep a text, beginning with this name. Waits until they said so, or chose not to.
+pub fn choose_place(name: &str) -> Option<PathBuf> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let ask: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        ask.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Text"), pszSpec: w!("*.txt") }]).ok()?;
+        ask.SetDefaultExtension(w!("txt")).ok()?;
+        ask.SetFileName(&HSTRING::from(name)).ok()?;
+        ask.SetOptions(ask.GetOptions().ok()? | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM).ok()?;
+        ask.Show(Some(GetForegroundWindow())).ok()?;
+        let name = ask.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok().map(PathBuf::from);
+        CoTaskMemFree(Some(name.0.cast()));
+        path
+    }
+}
+
 /// Shows a page in the person's own browser.
 pub fn show_page(address: &str) {
     unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(address), None, None, SW_SHOWNORMAL) };

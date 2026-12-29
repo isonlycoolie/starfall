@@ -1,0 +1,87 @@
+import { Motion, Theme } from "theme.slint";
+import { Arrive, TextButton, Words } from "parts.slint";
+
+export struct Note { text: string, button: string }
+export struct Question { title: string, text: string, answers: [string] }
+
+// Something small that was done, and the way back. It goes by itself.
+export component Toast inherits Arrive {
+    in property <Note> note;
+    callback press;
+    height: 40px;
+    Rectangle {
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.ink;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: root.note.button == "" ? 16px : 8px;
+            spacing: 14px;
+            Words { text: root.note.text; color: Theme.canvas; font-size: 13px; vertical-alignment: center; }
+            if root.note.button != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 28px;
+                    border-radius: 14px;
+                    background: Theme.canvas.with-alpha(touch.has-hover ? 0.28 : 0.18);
+                    accessible-role: button;
+                    accessible-label: root.note.button;
+                    accessible-action-default => { root.press(); }
+                    HorizontalLayout {
+                        padding-left: 11px;
+                        padding-right: 11px;
+                        Words { text: root.note.button; color: Theme.canvas; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+                    }
+                    touch := TouchArea { mouse-cursor: pointer; clicked => { root.press(); } }
+                }
+            }
+        }
+    }
+}
+
+// A question over everything else, until it is answered.
+export component Ask inherits Rectangle {
+    in property <Question> question;
+    callback answer(int);
+    callback close;
+    property <bool> here;
+    background: root.here ? Theme.veil : transparent;
+    animate background { duration: Motion.quick; }
+    Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    init => { keys.focus(); }
+    // Nothing behind it can be pressed.
+    TouchArea { }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            if e.text == Key.Return { root.answer(root.question.answers.length - 1); return accept; }
+            accept
+        }
+    }
+    Rectangle {
+        width: 340px;
+        height: inside.preferred-height;
+        opacity: root.here ? 1 : 0;
+        animate opacity { duration: Motion.quick; }
+        background: Theme.menu;
+        border-radius: 18px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: Theme.shade;
+        inside := VerticalLayout {
+            width: 100%;
+            padding: 21px;
+            Words { text: root.question.title; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            Rectangle { height: 5px; }
+            Words { text: root.question.text; color: Theme.soft; font-size: 13px; wrap: word-wrap; }
+            Rectangle { height: 18px; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                for a[i] in root.question.answers: TextButton { text: a; strong: i == root.question.answers.length - 1; clicked => { root.answer(i); } }
+            }
+        }
+    }
+}

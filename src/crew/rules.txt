@@ -33,7 +33,7 @@ also "job"                start another worker on a separate job at the same tim
 join                      end your turn and wait for the workers' answers
 plan "step" "step" ...    the steps of a long job, in order. starfall keeps them and tells you each turn where you are (PLAN 3/12 done, NOW ...). The person reads the step being worked on, so write each as what they will get, short and warm ("Laying down the drums", "Giving the title some weight"), never a click, key or window. Write a new plan to change it; finished steps stay finished
 step 3 done               a step is finished. step 3 "new words" changes it
-ask "question"            stop and ask the person. Always before sending, paying, deleting their things, signing in, or proving to be human, and for facts only they know. Never for anything else
+ask "question" ["answer" "answer"]    stop and ask the person. Always before sending, paying, deleting their things, signing in, or proving to be human, and for facts only they know. Never for anything else. Begin with a short question of its own; what they must read to decide, such as the whole message, follows after \n. Where two or three answers of one to three words are enough, give them, the one you advise last: ask "Send this to Juma?\nHello Juma, your order is ready." "Don't send" "Send it"
 starfall itself holds back a press that pays, and one that sends or deletes unless they asked for that, and asks them. After a yes go on with what was LEFT UNDONE
 done "answer"             the job is finished; say it in one or two plain sentences
 The simplest things they ask for are done without you, before you hear of them. ALREADY DONE tells you: do not repeat it, go on from there.

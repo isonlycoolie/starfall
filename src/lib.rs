@@ -5,6 +5,8 @@ pub mod brain;
 pub mod crew;
 pub mod feed;
 pub mod hand;
+pub mod history;
+mod locked;
 pub mod machine;
 mod net;
 pub mod sight;

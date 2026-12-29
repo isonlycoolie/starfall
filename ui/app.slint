@@ -1,17 +1,20 @@
-import { Motion, Theme } from "theme.slint";
-import { Logo, Mood } from "logo.slint";
+import { Beat, Motion, Still, Theme } from "theme.slint";
+import { Mood, Shape } from "logo.slint";
 import { Arrive, IconButton, Icons, Notice } from "parts.slint";
 import { Composer } from "composer.slint";
-import { Connect, Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
+import { Connect, Example, Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
-import { Companion } from "companion.slint";
+import { Bubble, Line, Stance, Telling } from "bubble.slint";
 import { Item } from "dropdown.slint";
 import { News, NewVersion } from "update.slint";
-import { AgentPage, AgentRow, Suggested } from "agents.slint";
+import { AgentForm, AgentRow, AgentsPage, Cast, Form } from "agents.slint";
+import { AddApart, Apart, ApartPage } from "apart.slint";
+import { History, Past } from "history.slint";
+import { Ask, Note, Question, Toast } from "over.slint";
 
-export { AgentRow, Companion, Connection, Item, Message, Mood, News, Theme, Wanted }
+export { AgentRow, Apart, Beat, Bubble, Connection, Example, Form, Item, Line, Message, Mood, Still, News, Note, Past, Question, Shape, Stance, Telling, Theme, Wanted }
 
-export enum Page { home, settings, hello, agent }
+export enum Page { home, settings, hello, agents, agent, apart }
 
 export component App inherits Window {
     in-out property <Page> page: Page.home;
@@ -19,6 +22,16 @@ export component App inherits Window {
     in property <[Message]> messages;
     in property <bool> busy;
     in property <string> step;
+    in property <duration> step-time;
+    // It was stopped, and can go on.
+    in property <bool> stopped;
+    // Who is at it, or was.
+    in property <string> run-who;
+    in property <int> run-look;
+    // The send button is on its way out, and the window clears away behind it.
+    in-out property <bool> flies;
+    // It is painted over the window already, so the one in it is not shown any more.
+    in property <bool> pressed;
     in property <bool> listening;
     in property <float> voice;
     in property <[string]> hearing;
@@ -46,7 +59,7 @@ export component App inherits Window {
     in property <bool> star: true;
     in property <bool> pictures: true;
     in property <bool> admin: true;
-    in property <[string]> kept-out;
+    in property <bool> sound: true;
     in property <bool> lifts: true;
     in property <bool> ahead;
     in-out property <string> address;
@@ -73,29 +86,97 @@ export component App inherits Window {
     // The person's agents, those "@" may mean, and the one that was chosen.
     in property <[AgentRow]> agents;
     in property <[string]> ready-agents;
-    in property <[AgentRow]> suggested;
+    in property <bool> calling;
+    in property <[AgentRow]> cast;
+    in property <string> cast-new;
+    in property <int> cast-at;
     in property <string> agent-name;
+    in property <int> agent-look;
     in property <string> agent-stopped;
-    in-out property <bool> agent-anew;
-    // The one whose page is open.
-    in-out property <string> edit-name;
-    in-out property <string> edit-does;
-    in-out property <string> edit-places;
-    in-out property <bool> edit-asks;
-    in property <string> edit-craft;
-    in property <[string]> edit-notes;
-    in property <string> edit-last;
-    callback written(string);
+    in property <bool> agent-anew;
+    // What one could ask it. Empty shows ours.
+    in property <[Example]> ideas;
+    callback written(string, int);
+    callback call;
+    callback call-move(int);
+    callback call-over(int);
+    callback call-take;
+    callback call-drop;
     callback choose-agent(int);
     callback set-agent-anew(bool);
     callback open-agent(int);
-    callback add-agent(int);
-    callback agent-changed;
-    callback set-agent-asks(bool);
-    callback change-note(int, string);
-    callback forget-note(int);
-    callback forget-last;
-    callback delete-agent;
+    callback add-agent;
+
+    // The one whose page is open.
+    in property <Form> form;
+    in-out property <string> form-name;
+    in-out property <string> form-does;
+    in-out property <string> form-place;
+    in property <[string]> form-places;
+    in property <[string]> form-offers;
+    in property <[string]> form-notes;
+    callback form-written;
+    callback form-from(int);
+    callback form-look(int);
+    callback form-asks(bool);
+    callback form-tab(int);
+    callback form-add-place(string);
+    callback form-remove-place(int);
+    callback form-change-note(int, string);
+    callback form-forget-note(int);
+    callback form-add-note;
+    callback form-forget-last;
+    callback form-delete;
+    callback form-cancel;
+    callback form-save;
+    pure callback form-ends-place(string) -> bool;
+
+    // What it stays out of.
+    in property <[Apart]> apart-apps;
+    in property <[Apart]> apart-sites;
+    in property <[Apart]> apart-often;
+    in property <int> apart-count;
+    in property <bool> adding;
+    in property <[Apart]> apart-found;
+    in property <bool> apart-looking;
+    in-out property <bool> apart-own;
+    in-out property <string> apart-name;
+    callback apart-add;
+    callback apart-done;
+    callback apart-find(string);
+    callback apart-put(string);
+    callback apart-first;
+    callback apart-to-own;
+    callback apart-file;
+    callback apart-let-in(string);
+
+    // What was asked before.
+    in-out property <bool> history;
+    in property <[Past]> past;
+    in property <int> past-count;
+    in property <bool> keeps: true;
+    callback flip-history;
+    callback search-past(string);
+    callback open-past(int);
+    callback delete-past(int);
+    callback forget-past;
+    callback flip-keeps;
+
+    // Something over the page.
+    in property <Note> toast;
+    in property <Question> question;
+    callback press-toast;
+    callback answer-question(int);
+    callback close-question;
+
+    callback copy-message(int);
+    callback share(int);
+    callback like(int, int);
+    callback better(int, string);
+    callback go-on-job;
+    callback back;
+    callback show-agents;
+    callback flip-sound;
 
     callback send(string);
     callback listen;
@@ -125,8 +206,6 @@ export component App inherits Window {
     callback flip-star;
     callback flip-pictures;
     callback flip-admin;
-    callback keep-out(string);
-    callback let-in(int);
     callback flip-ahead;
     callback choose-look(int);
     callback look-for-update;
@@ -136,17 +215,23 @@ export component App inherits Window {
 
     public function take-keyboard() { composer.take-keyboard(); }
     public function go-on() { composer.go-on(); }
+    public function put(words: string, at: int) { composer.put(words, at); }
+    public function to-form-name() { root.wants-name += 1; }
+    public function to-form-does() { root.wants-does += 1; }
     // Settings lead back to where one came from.
     public function show-settings() {
-        if root.page != Page.settings { root.back = root.page; }
+        if root.page == Page.home || root.page == Page.hello { root.before = root.page; }
         root.page = Page.settings;
     }
+    public function leave-settings() { root.page = root.before; }
     public function copy(words: string) {
         copied.text = words;
         copied.select-all();
         copied.copy();
     }
-    property <Page> back: Page.home;
+    property <Page> before: Page.home;
+    property <int> wants-name;
+    property <int> wants-does;
     changed page => { root.page-changed(); }
     copied := TextInput { visible: false; width: 0px; height: 0px; }
 
@@ -163,7 +248,15 @@ export component App inherits Window {
     width: root.wide;
     height: root.tall;
 
+    // Where the send button is, for its way out.
+    out property <length> go-x: root.margin + 1px + main.x + composer.x + composer.go-x;
+    out property <length> go-y: root.margin - 3px + home.y + composer.y + composer.go-y;
+
     Rectangle {
+        property <float> here: root.flies ? 0 : 1;
+        animate here { duration: root.flies ? 150ms : 0ms; easing: cubic-bezier(0.3, 0, 0.6, 1); }
+        opacity: self.here;
+        transform-scale: 0.985 + 0.015 * self.here;
         x: root.margin;
         y: root.margin - 4px;
         width: parent.width - 2 * root.margin;
@@ -176,214 +269,324 @@ export component App inherits Window {
         drop-shadow-offset-y: 5px;
         drop-shadow-color: Theme.shade;
 
-        Rectangle {
-            y: 0;
-            height: 46px;
-            // A press alone is not a move: only a hand that goes somewhere takes the window along.
-            TouchArea {
-                property <bool> gone;
-                pointer-event(e) => {
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
-                }
-                moved => {
-                    if !self.gone && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
-                        self.gone = true;
-                        root.drag();
+        past := History {
+            x: 1px;
+            y: 1px;
+            height: parent.height - 2px;
+            open: root.history && root.page == Page.home;
+            all: root.past;
+            search(words) => { root.search-past(words); }
+            choose(id) => { root.open-past(id); }
+            delete(id) => { root.delete-past(id); }
+            agents => { root.show-agents(); }
+            changed open => { if self.open { self.take-keyboard(); } }
+        }
+        main := Rectangle {
+            x: 1px + past.width;
+            y: 1px;
+            width: parent.width - 2px - past.width;
+            height: parent.height - 2px;
+
+            Rectangle {
+                y: 0;
+                height: 46px;
+                // A press alone is not a move: only a hand that goes somewhere takes the window along.
+                TouchArea {
+                    property <bool> gone;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
+                    }
+                    moved => {
+                        if !self.gone && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                            self.gone = true;
+                            root.drag();
+                        }
                     }
                 }
+                HorizontalLayout {
+                    y: 7px;
+                    height: 32px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 2px;
+                    if root.page != Page.home && root.page != Page.hello: IconButton { icon: Icons.back; label: "Back"; clicked => { root.back(); } }
+                    if root.page == Page.home: IconButton {
+                        icon: Icons.past;
+                        label: root.history ? "Hide history" : "History";
+                        on: root.history;
+                        clicked => { root.flip-history(); }
+                    }
+                    if root.page == Page.home && root.messages.length > 0: IconButton {
+                        icon: Icons.new;
+                        label: "New conversation";
+                        clicked => { root.start-over(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.page == Page.home || root.page == Page.hello: IconButton {
+                        icon: Icons.settings;
+                        label: "Settings";
+                        clicked => { root.show-settings(); }
+                    }
+                    IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
+                    IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
+                }
             }
-            HorizontalLayout {
-                y: 8px;
-                height: 32px;
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 2px;
-                if root.page == Page.settings: IconButton {
-                    icon: Icons.back;
-                    label: "Back";
-                    clicked => { root.page = root.back; }
+
+            if root.page == Page.hello: Hello {
+                y: 46px;
+                height: parent.height - 80px;
+                ai: root.ai;
+                ai-note: root.ai-note;
+                wanted: root.wanted;
+                allowed: root.allowed;
+                agree => { root.agree(); }
+                asked: root.asked;
+                allow(i) => { root.allow(i); }
+                reopen => { root.reopen(); }
+            }
+            if root.page == Page.settings: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                Settings {
+                    plan: root.plan;
+                    connections: root.connections;
+                    accounts: root.accounts;
+                    account: root.account;
+                    account-text: root.account-text;
+                    effort: root.effort;
+                    star: root.star;
+                    pictures: root.pictures;
+                    admin: root.admin;
+                    sound: root.sound;
+                    keeps: root.keeps;
+                    past: root.past-count;
+                    apart: root.apart-count;
+                    lifts: root.lifts;
+                    ahead: root.ahead;
+                    shortcut: root.shortcut;
+                    version: root.version;
+                    voice-says: root.voice-says;
+                    voice-fixes: root.voice-fixes;
+                    voice-help(i) => { root.voice-help(i); }
+                    version-says: root.version-says;
+                    address <=> root.address;
+                    key <=> root.key;
+                    api-model <=> root.api-model;
+                    service: root.service;
+                    connected: root.connected;
+                    api-models: root.api-models;
+                    api-chosen: root.api-chosen;
+                    api-listed: root.api-listed;
+                    api-says: root.api-says;
+                    api-wrong: root.api-wrong;
+                    api-busy: root.api-busy;
+                    choose-plan(i) => { root.choose-plan(i); }
+                    connection-action(i, n) => { root.connection-action(i, n); }
+                    choose-account(i) => { root.choose-account(i); }
+                    choose-effort(i) => { root.choose-effort(i); }
+                    choose-service(i) => { root.choose-service(i); }
+                    choose-api-model(i) => { root.choose-api-model(i); }
+                    search-models(words) => { root.search-models(words); }
+                    get-key => { root.get-key(); }
+                    connect(a, k, m) => { root.connect(a, k, m); }
+                    flip-star => { root.flip-star(); }
+                    flip-pictures => { root.flip-pictures(); }
+                    flip-admin => { root.flip-admin(); }
+                    flip-ahead => { root.flip-ahead(); }
+                    flip-sound => { root.flip-sound(); }
+                    flip-keeps => { root.flip-keeps(); }
+                    forget-past => { root.forget-past(); }
+                    choose-look(i) => { root.choose-look(i); }
+                    look-for-update => { root.look-for-update(); }
+                    agents: root.agents;
+                    open-agents => { root.show-agents(); }
+                    open-apart => { root.page = Page.apart; }
                 }
-                if root.page == Page.agent: IconButton {
-                    icon: Icons.back;
-                    label: "Back";
-                    clicked => { root.page = Page.settings; }
+            }
+            if root.page == Page.agents: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                AgentsPage { agents: root.agents; open(id) => { root.open-agent(id); } add => { root.add-agent(); } }
+            }
+            if root.page == Page.agent: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                AgentForm {
+                    property <int> wants-its-name: root.wants-name;
+                    property <int> wants-its-does: root.wants-does;
+                    changed wants-its-name => { self.to-name(); }
+                    changed wants-its-does => { self.to-does(); }
+                    form: root.form;
+                    name <=> root.form-name;
+                    does <=> root.form-does;
+                    place <=> root.form-place;
+                    places: root.form-places;
+                    offers: root.form-offers;
+                    notes: root.form-notes;
+                    ready: root.ready-agents;
+                    ends-place(words) => { root.form-ends-place(words) }
+                    written => { root.form-written(); }
+                    set-from(i) => { root.form-from(i); }
+                    set-look(i) => { root.form-look(i); }
+                    set-asks(on) => { root.form-asks(on); }
+                    set-tab(i) => { root.form-tab(i); }
+                    add-place(words) => { root.form-add-place(words); }
+                    remove-place(i) => { root.form-remove-place(i); }
+                    change-note(i, line) => { root.form-change-note(i, line); }
+                    forget-note(i) => { root.form-forget-note(i); }
+                    add-note => { root.form-add-note(); }
+                    forget-last => { root.form-forget-last(); }
+                    delete => { root.form-delete(); }
+                    cancel => { root.form-cancel(); }
+                    save => { root.form-save(); }
                 }
-                if root.page == Page.home && root.messages.length > 0: IconButton {
-                    icon: Icons.new;
-                    label: "New conversation";
-                    clicked => { root.start-over(); }
+            }
+            if root.page == Page.apart: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                ApartPage {
+                    apps: root.apart-apps;
+                    sites: root.apart-sites;
+                    often: root.apart-often;
+                    add => { root.apart-add(); }
+                    put(name) => { root.apart-put(name); }
+                    let-in(name) => { root.apart-let-in(name); }
                 }
-                Rectangle { horizontal-stretch: 1; }
-                if root.page != Page.settings && root.page != Page.agent: IconButton {
-                    icon: Icons.settings;
-                    label: "Settings";
-                    clicked => { root.show-settings(); }
+            }
+
+            home := Rectangle {
+                property <bool> quiet: root.messages.length == 0;
+                visible: root.page == Page.home;
+                opacity: root.page == Page.home ? 1 : 0;
+                animate opacity { duration: Motion.smooth; easing: Motion.ease; }
+                y: 46px;
+                height: parent.height - 46px;
+                if home.quiet: Welcome {
+                    y: 0;
+                    height: composer.y - 122px;
+                    mood: root.listening ? Mood.listening : Mood.resting;
+                    voice: root.voice;
+                    who: root.unconnected ? "" : root.agent-name;
+                    look: root.agent-look;
+                    title: root.unconnected ? "Connect an AI to begin" : "What should we do?";
                 }
-                IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
-                IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
+                if home.quiet && root.unconnected && !root.calling: Connect {
+                    x: 40px;
+                    width: parent.width - 80px;
+                    y: composer.y - 122px;
+                    height: 108px;
+                    pick(i) => { root.go-connect(i == 0 ? 1 : i == 1 ? 0 : 2); }
+                }
+                // They make room for those who stand there now.
+                if home.quiet && !root.unconnected && !root.calling && root.agent-name == "": Examples {
+                    x: 40px;
+                    width: parent.width - 80px;
+                    y: composer.y - 122px;
+                    height: 108px;
+                    choose(words) => { root.words = words; composer.go-on(); }
+                }
+                if home.quiet && !root.unconnected && !root.calling && root.agent-name != "": Examples {
+                    x: 40px;
+                    width: parent.width - 80px;
+                    y: composer.y - 14px - self.height;
+                    height: 36px * root.ideas.length;
+                    examples: root.ideas;
+                    choose(words) => { root.words = words; composer.go-on(); }
+                }
+                if !home.quiet: Talk {
+                    y: 0;
+                    height: composer.y;
+                    messages: root.messages;
+                    busy: root.busy;
+                    stopped: root.stopped;
+                    step: root.step;
+                    step-time: root.step-time;
+                    who: root.run-who;
+                    look: root.run-look;
+                    help(i) => { root.help(i); }
+                    copy(i) => { root.copy-message(i); }
+                    share(i) => { root.share(i); }
+                    like(i, n) => { root.like(i, n); }
+                    better(i, words) => { root.better(i, words); }
+                    go-on => { root.go-on-job(); }
+                }
+                composer := Composer {
+                    x: 36px;
+                    width: parent.width - 72px;
+                    y: parent.height - self.height - 28px;
+                    height: self.preferred-height;
+                    hint: root.agent-name != "" ? (home.quiet ? "What should " + root.agent-name + " do?" : "Tell " + root.agent-name + " more") : home.quiet ? "Do anything, or type @ to call an agent" : "Tell it more";
+                    listening: root.listening;
+                    hearing: root.hearing;
+                    voice: root.voice;
+                    voice-note: root.voice-note;
+                    busy: root.busy;
+                    flies: root.flies || root.pressed;
+                    model-name: root.model-name;
+                    effort-name: root.effort == 0 ? "Quick" : root.effort == 1 ? "Careful" : "Deep";
+                    models: root.models;
+                    model: root.model;
+                    effort: root.effort;
+                    send(words) => { root.send(words); }
+                    listen => { root.listen(); }
+                    stop => { root.stop(); }
+                    leave => { root.leave(); }
+                    choose-model(i) => { root.choose-model(i); }
+                    choose-effort(i) => { root.choose-effort(i); }
+                    agents: root.agents;
+                    agent-name: root.agent-name;
+                    agent-look: root.agent-look;
+                    agent-stopped: home.quiet ? root.agent-stopped : "";
+                    agent-anew: root.agent-anew;
+                    calling: root.calling;
+                    written(words, at) => { root.written(words, at); }
+                    call => { root.call(); }
+                    call-move(by) => { root.call-move(by); }
+                    call-take => { root.call-take(); }
+                    call-drop => { root.call-drop(); }
+                    leave-agent => { root.choose-agent(0); }
+                    set-anew(on) => { root.set-agent-anew(on); }
+                }
+                if root.calling: Cast {
+                    x: composer.x;
+                    width: composer.width;
+                    y: composer.y - self.height - 8px;
+                    agents: root.cast;
+                    new: root.cast-new;
+                    at: root.cast-at;
+                    choose(id) => { root.choose-agent(id); }
+                    over(i) => { root.call-over(i); }
+                    add => { root.call-take(); }
+                }
+            }
+
+            if root.toast.text != "": Toast {
+                x: (parent.width - self.width) / 2;
+                y: root.page == Page.home ? parent.height - 214px : 54px;
+                width: self.preferred-width;
+                note: root.toast;
+                press => { root.press-toast(); }
             }
         }
 
-        if root.page == Page.hello: Hello {
-            y: 46px;
-            height: parent.height - 80px;
-            ai: root.ai;
-            ai-note: root.ai-note;
-            wanted: root.wanted;
-            allowed: root.allowed;
-            agree => { root.agree(); }
-            asked: root.asked;
-            allow(i) => { root.allow(i); }
-            reopen => { root.reopen(); }
+        if root.adding: AddApart {
+            border-radius: 14px;
+            found: root.apart-found;
+            looking: root.apart-looking;
+            own <=> root.apart-own;
+            name <=> root.apart-name;
+            find(words) => { root.apart-find(words); }
+            put(name) => { root.apart-put(name); }
+            take-first => { root.apart-first(); }
+            to-own => { root.apart-to-own(); }
+            choose-file => { root.apart-file(); }
+            done => { root.apart-done(); }
         }
-        if root.page == Page.settings: Arrive {
-            y: 46px;
-            height: parent.height - 48px;
-            Settings {
-            plan: root.plan;
-            connections: root.connections;
-            accounts: root.accounts;
-            account: root.account;
-            account-text: root.account-text;
-            effort: root.effort;
-            star: root.star;
-            pictures: root.pictures;
-            admin: root.admin;
-            kept-out: root.kept-out;
-            lifts: root.lifts;
-            ahead: root.ahead;
-            shortcut: root.shortcut;
-            version: root.version;
-            voice-says: root.voice-says;
-            voice-fixes: root.voice-fixes;
-            voice-help(i) => { root.voice-help(i); }
-            version-says: root.version-says;
-            address <=> root.address;
-            key <=> root.key;
-            api-model <=> root.api-model;
-            service: root.service;
-            connected: root.connected;
-            api-models: root.api-models;
-            api-chosen: root.api-chosen;
-            api-listed: root.api-listed;
-            api-says: root.api-says;
-            api-wrong: root.api-wrong;
-            api-busy: root.api-busy;
-            choose-plan(i) => { root.choose-plan(i); }
-            connection-action(i, n) => { root.connection-action(i, n); }
-            choose-account(i) => { root.choose-account(i); }
-            choose-effort(i) => { root.choose-effort(i); }
-            choose-service(i) => { root.choose-service(i); }
-            choose-api-model(i) => { root.choose-api-model(i); }
-            search-models(words) => { root.search-models(words); }
-            get-key => { root.get-key(); }
-            connect(a, k, m) => { root.connect(a, k, m); }
-            flip-star => { root.flip-star(); }
-            flip-pictures => { root.flip-pictures(); }
-            flip-admin => { root.flip-admin(); }
-            keep-out(name) => { root.keep-out(name); }
-            let-in(i) => { root.let-in(i); }
-            flip-ahead => { root.flip-ahead(); }
-            choose-look(i) => { root.choose-look(i); }
-            look-for-update => { root.look-for-update(); }
-            agents: root.agents;
-            ready-agents: root.ready-agents;
-            open-agent(id) => { root.open-agent(id); }
-            add-agent(i) => { root.add-agent(i); }
-            }
-        }
-        if root.page == Page.agent: Arrive {
-            y: 46px;
-            height: parent.height - 48px;
-            AgentPage {
-                name <=> root.edit-name;
-                does <=> root.edit-does;
-                places <=> root.edit-places;
-                asks: root.edit-asks;
-                craft: root.edit-craft;
-                notes: root.edit-notes;
-                last: root.edit-last;
-                changed-by-hand => { root.agent-changed(); }
-                set-asks(on) => { root.edit-asks = on; root.set-agent-asks(on); }
-                change-note(i, line) => { root.change-note(i, line); }
-                forget-note(i) => { root.forget-note(i); }
-                forget-last => { root.forget-last(); }
-                delete => { root.delete-agent(); }
-            }
-        }
-
-        home := Rectangle {
-            property <bool> quiet: root.messages.length == 0;
-            visible: root.page == Page.home;
-            opacity: root.page == Page.home ? 1 : 0;
-            animate opacity { duration: Motion.smooth; easing: Motion.ease; }
-            y: 46px;
-            height: parent.height - 46px;
-            if home.quiet: Welcome {
-                y: 0;
-                height: composer.y - 118px;
-                mood: root.listening ? Mood.listening : Mood.resting;
-                voice: root.voice;
-                title: root.unconnected ? "Connect an AI to begin" : "What should we do?";
-            }
-            if home.quiet && root.unconnected: Connect {
-                x: 40px;
-                width: parent.width - 80px;
-                y: composer.y - 118px;
-                height: 108px;
-                pick(i) => { root.go-connect(i == 0 ? 1 : i == 1 ? 0 : 2); }
-            }
-            if home.quiet && !root.unconnected: Examples {
-                x: 40px;
-                width: parent.width - 80px;
-                y: composer.y - 118px;
-                height: 108px;
-                choose(words) => { root.words = words; composer.take-keyboard(); }
-            }
-            if !home.quiet: Talk {
-                y: 0;
-                height: composer.y - 4px;
-                messages: root.messages;
-                busy: root.busy;
-                step: root.step;
-                help(i) => { root.help(i); }
-            }
-            composer := Composer {
-                x: 36px;
-                width: parent.width - 72px;
-                y: parent.height - self.height - 28px;
-                height: self.preferred-height;
-                hint: home.quiet ? "Do anything" : "Tell it more";
-                listening: root.listening;
-                hearing: root.hearing;
-                voice: root.voice;
-                voice-note: root.voice-note;
-                busy: root.busy;
-                model-name: root.model-name;
-                effort-name: root.effort == 0 ? "Quick" : root.effort == 1 ? "Careful" : "Deep";
-                models: root.models;
-                model: root.model;
-                effort: root.effort;
-                send(words) => { root.send(words); }
-                listen => { root.listen(); }
-                stop => { root.stop(); }
-                leave => { root.leave(); }
-                choose-model(i) => { root.choose-model(i); }
-                choose-effort(i) => { root.choose-effort(i); }
-                agent-name: root.agent-name;
-                agent-stopped: root.agent-stopped;
-                agent-anew: root.agent-anew;
-                written(words) => { root.written(words); }
-                leave-agent => { root.choose-agent(0); }
-                set-anew(on) => { root.agent-anew = on; root.set-agent-anew(on); }
-            }
-            if root.suggested.length > 0: Suggested {
-                x: composer.x;
-                width: 340px;
-                y: composer.y - self.height - 8px;
-                agents: root.suggested;
-                choose(id) => { root.choose-agent(id); }
-            }
+        if root.question.title != "": Ask {
+            border-radius: 14px;
+            question: root.question;
+            answer(i) => { root.answer-question(i); }
+            close => { root.close-question(); }
         }
 
         if root.notice != "": Notice {

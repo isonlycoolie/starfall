@@ -1,5 +1,5 @@
 //! Carrying out one action.
-use super::{action::*, aim::Aim, consent::*, worker::*};
+use super::{action::*, aim::Aim, consent::*, team::Question, worker::*};
 use crate::feed::{cut, is_surface, middle, Control, Kind};
 use crate::hand::held;
 use crate::hand::person::{self, quiet};
@@ -47,6 +47,14 @@ impl Worker {
         self.follow();
         self.bring_forward()?;
         self.before = self.eye.latest();
+        let here = self.before.as_ref().filter(|r| r.window == self.window);
+        let out = here.and_then(|r| super::kept::page_listed(&r.controls)).or_else(|| match a {
+            Action::Type(text) | Action::Set(_, text) => super::kept::address_listed(text),
+            _ => None,
+        });
+        if let Some(out) = out {
+            return Err(super::kept::refusal(&out));
+        }
         match a {
             Action::Type(text) => self.type_text(text)?,
             Action::Key(combo) => {
@@ -202,7 +210,9 @@ impl Worker {
         let mut consent = self.team.consent.lock().unwrap();
         if !consent.allows(risk) {
             consent.ask_about(risk);
-            self.needs_yes = Some(format!("May I press {:?} in {:?}?", cut(&name, 60), cut(&title(self.window), 60)));
+            // The button by its own name, and then where it is.
+            let (name, place) = (cut(&name, 40), cut(&title(self.window), 60));
+            self.needs_yes = Some(Question::new(format!("Shall I press {name:?}?\nIn {place}"), risk.answers()));
             return Err("it needs their yes".into());
         }
         Ok(Some(risk))
