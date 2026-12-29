@@ -166,3 +166,92 @@ impl Home {
         self.refresh_box()
     }
     /// What stands in the small box, open or not.
+    fn refresh_box(&self) {
+        let b = &self.bubble;
+        let asks = self.asks.borrow().clone();
+        let note = self.app.get_voice_note();
+        let answered = self.answered.borrow();
+        let (said, quote) = match &asks {
+            Some(q) => q.text.trim().split_once('\n').unwrap_or((q.text.trim(), "")),
+            None if self.busy() || self.paused.get() => ("", ""),
+            None => (answered.as_str(), ""),
+        };
+        if b.get_said() != said {
+            let (lines, count) = if asks.is_none() { words_of(said) } else { Default::default() };
+            b.set_said_softly(lines);
+            b.set_said_count(count);
+            b.set_said(said.into())
+        }
+        b.set_quote(quote.trim().into());
+        let answers: Vec<SharedString> = asks.iter().flat_map(|q| &q.answers).map(SharedString::from).collect();
+        if b.get_answers().iter().ne(answers.iter().cloned()) {
+            b.set_answers(ModelRc::new(VecModel::from(answers)))
+        }
+        b.set_hint(match () {
+            _ if !note.is_empty() => note,
+            _ if asks.as_ref().is_some_and(|q| !q.answers.is_empty()) => "Or say what to change".into(),
+            _ if self.paused.get() => "What should it do instead?".into(),
+            _ if self.busy() || !said.is_empty() => "Tell it more".into(),
+            _ => "What should we do?".into(),
+        })
+    }
+
+    fn press_bubble(&self) {
+        if self.busy() {
+            self.stop()
+        } else if self.is_listening() {
+            self.stop_listening();
+            if self.paused.get() {
+                self.show_bubble()
+            } else {
+                self.open_box(true)
+            }
+        } else if self.paused.get() {
+            self.go_on()
+        } else {
+            self.open_box(true)
+        }
+    }
+    /// The answers beside the words, and those in the box.
+    fn answer(&self, i: usize) {
+        if self.paused.get() {
+            return if i == 0 { self.open_box(true) } else { self.go_on() };
+        }
+        self.answer_question(i)
+    }
+    pub fn answer_question(&self, i: usize) {
+        let answer = self.asks.borrow().as_ref().and_then(|q| q.answers.get(i).cloned());
+        if let Some(answer) = answer {
+            self.send(&answer)
+        }
+    }
+    /// `forward`: with the keyboard, also if the window did not have it.
+    pub fn open_box(&self, forward: bool) {
+        self.hush();
+        self.refresh_bubble();
+        self.appear();
+        self.bubble.set_box(true);
+        if let Some(w) = self.handle(Spot::Bubble).filter(|_| forward) {
+            window::bring_forward(w)
+        }
+        // It can be written in only once it is open.
+        Timer::single_shot(Duration::from_millis(1), || {
+            on_window(|h| {
+                if h.bubble.get_box() {
+                    h.bubble.invoke_take_keyboard()
+                }
+            })
+        })
+    }
+    fn shut_box(&self) {
+        self.bubble.set_box(false);
+        let short = self.asks.borrow().as_ref().map(|q| fits_with(&q.text, &q.answers));
+        if self.busy() || self.paused.get() || self.is_listening() || short == Some(true) {
+            self.show_bubble()
+        } else {
+            self.put_away()
+        }
+    }
+
+    /// One line of words, from the start of a job to its end. It never closes in between: the old words melt into the
+    /// new, and the line grows and shrinks with them.
