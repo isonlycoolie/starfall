@@ -308,3 +308,44 @@ impl Home {
         self.app.set_page(Page::Agents)
     }
     /// Goes on to something else, once it is clear what becomes of the draft.
+    pub fn leave_form(&self, then: fn(&Home)) {
+        if self.app.get_page() != Page::Agent || !self.is_changed() {
+            return then(self);
+        }
+        let was = self.draft.was.borrow().clone();
+        let (title, text) = if was.id == 0 {
+            ("Keep this new agent?".to_string(), "It is not saved yet.")
+        } else {
+            (format!("Save the changes to {}?", was.name), "Otherwise it stays as it was.")
+        };
+        let keep: Act = Box::new(move |h| {
+            if h.save_form(false) {
+                then(h)
+            }
+        });
+        self.question(&title, text, [("Don't save", Box::new(move |h| then(h))), ("Save", keep)])
+    }
+}
+
+fn missing(a: &Agent) -> String {
+    if a.ready.is_empty() && a.does.is_empty() { "Say what it does.".into() } else { String::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_one_word_that_nobody_has() {
+        assert_eq!(wrong_name("Orders", "", false), "");
+        assert!(wrong_name("", "", false).starts_with("Give"));
+        assert!(wrong_name("My orders", "", false).starts_with("One word"));
+        assert_eq!(wrong_name("Bank 2", "Bank 2", false), "");
+        assert!(wrong_name("Writer", "", true).contains("called Writer"));
+    }
+    #[test]
+    fn places_are_told_apart_by_commas() {
+        assert_eq!(parts(" Word, ,example.com,"), ["Word", "example.com"]);
+        assert!(missing(&Agent::default()).starts_with("Say") && missing(&Agent::from_ready(&READY[0])).is_empty());
+    }
+}
