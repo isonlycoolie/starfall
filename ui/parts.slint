@@ -380,3 +380,42 @@ export component Scroller inherits Rectangle {
         mouse-drag-pan-enabled: false;
         @children
     }
+    if root.bar && root.over > 1px: Rectangle {
+        x: parent.width - 12px;
+        width: 12px;
+        thumb := Rectangle {
+            x: 4px;
+            y: root.ends + 4px + (root.room - 8px - self.height) * (-root.at / root.over);
+            width: 4px;
+            height: root.long;
+            border-radius: 2px;
+            background: pull.has-hover || pull.pressed ? Theme.focus : Theme.pressed;
+            animate background { duration: Motion.quick; }
+        }
+        pull := TouchArea {
+            property <length> from;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    // Beside the bar it jumps there.
+                    if self.mouse-y < thumb.y || self.mouse-y > thumb.y + thumb.height {
+                        root.go((self.mouse-y - root.ends - 4px - thumb.height / 2) / (root.room - 8px - thumb.height));
+                    }
+                    self.from = self.mouse-y - thumb.y;
+                }
+            }
+            moved => { root.go((self.mouse-y - self.from - root.ends - 4px) / (root.room - 8px - thumb.height)); }
+        }
+    }
+    function go(share: float) { root.at = -root.over * clamp(share, 0, 1); }
+}
+
+// The sheet of a menu.
+export component Sheet inherits Rectangle {
+    background: Theme.menu;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shade;
+}
