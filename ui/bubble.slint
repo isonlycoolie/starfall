@@ -88,3 +88,98 @@ component Says inherits Rectangle {
     animate y { duration: root.line.gone ? 240ms : 340ms; easing: Motion.ease; }
     animate opacity { duration: root.line.gone ? 200ms : 340ms; easing: Motion.ease; }
     Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    inside := HorizontalLayout {
+        width: self.preferred-width;
+        padding-left: root.faced ? 46px : 17px;
+        padding-right: root.asks ? 7px : 17px;
+        spacing: root.asks ? 6px : 9px;
+        VerticalLayout {
+            alignment: center;
+            padding-right: root.asks ? 10px : 0px;
+            if !root.hears || root.hearing.length == 0: Written {
+                text: root.line.text;
+                time: root.line.time;
+                shines: root.line.kind == Telling.still || root.line.kind == Telling.tells;
+                ink: root.hears ? Theme.on-hears : Theme.on-tells;
+                edge: root.hears ? Theme.mark : Theme.writes;
+                font-size: 16px;
+                font-weight: 500;
+                letter-spacing: -0.08px;
+            }
+            if root.hears && root.hearing.length > 0: Hearing {
+                words: root.hearing;
+                ink: Theme.on-hears;
+                font-size: 16px;
+                font-weight: 500;
+                one-line: true;
+            }
+        }
+        for answer[i] in root.line.answers: VerticalLayout {
+            alignment: center;
+            Answer {
+                text: answer;
+                strong: i == root.line.answers.length - 1;
+                clicked => { root.answer(i); }
+            }
+        }
+        if root.line.leaves: VerticalLayout {
+            alignment: center;
+            padding-left: -1px;
+            padding-right: 3px;
+            Rectangle {
+                width: 28px;
+                height: 34px;
+                opacity: cross.has-hover ? 1 : 0.6;
+                accessible-role: button;
+                accessible-label: "Leave it here";
+                accessible-action-default => { root.leave(); }
+                Icon { source: Icons.close; width: 14px; height: 14px; tint: Theme.on-tells; }
+                cross := TouchArea { mouse-cursor: pointer; clicked => { root.leave(); } }
+            }
+        }
+        if root.line.kind == Telling.ends: VerticalLayout {
+            property <bool> shown;
+            alignment: center;
+            Timer { interval: max(1ms, root.line.time); running: !parent.shown; triggered => { parent.shown = true; } }
+            Words {
+                text: "Open";
+                color: Theme.on-tells;
+                font-size: 13.5px;
+                font-weight: 500;
+                opacity: parent.shown ? 0.75 : 0;
+                animate opacity { duration: 300ms; }
+                Rectangle { y: parent.height - 2px; height: 1px; background: Theme.on-tells; }
+            }
+        }
+    }
+}
+
+// What stays on the screen while starfall works or listens: its mark on a soft blue shape, and one line of words
+// under it that never closes between two of them. It opens into a small box when there is more to read or to write,
+// and can be put anywhere.
+export component Bubble inherits Window {
+    in property <Stance> stance;
+    in property <Mood> mood: Mood.resting;
+    in property <float> voice;
+    in property <bool> there;
+    in property <[Line]> lines;
+    // Whether the line of words is there at all, and whether it is the person's.
+    in property <bool> told;
+    in property <bool> yours;
+    in property <[string]> hearing;
+    // Whose face goes with the words: its look, or -1.
+    in property <int> look: -1;
+    in property <string> who;
+
+    // The small box: what it says, what there is to read with it, and the answers.
+    in-out property <bool> box;
+    in property <string> said;
+    in property <[[string]]> said-softly;
+    in property <int> said-count;
+    in property <string> quote-title;
+    in property <string> quote;
+    in property <[string]> answers;
+    in property <string> hint: "Tell it more";
+    in property <bool> listening;
+    in-out property <string> words <=> input.text;
+
