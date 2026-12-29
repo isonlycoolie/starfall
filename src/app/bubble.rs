@@ -255,3 +255,86 @@ impl Home {
 
     /// One line of words, from the start of a job to its end. It never closes in between: the old words melt into the
     /// new, and the line grows and shrinks with them.
+    fn tell(&self, line: Line) {
+        let (b, all) = (&self.bubble, &self.pod.lines);
+        let first = !b.get_told();
+        if first {
+            all.set_vec(vec![])
+        }
+        for (i, old) in all.iter().enumerate().filter(|(_, l)| !l.gone).collect::<Vec<_>>() {
+            if old.kind == line.kind && old.text == line.text && old.answers.iter().eq(line.answers.iter()) {
+                return;
+            }
+            all.set_row_data(i, Line { gone: true, ..old })
+        }
+        b.set_yours(line.kind == Telling::Hears);
+        all.push(Line { first, gone: false, ..line });
+        b.set_told(true);
+        self.pod.clear.start(TimerMode::SingleShot, MELTED, || on_window(|h| h.sweep()))
+    }
+    fn sweep(&self) {
+        let all = &self.pod.lines;
+        if !self.bubble.get_told() {
+            return all.set_vec(vec![]);
+        }
+        for i in (0..all.row_count()).rev() {
+            if all.row_data(i).is_some_and(|l| l.gone) {
+                all.remove(i);
+            }
+        }
+    }
+    fn hush(&self) {
+        self.be_quiet();
+        self.bubble.set_told(false);
+        self.pod.clear.start(TimerMode::SingleShot, CLOSED, || on_window(|h| h.sweep()))
+    }
+    /// Nothing more of what it was telling.
+    fn be_quiet(&self) {
+        self.pod.next.stop();
+        self.pod.phrases.borrow_mut().clear();
+        self.pod.waiting.take();
+    }
+
+    /// What it is at, with the quiet shine, until there is something new to say.
+    pub fn tell_still(&self, words: &str) {
+        self.be_quiet();
+        self.tell(told(Telling::Still, words))
+    }
+    /// Something new, written a phrase at a time. What it is telling can be read first; of what comes meanwhile only
+    /// the newest counts.
+    pub fn tell_step(&self, words: &str) {
+        if self.bubble.get_box() || self.is_hearing() {
+            return;
+        }
+        if self.pod.next.running() {
+            *self.pod.waiting.borrow_mut() = Some(words.into())
+        } else {
+            *self.pod.phrases.borrow_mut() = phrases(words).into();
+            self.next_phrase()
+        }
+    }
+    fn next_phrase(&self) {
+        let p = &self.pod;
+        if p.phrases.borrow().is_empty() {
+            let Some(newer) = p.waiting.take() else { return };
+            *p.phrases.borrow_mut() = phrases(&newer).into()
+        }
+        let Some(phrase) = p.phrases.borrow_mut().pop_front() else { return };
+        let (writes, last) = (time(&phrase), p.phrases.borrow().is_empty());
+        self.tell(Line { time: writes.as_millis() as i64, ..told(Telling::Tells, &phrase) });
+        p.next.start(TimerMode::SingleShot, writes + if last { LAST } else { REST }, || on_window(|h| h.next_phrase()))
+    }
+    /// The words of the person, as they are heard.
+    pub fn tell_heard(&self) {
+        if self.pod.there.get() && !self.bubble.get_box() {
+            self.be_quiet();
+            self.tell(told(Telling::Hears, "Listening"))
+        }
+    }
+    pub fn tell_stopped(&self) {
+        self.be_quiet();
+        let (done, all) = self.how_far.get();
+        let text = if all > 1 { format!("Stopped at step {} of {all}", (done + 1).min(all)) } else { "Stopped".into() };
+        let answers = strings(&["Change", "Go on"]);
+        self.tell(Line { answers, leaves: true, ..told(Telling::Asks, &text) })
+    }
