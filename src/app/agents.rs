@@ -1,16 +1,13 @@
-//! The person's agents in the window: called with @, chosen, shown and changed in settings.
+//! The person's agents at work: called with @, chosen for the next words, and what they keep and learn.
 use super::home::{on_window, Home};
-use super::{AgentRow, Page};
-use crate::agents::{Agent, Agents, READY};
+use super::{AgentRow, Example};
+use crate::agents::{Agent, Agents, Idea, READY};
 use crate::brain::{Kind, Trouble};
 use crate::crew::Role;
-use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ModelRc, SharedString, VecModel};
 use std::cell::{Cell, OnceCell, RefCell};
-use std::time::Duration;
 
-/// Someone who writes is not saved letter by letter.
-const PAUSE: Duration = Duration::from_millis(600);
-
+/// The one line that comes back with the answer.
 const KEPT: &str = "Remembered: ";
 
 #[derive(Default)]
@@ -26,95 +23,119 @@ pub struct Helpers {
     working: Cell<u64>,
     /// What was kept during the job, to say so with the answer.
     learned: RefCell<Vec<String>>,
-    /// The one whose page is open.
-    shown: Cell<u64>,
-    saving: Timer,
+    calling: RefCell<Option<Calling>>,
+    /// What stands in the composer, and where one writes in it.
+    written: RefCell<(String, usize)>,
 }
 
-fn strings(all: &[String]) -> ModelRc<SharedString> {
+/// "@re" is being written: who that may be, and which of them the arrows are at.
+struct Calling {
+    from: usize,
+    to: usize,
+    /// One past the last is a new one.
+    like: Vec<u64>,
+    /// The name it would have.
+    name: String,
+    at: usize,
+}
+
+pub fn strings(all: &[String]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(all.iter().map(SharedString::from).collect::<Vec<_>>()))
 }
 
-/// What there is to say about it in one line.
-fn about(a: &Agent) -> String {
-    let own = a.does.lines().next().unwrap_or_default().trim();
-    let line = a.craft().map_or(own, |r| r.about);
-    let knows = match a.notes.len() {
-        0 => String::new(),
-        1 => "learned 1 thing".into(),
-        n => format!("learned {n} things"),
-    };
-    [line, &knows].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
-}
-
 fn row(a: &Agent) -> AgentRow {
-    let first = a.name.chars().next().unwrap_or('A').to_uppercase().to_string();
-    AgentRow { id: a.id as i32, name: a.name.as_str().into(), first: first.into(), about: about(a).into() }
+    AgentRow { id: a.id as i32, name: a.name.as_str().into(), look: a.look as i32, learned: a.notes.len() as i32 }
 }
-
 fn rows(all: Vec<&Agent>) -> ModelRc<AgentRow> {
     ModelRc::new(VecModel::from(all.into_iter().map(row).collect::<Vec<_>>()))
 }
 
+/// The "@re" that ends where one writes: where it begins, and what stands after the "@".
+fn call_at(words: &str, at: usize) -> Option<(usize, &str)> {
+    let before = words.get(..at)?;
+    let from = before.rfind('@')?;
+    let name = &before[from + 1..];
+    let begins = before[..from].chars().next_back().is_none_or(char::is_whitespace);
+    (begins && !name.contains(char::is_whitespace)).then_some((from, name))
+}
+fn capital(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
 impl Home {
-    fn agents(&self) -> &RefCell<Agents> {
+    pub fn agents(&self) -> &RefCell<Agents> {
         self.helpers.kept.get_or_init(|| RefCell::new(Agents::load()))
     }
     pub fn connect_agents(&self) {
         let app = &self.app;
-        app.on_written(|words| on_window(move |h| h.suggest(&words)));
+        app.on_written(|words, at| on_window(move |h| h.written(&words, at as usize)));
+        app.on_call(|| on_window(|h| h.call()));
+        app.on_call_move(|by| {
+            on_window(move |h| {
+                if let Some(c) = &mut *h.helpers.calling.borrow_mut() {
+                    let all = c.like.len() as i32 + 1;
+                    c.at = (c.at as i32 + by).rem_euclid(all) as usize;
+                    h.app.set_cast_at(c.at as i32)
+                }
+            })
+        });
+        app.on_call_over(|i| {
+            on_window(move |h| {
+                if let Some(c) = &mut *h.helpers.calling.borrow_mut() {
+                    c.at = i as usize;
+                    h.app.set_cast_at(i)
+                }
+            })
+        });
+        app.on_call_take(|| on_window(|h| h.call_take()));
+        app.on_call_drop(|| on_window(|h| h.call_drop()));
         app.on_choose_agent(|id| {
             on_window(move |h| {
+                h.take_out_call();
                 h.choose_agent(id as u64);
-                h.app.set_words("".into());
                 h.app.invoke_take_keyboard()
             })
         });
-        app.on_set_agent_anew(|anew| on_window(move |h| h.helpers.anew.set(anew)));
-        app.on_open_agent(|id| on_window(move |h| h.show_agent(id as u64)));
-        app.on_add_agent(|ready| on_window(move |h| h.add_agent(ready as usize)));
-        app.on_agent_changed(|| on_window(|h| h.take_fields()));
-        app.on_set_agent_asks(|on| on_window(move |h| h.change_agent(|a| a.asks = on)));
-        app.on_change_note(|i, line| {
+        app.on_set_agent_anew(|anew| {
             on_window(move |h| {
-                h.change_agent(|a| {
-                    if let Some(n) = a.notes.get_mut(i as usize) {
-                        *n = line.trim().into()
-                    }
-                })
+                h.helpers.anew.set(anew);
+                h.app.set_agent_anew(anew);
+                h.app.invoke_take_keyboard()
             })
         });
-        app.on_forget_note(|i| {
-            on_window(move |h| {
-                h.change_agent(|a| {
-                    if (i as usize) < a.notes.len() {
-                        a.notes.remove(i as usize);
-                    }
-                });
-                h.show_agent(h.helpers.shown.get())
-            })
-        });
-        app.on_forget_last(|| {
-            on_window(|h| {
-                h.change_agent(|a| a.last.clear());
-                h.show_agent(h.helpers.shown.get())
-            })
-        });
-        app.on_delete_agent(|| on_window(|h| h.delete_agent()));
-        let ready: Vec<String> =
-            std::iter::once("Empty").chain(READY.iter().map(|r| r.name)).map(String::from).collect();
-        app.set_ready_agents(strings(&ready))
+        app.on_show_agents(|| on_window(|h| h.open_agents()));
+        self.connect_form()
     }
 
-    /// "@re" shows who that may be.
-    fn suggest(&self, words: &str) {
-        let list = if words.starts_with('@') && !self.busy() {
-            rows(self.agents().borrow().like(words))
-        } else {
-            Default::default()
-        };
-        self.app.set_suggested(list)
+    /// Something else stands in the composer now.
+    fn written(&self, words: &str, at: usize) {
+        *self.helpers.written.borrow_mut() = (words.into(), at);
+        self.suggest()
     }
+    fn suggest(&self) {
+        let h = &self.helpers;
+        let written = h.written.borrow().clone();
+        let call = call_at(&written.0, written.1).filter(|_| !self.busy() && !self.flying.get());
+        let Some((from, name)) = call else { return self.call_drop() };
+        let agents = self.agents().borrow();
+        let like = agents.like(name);
+        let ids: Vec<u64> = like.iter().map(|a| a.id).collect();
+        let mut calling = h.calling.borrow_mut();
+        // The arrows stay where they are while nothing changes.
+        let at = calling.as_ref().filter(|c| c.like == ids && c.to - c.from == name.len() + 1).map_or(0, |c| c.at);
+        let new = if ids.is_empty() { capital(name) } else { String::new() };
+        self.app.set_cast_new(if new.is_empty() { "New agent".into() } else { format!("Create {new}").into() });
+        self.app.set_cast(rows(like));
+        self.app.set_cast_at(at as i32);
+        self.app.set_calling(true);
+        *calling = Some(Calling { from, to: written.1, like: ids, name: new, at })
+    }
+    fn call_drop(&self) {
+        self.helpers.calling.take();
+        self.app.set_calling(false)
+    }
+    /// The button does what "@" does, and takes it away again.
     pub fn choose_agent(&self, id: u64) {
         let h = &self.helpers;
         if h.chosen.replace(id) != id {
