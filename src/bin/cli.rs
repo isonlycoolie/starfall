@@ -80,7 +80,7 @@ fn go(mut args: Vec<String>) {
     let (outcome, r) = session.ask(&args.join(" "), "", role.as_ref());
     match outcome {
         Outcome::Done(x) => println!("\n{x}"),
-        Outcome::Asks(x) => println!("\nIt asks: {x}"),
+        Outcome::Asks(x) => println!("\nIt asks: {} {:?}", x.text, x.answers),
         Outcome::Failed(x) => println!("\nIt failed: {x}"),
         Outcome::Stopped => println!("\nStopped."),
     }
