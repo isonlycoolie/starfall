@@ -2,8 +2,10 @@ import { Motion, Theme } from "theme.slint";
 import { Choice, Field, Fixes, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
 import { Dropdown, Item } from "dropdown.slint";
 import { Services } from "services.slint";
-import { Card, Row, Rule, Title } from "cards.slint";
-import { AgentList, AgentRow } from "agents.slint";
+import { Card, Lit, Row, Rule, Title, Wide } from "cards.slint";
+import { AgentRow } from "agents.slint";
+import { Head } from "doll.slint";
+import { Orb } from "logo.slint";
 
 export struct Connection {
     name: string,
@@ -15,13 +17,14 @@ export struct Connection {
 }
 
 // An AI to think with. The dot says whether it is there.
-component Source inherits Rectangle {
+component Source inherits Lit {
     in property <image> icon;
     in property <bool> plain: true;
     in property <Connection> source;
     in property <bool> chosen;
     callback clicked;
     height: 60px;
+    lit: touch.has-hover;
     accessible-role: radio-button;
     accessible-label: root.source.name;
     accessible-checked: root.chosen;
@@ -37,8 +40,8 @@ component Source inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            spacing: 3px;
-            Words { text: root.source.name; color: root.chosen || touch.has-hover ? Theme.ink : Theme.soft; }
+            spacing: 2px;
+            Words { text: root.source.name; }
             HorizontalLayout {
                 spacing: 7px;
                 VerticalLayout {
@@ -66,7 +69,7 @@ component Source inherits Rectangle {
                 width: 18px;
                 height: 18px;
                 border-radius: 9px;
-                border-width: root.chosen ? 5.5px : 1.5px;
+                border-width: root.chosen ? 5px : 1px;
                 border-color: root.chosen ? Theme.ink : Theme.focus;
                 animate border-width, border-color { duration: Motion.smooth; easing: Motion.ease; }
             }
@@ -75,7 +78,9 @@ component Source inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-export component Settings inherits Rectangle {
+component Knows inherits Words { color: Theme.faint; font-size: 12.5px; }
+
+export component Settings inherits Wide {
     in property <int> plan;
     in property <[Connection]> connections;
     // More than one account for the chosen AI: which one to use, or whichever is signed in.
@@ -88,8 +93,12 @@ export component Settings inherits Rectangle {
     in property <bool> star;
     in property <bool> pictures;
     in property <bool> admin;
-    // Programs starfall never touches.
-    in property <[string]> kept-out;
+    // How many apps and websites starfall never touches.
+    in property <int> apart;
+    in property <bool> sound;
+    in property <bool> keeps;
+    // How many conversations are kept.
+    in property <int> past;
     /// Only Windows keeps programs from reaching windows that run as administrator.
     in property <bool> lifts: true;
     in property <bool> ahead;
@@ -111,9 +120,11 @@ export component Settings inherits Rectangle {
     in property <bool> api-wrong;
     in property <bool> api-busy;
     in property <[AgentRow]> agents;
-    in property <[string]> ready-agents;
-    callback open-agent(int);
-    callback add-agent(int);
+    callback open-agents;
+    callback open-apart;
+    callback flip-sound;
+    callback flip-keeps;
+    callback forget-past;
     callback choose-plan(int);
     callback connection-action(int, int);
     callback choose-account(int);
@@ -128,26 +139,13 @@ export component Settings inherits Rectangle {
     callback flip-star;
     callback flip-pictures;
     callback flip-admin;
-    callback keep-out(string);
-    callback let-in(int);
     callback flip-ahead;
     callback choose-look(int);
 
     property <bool> custom: root.service == Services.all.length - 1;
     property <bool> local: root.service == Services.all.length - 2 || root.service == Services.all.length - 3;
 
-    Flickable {
-        content-height: page.preferred-height;
-        page := VerticalLayout {
-            width: parent.width;
-            alignment: start;
-            padding-left: 80px;
-            padding-right: 80px;
-            padding-top: 4px;
-            padding-bottom: 32px;
-            spacing: 10px;
-            Words { text: "Settings"; font-size: Theme.title; font-weight: 500; }
-            Rectangle { height: 6px; }
+    Words { text: "Settings"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
 
             Title { text: "Your AI"; }
             Card {
