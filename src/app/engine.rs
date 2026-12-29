@@ -13,10 +13,11 @@ use std::time::Duration;
 const GLIDE: Duration = Duration::from_millis(12);
 
 enum Order {
-    /// Its number, the words, and which of their agents does it.
-    Ask(usize, String, Option<Role>),
+    /// Its number, the words, what else the AI must know about them, and which of their agents does it.
+    Ask(usize, String, &'static str, Option<Role>),
     Ahead(String),
-    StartOver,
+    /// Another conversation: what was asked and answered in it before.
+    Turn(Vec<(String, String)>),
     /// Also if nothing about it changed: the person did something to make it work.
     Use(Choice, bool),
 }
@@ -54,9 +55,9 @@ impl Engine {
         std::thread::spawn(move || work(orders, choice, theirs, counts, tell, on_move));
         Engine { orders: send, mail, wanted }
     }
-    pub fn ask(&self, number: usize, words: String, role: Option<Role>) {
+    pub fn ask(&self, number: usize, words: String, about: &'static str, role: Option<Role>) {
         self.wanted.store(number, SeqCst);
-        let _ = self.orders.send(Order::Ask(number, words, role));
+        let _ = self.orders.send(Order::Ask(number, words, about, role));
     }
     /// They do not want it any more, also if it has not begun.
     pub fn forget(&self) {
@@ -76,7 +77,11 @@ impl Engine {
     }
     /// Forgets the conversation.
     pub fn start_over(&self) {
-        let _ = self.orders.send(Order::StartOver);
+        self.turn_to(vec![])
+    }
+    /// Goes on with one from before.
+    pub fn turn_to(&self, past: Vec<(String, String)>) {
+        let _ = self.orders.send(Order::Turn(past));
     }
     pub fn choose(&self, choice: Choice) {
         let _ = self.orders.send(Order::Use(choice, false));
@@ -162,7 +167,7 @@ impl Work {
         self.fresh = true;
         let _ = safely(|| self.begin());
     }
-    fn ask(&mut self, words: &str) -> (Outcome, Report) {
+    fn ask(&mut self, words: &str, about: &str) -> (Outcome, Report) {
         if self.session.is_none() {
             self.pool.look_again();
             self.fresh = true;
@@ -171,7 +176,7 @@ impl Work {
             }
         }
         journal::write(&format!("job  {}", journal::told(words)));
-        let earlier = if self.fresh { recall(&self.past) } else { String::new() };
+        let earlier = format!("{}{about}", if self.fresh { recall(&self.past) } else { String::new() });
         let Some(session) = &mut self.session else { return (Outcome::Stopped, Report::default()) };
         let ended = session.ask(words, &earlier, self.role.as_ref());
         let r = &ended.1;
@@ -188,10 +193,10 @@ impl Work {
         ended
     }
     /// Until there is nothing more to answer.
-    fn answer(&mut self, words: String) -> (Outcome, Report) {
+    fn answer(&mut self, words: String, mut about: &str) -> (Outcome, Report) {
         let (mut asking, mut again) = (words.clone(), true);
         let ended = loop {
-            let ended = self.ask(&asking);
+            let ended = self.ask(&asking, about);
             // It ended while it waited for us, before anything was done. A new one is as good.
             let died = matches!(&ended.0, Outcome::Failed(t) if t.kind == Kind::Gone) && ended.1.actions == 0;
             if died && std::mem::take(&mut again) {
@@ -207,10 +212,11 @@ impl Work {
             if late.is_empty() || matches!(ended.0, Outcome::Stopped) {
                 break ended;
             }
-            asking = late.join("\n")
+            (asking, about) = (late.join("\n"), "")
         };
         let said = match &ended.0 {
-            Outcome::Done(x) | Outcome::Asks(x) => x.clone(),
+            Outcome::Done(x) => x.clone(),
+            Outcome::Asks(q) => q.text.clone(),
             Outcome::Failed(t) => t.sentence(),
             Outcome::Stopped => "(they stopped you)".into(),
         };
@@ -220,11 +226,11 @@ impl Work {
     fn take(&mut self, order: Order) {
         match order {
             Order::Ask(number, ..) if number != self.wanted.load(SeqCst) => {}
-            Order::Ask(number, words, role) => {
+            Order::Ask(number, words, about, role) => {
                 self.role = role;
                 self.asked.store(number, SeqCst);
                 (self.tell)(News::Begun(number));
-                let (outcome, report) = safely(|| self.answer(words)).unwrap_or_else(|t| {
+                let (outcome, report) = safely(|| self.answer(words, about)).unwrap_or_else(|t| {
                     // Nothing of it is trusted any more. Dropping it lets go of the mouse.
                     let _ = safely(|| self.session = None);
                     person::acting(false);
@@ -237,8 +243,8 @@ impl Work {
                     self.prepare()
                 }
             }
-            Order::StartOver => {
-                self.past.clear();
+            Order::Turn(past) => {
+                self.past = past;
                 self.prepare()
             }
             Order::Use(choice, again) => {
