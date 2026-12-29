@@ -549,169 +549,44 @@ export component App inherits Window {
                 }
                 if root.calling: Cast {
                     x: composer.x;
+                    width: composer.width;
+                    y: composer.y - self.height - 8px;
+                    agents: root.cast;
+                    new: root.cast-new;
+                    at: root.cast-at;
+                    choose(id) => { root.choose-agent(id); }
+                    over(i) => { root.call-over(i); }
+                    add => { root.call-take(); }
+                }
+            }
+
+            if root.toast.text != "": Toast {
+                x: (parent.width - self.width) / 2;
+                y: root.page == Page.home ? parent.height - 214px : 54px;
+                width: self.preferred-width;
+                note: root.toast;
+                press => { root.press-toast(); }
             }
         }
 
-        if root.page == Page.hello: Hello {
-            y: 46px;
-            height: parent.height - 80px;
-            ai: root.ai;
-            ai-note: root.ai-note;
-            wanted: root.wanted;
-            allowed: root.allowed;
-            agree => { root.agree(); }
-            asked: root.asked;
-            allow(i) => { root.allow(i); }
-            reopen => { root.reopen(); }
+        if root.adding: AddApart {
+            border-radius: 14px;
+            found: root.apart-found;
+            looking: root.apart-looking;
+            own <=> root.apart-own;
+            name <=> root.apart-name;
+            find(words) => { root.apart-find(words); }
+            put(name) => { root.apart-put(name); }
+            take-first => { root.apart-first(); }
+            to-own => { root.apart-to-own(); }
+            choose-file => { root.apart-file(); }
+            done => { root.apart-done(); }
         }
-        if root.page == Page.settings: Arrive {
-            y: 46px;
-            height: parent.height - 48px;
-            Settings {
-            plan: root.plan;
-            connections: root.connections;
-            accounts: root.accounts;
-            account: root.account;
-            account-text: root.account-text;
-            effort: root.effort;
-            star: root.star;
-            pictures: root.pictures;
-            admin: root.admin;
-            kept-out: root.kept-out;
-            lifts: root.lifts;
-            ahead: root.ahead;
-            shortcut: root.shortcut;
-            version: root.version;
-            voice-says: root.voice-says;
-            voice-fixes: root.voice-fixes;
-            voice-help(i) => { root.voice-help(i); }
-            version-says: root.version-says;
-            address <=> root.address;
-            key <=> root.key;
-            api-model <=> root.api-model;
-            service: root.service;
-            connected: root.connected;
-            api-models: root.api-models;
-            api-chosen: root.api-chosen;
-            api-listed: root.api-listed;
-            api-says: root.api-says;
-            api-wrong: root.api-wrong;
-            api-busy: root.api-busy;
-            choose-plan(i) => { root.choose-plan(i); }
-            connection-action(i, n) => { root.connection-action(i, n); }
-            choose-account(i) => { root.choose-account(i); }
-            choose-effort(i) => { root.choose-effort(i); }
-            choose-service(i) => { root.choose-service(i); }
-            choose-api-model(i) => { root.choose-api-model(i); }
-            search-models(words) => { root.search-models(words); }
-            get-key => { root.get-key(); }
-            connect(a, k, m) => { root.connect(a, k, m); }
-            flip-star => { root.flip-star(); }
-            flip-pictures => { root.flip-pictures(); }
-            flip-admin => { root.flip-admin(); }
-            keep-out(name) => { root.keep-out(name); }
-            let-in(i) => { root.let-in(i); }
-            flip-ahead => { root.flip-ahead(); }
-            choose-look(i) => { root.choose-look(i); }
-            look-for-update => { root.look-for-update(); }
-            agents: root.agents;
-            ready-agents: root.ready-agents;
-            open-agent(id) => { root.open-agent(id); }
-            add-agent(i) => { root.add-agent(i); }
-            }
-        }
-        if root.page == Page.agent: Arrive {
-            y: 46px;
-            height: parent.height - 48px;
-            AgentPage {
-                name <=> root.edit-name;
-                does <=> root.edit-does;
-                places <=> root.edit-places;
-                asks: root.edit-asks;
-                craft: root.edit-craft;
-                notes: root.edit-notes;
-                last: root.edit-last;
-                changed-by-hand => { root.agent-changed(); }
-                set-asks(on) => { root.edit-asks = on; root.set-agent-asks(on); }
-                change-note(i, line) => { root.change-note(i, line); }
-                forget-note(i) => { root.forget-note(i); }
-                forget-last => { root.forget-last(); }
-                delete => { root.delete-agent(); }
-            }
-        }
-
-        home := Rectangle {
-            property <bool> quiet: root.messages.length == 0;
-            visible: root.page == Page.home;
-            opacity: root.page == Page.home ? 1 : 0;
-            animate opacity { duration: Motion.smooth; easing: Motion.ease; }
-            y: 46px;
-            height: parent.height - 46px;
-            if home.quiet: Welcome {
-                y: 0;
-                height: composer.y - 118px;
-                mood: root.listening ? Mood.listening : Mood.resting;
-                voice: root.voice;
-                title: root.unconnected ? "Connect an AI to begin" : "What should we do?";
-            }
-            if home.quiet && root.unconnected: Connect {
-                x: 40px;
-                width: parent.width - 80px;
-                y: composer.y - 118px;
-                height: 108px;
-                pick(i) => { root.go-connect(i == 0 ? 1 : i == 1 ? 0 : 2); }
-            }
-            if home.quiet && !root.unconnected: Examples {
-                x: 40px;
-                width: parent.width - 80px;
-                y: composer.y - 118px;
-                height: 108px;
-                choose(words) => { root.words = words; composer.take-keyboard(); }
-            }
-            if !home.quiet: Talk {
-                y: 0;
-                height: composer.y - 4px;
-                messages: root.messages;
-                busy: root.busy;
-                step: root.step;
-                help(i) => { root.help(i); }
-            }
-            composer := Composer {
-                x: 36px;
-                width: parent.width - 72px;
-                y: parent.height - self.height - 28px;
-                height: self.preferred-height;
-                hint: home.quiet ? "Do anything" : "Tell it more";
-                listening: root.listening;
-                hearing: root.hearing;
-                voice: root.voice;
-                voice-note: root.voice-note;
-                busy: root.busy;
-                model-name: root.model-name;
-                effort-name: root.effort == 0 ? "Quick" : root.effort == 1 ? "Careful" : "Deep";
-                models: root.models;
-                model: root.model;
-                effort: root.effort;
-                send(words) => { root.send(words); }
-                listen => { root.listen(); }
-                stop => { root.stop(); }
-                leave => { root.leave(); }
-                choose-model(i) => { root.choose-model(i); }
-                choose-effort(i) => { root.choose-effort(i); }
-                agent-name: root.agent-name;
-                agent-stopped: root.agent-stopped;
-                agent-anew: root.agent-anew;
-                written(words) => { root.written(words); }
-                leave-agent => { root.choose-agent(0); }
-                set-anew(on) => { root.agent-anew = on; root.set-agent-anew(on); }
-            }
-            if root.suggested.length > 0: Suggested {
-                x: composer.x;
-                width: 340px;
-                y: composer.y - self.height - 8px;
-                agents: root.suggested;
-                choose(id) => { root.choose-agent(id); }
-            }
+        if root.question.title != "": Ask {
+            border-radius: 14px;
+            question: root.question;
+            answer(i) => { root.answer-question(i); }
+            close => { root.close-question(); }
         }
 
         if root.notice != "": Notice {
