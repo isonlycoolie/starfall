@@ -41,14 +41,15 @@ export global Theme {
     out property <color> veil: root.dark ? #00000080 : #00000033;
     out property <color> shade: root.dark ? #00000099 : #00000038;
 
-    // What starfall says under its bubble is dark, what the person says is light. In the dark it is the other way round.
-    out property <color> tells: root.dark ? #ececec : #0d0d0d;
-    out property <color> on-tells: root.dark ? #141414 : #ffffff;
-    out property <color> hears: root.dark ? #303030 : #ffffff;
-    out property <color> on-hears: root.dark ? #ececec : #0d0d0d;
-    out property <color> hears-edge: root.dark ? #4a4a4a : #dedede;
+    // What starfall says under its bubble is white on black, what the person says is black on white.
+    // It means who speaks, so it is the same in the light and in the dark.
+    out property <color> tells: #0d0d0d;
+    out property <color> on-tells: #ffffff;
+    out property <color> hears: #ffffff;
+    out property <color> on-hears: #0d0d0d;
+    out property <color> hears-edge: #dedede;
     // The edge along which its words are written.
-    out property <color> writes: root.dark ? #2f6bff : #8db2ff;
+    out property <color> writes: #8db2ff;
 
     out property <string> font: "Inter";
     out property <length> title: 23px;

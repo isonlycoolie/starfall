@@ -42,7 +42,11 @@ fn file_name(title: &str) -> String {
     let fits = |c: &char| !c.is_control() && !"\\/:*?\"<>|…".contains(*c);
     let name: String = title.chars().filter(fits).take(60).collect();
     let name = name.trim().trim_end_matches('.');
-    if name.is_empty() { "starfall".into() } else { name.into() }
+    if name.is_empty() {
+        "starfall".into()
+    } else {
+        name.into()
+    }
 }
 
 impl Home {
@@ -90,7 +94,9 @@ impl Home {
             1 => drop(std::thread::spawn(move || {
                 let Some(place) = choose_place(&file_name(&first)) else { return };
                 let kept = std::fs::write(place, text.replace('\n', if cfg!(windows) { "\r\n" } else { "\n" }));
-                on_window(move |h| h.toast(if kept.is_ok() { "The file is saved" } else { "It could not be saved there" }))
+                on_window(move |h| {
+                    h.toast(if kept.is_ok() { "The file is saved" } else { "It could not be saved there" })
+                })
             })),
             _ => {
                 let (about, body) = (in_address(&first), in_address(&text));

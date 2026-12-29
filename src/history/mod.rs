@@ -144,9 +144,7 @@ impl History {
         self.all.iter().filter(|p| words.is_empty() || p.holds(&words)).collect()
     }
     fn to_json(&self) -> Value {
-        let line = |s: &Said| {
-            json!({ "mine": s.mine, "text": s.text, "note": s.note, "who": s.who, "look": s.look, "liked": s.liked })
-        };
+        let line = |s: &Said| json!({ "mine": s.mine, "text": s.text, "note": s.note, "who": s.who, "look": s.look, "liked": s.liked });
         let one = |p: &Past| {
             let said: Vec<Value> = p.said.iter().map(line).collect();
             json!({ "id": p.id, "title": p.title, "agent": p.agent, "at": p.at, "said": said })

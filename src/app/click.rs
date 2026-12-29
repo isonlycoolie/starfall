@@ -27,7 +27,8 @@ fn samples() -> Vec<f32> {
             let through = b * (noise - x[1]) - a1 * y[0] - a2 * y[1];
             (x, y) = ([noise, x[0]], [through, y[0]]);
             turn += TAU * 420.0 * (170.0f32 / 420.0).powf((t / 0.05).min(1.0)) / rate;
-            let low = if t < 0.002 { 0.8 * t / 0.002 } else { 0.8 * (0.001f32 / 0.8).powf(((t - 0.002) / 0.068).min(1.0)) };
+            let low =
+                if t < 0.002 { 0.8 * t / 0.002 } else { 0.8 * (0.001f32 / 0.8).powf(((t - 0.002) / 0.068).min(1.0)) };
             LOUD * (through + low * turn.sin())
         })
         .collect()

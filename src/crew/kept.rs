@@ -25,7 +25,11 @@ pub fn site_of(words: &str) -> String {
     let name = name.strip_prefix("www.").unwrap_or(name);
     let part = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '-');
     let fits = name.contains('.') && name.split('.').all(part) && name.chars().any(char::is_alphabetic);
-    if fits { name.into() } else { String::new() }
+    if fits {
+        name.into()
+    } else {
+        String::new()
+    }
 }
 
 /// The website on the list this address belongs to: itself, or a part of it such as mail.example.com.

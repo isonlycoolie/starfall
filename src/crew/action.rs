@@ -373,7 +373,10 @@ mod tests {
     fn a_question_may_bring_its_answers() {
         let asks = |q: &str, a: &[&str]| Ask(q.into(), a.iter().map(|a| a.to_string()).collect());
         assert_eq!(read(r#"ask "Which one?""#), asks("Which one?", &[]));
-        assert_eq!(read(r#"ask "Send it?\nHello" "Don't send" "Send it""#), asks("Send it?\nHello", &["Don't send", "Send it"]));
+        assert_eq!(
+            read(r#"ask "Send it?\nHello" "Don't send" "Send it""#),
+            asks("Send it?\nHello", &["Don't send", "Send it"])
+        );
         assert_eq!(read(r#"ask "Send it?" ["No", "Yes"]"#), asks("Send it?", &["No", "Yes"]));
         assert_eq!(read(r#"ask "Is "Pro" right?""#), asks("Is \"Pro\" right?", &[]));
     }
