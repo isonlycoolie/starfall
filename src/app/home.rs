@@ -1,23 +1,29 @@
 //! Puts the parts together: what the person does, and what they see.
 use super::agents::Helpers;
-use super::companion::Spoken;
+use super::apart::Aparts;
+use super::bubble::Pod;
 use super::connect::{Connecting, Health};
 use super::drawing;
 use super::engine::{Engine, News};
+use super::form::Draft;
 use super::helping::Helping;
 use super::listening::Listening;
+use super::over::Over;
 use super::own_key::OwnKey;
+use super::past::Before;
 use super::permissions::are_missing;
 use super::settings::{Settings, PLANS};
+use super::shape::give_to;
 use super::star::Star;
+use super::telling::{time, took};
 use super::updating::Updating;
-use super::{App, Companion, Message, Page, Tray};
+use super::{words_of, App, Beat, Bubble, Message, Page, Still, Tray};
 use crate::brain::{program, Kind, Trouble};
-use crate::crew::{Outcome, Report};
+use crate::crew::{Outcome, Question, Report};
 use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
 use crate::machine::{own_window as window, replace, shortcut};
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
@@ -39,21 +45,40 @@ const STUCK: Duration = Duration::from_secs(25);
 /// Until our window is looked for again.
 const SOON: Duration = Duration::from_millis(50);
 
+/// Between two pictures of what sways at rest.
+const BEAT: Duration = Duration::from_millis(33);
+
+/// What the AI is told with a job that goes on, or that another one takes the place of.
+const GO_ON: &str = "\nTHEY HAD STOPPED YOU in the middle of this job, and now they want it finished. Look first at what is there already, and go on from there: do nothing twice.\n";
+const INSTEAD: &str = "\nTHEY HAD STOPPED YOU in the middle of the job before this. What they say now counts: it changes that job, or is a new one.\n";
+const STOPPED: &str = "Stopped. What is done so far stays as it is.";
+
 /// The two places one can write in.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Spot {
     Window,
-    Companion,
+    Bubble,
+}
+
+/// Who is at it, or was. No name is starfall itself.
+#[derive(Default)]
+pub(super) struct Run {
+    pub name: String,
+    pub look: usize,
 }
 
 pub(super) struct Home {
     pub app: App,
-    pub companion: Companion,
+    pub bubble: Bubble,
     pub engine: Engine,
     pub star: Star,
     pub settings: RefCell<Settings>,
     pub models: RefCell<Vec<String>>,
-    pub spoken: Spoken,
+    pub pod: Pod,
+    pub over: Over,
+    pub before: Before,
+    pub aparts: Aparts,
+    pub draft: Draft,
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
@@ -71,6 +96,24 @@ pub(super) struct Home {
     /// they read, rather than each press and key that serves it.
     aim: RefCell<String>,
     asked: Cell<usize>,
+    /// What it is at, in words for the person.
+    pub step: RefCell<String>,
+    /// Steps of the plan that are done, of how many.
+    pub how_far: Cell<(usize, usize)>,
+    pub run: RefCell<Run>,
+    /// It was stopped, and can go on.
+    pub paused: Cell<bool>,
+    /// What only the person can answer.
+    pub asks: RefCell<Option<Question>>,
+    /// What it said last.
+    pub answered: RefCell<String>,
+    /// The window made room for this job already.
+    aside: Cell<bool>,
+    /// The send button is on its way out.
+    pub flying: Cell<bool>,
+    beat: Timer,
+    /// Where one came from to the agents.
+    agents_from: Cell<Option<Page>>,
     seen: Cell<bool>,
     /// How large the screen draws everything, when the window was last made to fit. Another screen may differ.
     scale: Cell<f32>,
@@ -112,15 +155,17 @@ pub fn start() {
 fn run() -> Result<(), slint::PlatformError> {
     use_real_pixels();
     let program = std::env::current_exe();
-    let (app, companion, tray, settings) = (App::new()?, Companion::new()?, Tray::new()?, Settings::load());
+    let (app, bubble, tray, settings) = (App::new()?, Bubble::new()?, Tray::new()?, Settings::load());
+    give_to(&app);
+    give_to(&bubble);
     crate::sight::allow(settings.pictures);
     crate::crew::allow_admin(settings.admin);
-    crate::crew::keep_out(&settings.kept_out);
+    crate::crew::keep_out(&settings.kept_out, &settings.sites);
     crate::voice::warm();
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
-    let star = Star::start(settings.star);
+    let star = Star::start(settings.star, Home::it_flies);
     let falls = star.clone();
     let tell = Arc::new(|news: News| on_window(|h| h.hear(news)));
     let engine = Engine::start(settings.choice().clone(), tell, Arc::new(move |from, to| falls.moved(from, to)));
@@ -129,15 +174,19 @@ fn run() -> Result<(), slint::PlatformError> {
     app.set_shortcut(shortcut::NAME.into());
     let listening = Listening::default();
     app.set_hearing(listening.hearing.model());
-    companion.set_hearing(listening.hearing.model());
+    bubble.set_hearing(listening.hearing.model());
     let home = Rc::new(Home {
         app,
-        companion,
+        bubble,
         engine,
         star,
         settings: RefCell::new(settings),
         models: Default::default(),
-        spoken: Default::default(),
+        pod: Default::default(),
+        over: Default::default(),
+        before: Default::default(),
+        aparts: Default::default(),
+        draft: Default::default(),
         own_key: Default::default(),
         listening,
         updating: Default::default(),
@@ -150,15 +199,29 @@ fn run() -> Result<(), slint::PlatformError> {
         aim: Default::default(),
         asking: Default::default(),
         asked: Default::default(),
+        step: Default::default(),
+        how_far: Default::default(),
+        run: Default::default(),
+        paused: Default::default(),
+        asks: Default::default(),
+        answered: Default::default(),
+        aside: Default::default(),
+        flying: Default::default(),
+        beat: Default::default(),
+        agents_from: Default::default(),
         seen: Default::default(),
         scale: Default::default(),
         moved: Default::default(),
     });
     HOME.set(Some(home.clone()));
     window::follow_command(home.app.window());
-    window::follow_command(home.companion.window());
+    window::follow_command(home.bubble.window());
     home.connect();
-    home.connect_companion();
+    home.connect_bubble();
+    home.connect_over();
+    home.connect_talk();
+    home.connect_past();
+    home.connect_apart();
     home.connect_settings();
     home.connect_permissions();
     home.connect_updates();
@@ -166,6 +229,11 @@ fn run() -> Result<(), slint::PlatformError> {
     home.connect_agents();
     home.connect_listening();
     home.refresh_settings();
+    home.show_faces();
+    home.keep_still();
+    // Before the window, which is to have the keyboard.
+    home.bubble.show()?;
+    home.make_bubble();
     home.connect_connecting();
     tray.on_open(|| on_window(|h| h.open()));
     tray.on_quit(|| drop(slint::quit_event_loop()));
@@ -190,6 +258,7 @@ fn run() -> Result<(), slint::PlatformError> {
     });
     home.open();
     let ended = slint::run_event_loop_until_quit();
+    home.end_past();
     // Last of all, so that only one of us is there.
     if let (true, Ok(program)) = (home.updating.again.get(), program) {
         replace::start_again(&program)
@@ -204,7 +273,16 @@ impl Home {
         app.on_listen(|| on_window(|h| h.listen()));
         app.on_stop(|| on_window(|h| h.stop()));
         app.on_leave(|| on_window(|h| h.leave()));
-        app.on_minimise(|| on_window(|h| h.app.window().set_minimized(true)));
+        app.on_minimise(|| {
+            on_window(|h| {
+                h.leave_form(|h| {
+                    h.leave_agent_page();
+                    h.app.window().set_minimized(true);
+                    h.go_on_outside()
+                })
+            })
+        });
+        app.on_back(|| on_window(|h| h.back()));
         app.on_drag(|| {
             on_window(|h| {
                 h.moved.set(true);
@@ -222,12 +300,7 @@ impl Home {
         });
         app.on_start_over(|| {
             on_window(|h| {
-                h.stop();
-                h.engine.start_over();
-                h.said.clear();
-                h.leave_agent();
-                h.forget_trouble();
-                h.hide_companion();
+                h.start_over();
                 h.app.invoke_take_keyboard()
             })
         });
