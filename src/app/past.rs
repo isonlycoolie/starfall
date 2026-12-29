@@ -182,3 +182,29 @@ impl Home {
             h.save_past()
         })
     }
+    fn forget_past(&self) {
+        self.history().borrow_mut().all.clear();
+        self.stop();
+        self.begin_anew();
+        self.engine.start_over();
+        self.save_past()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_day_stands_there_once() {
+        let day = 86_400;
+        let past = |id, at| Past { id, title: id.to_string(), at, ..Past::default() };
+        let now = now();
+        let mut all = vec![past(4, now), past(3, now), past(2, now - 40 * day), past(1, now - 80 * day)];
+        all[1].agent = "Writer".into();
+        let rows = rows(all.iter().collect(), now, 3);
+        let told: Vec<String> = rows.iter().map(|r| format!("{}{}", r.day, r.title)).collect();
+        assert_eq!(told, ["Today", "4", "3", "Earlier", "2", "1"]);
+        assert!(rows[2].note.starts_with("@Writer · ") && rows[2].open && !rows[1].open);
+    }
+}
