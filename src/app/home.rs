@@ -309,7 +309,7 @@ impl Home {
     pub fn handle(&self, spot: Spot) -> Option<Window> {
         match spot {
             Spot::Window => window::handle(self.app.window()),
-            Spot::Companion => window::handle(self.companion.window()),
+            Spot::Bubble => window::handle(self.bubble.window()),
         }
     }
     /// Tells the person if their choices do not last.
@@ -322,7 +322,59 @@ impl Home {
         self.updating.again.set(true);
         let _ = slint::quit_event_loop();
     }
+    /// Nothing of the conversation that was open is left.
+    pub fn begin_anew(&self) {
+        self.said.clear();
+        self.before.open.set(0);
+        self.paused.set(false);
+        self.asks.take();
+        self.answered.take();
+        self.run.take();
+        self.leave_agent();
+        self.forget_trouble();
+        self.put_away();
+        self.show_state()
+    }
+    pub fn start_over(&self) {
+        self.stop();
+        self.begin_anew();
+        self.engine.start_over();
+        self.show_past()
+    }
+    fn back(&self) {
+        match self.app.get_page() {
+            Page::Agent => self.leave_form(|h| h.app.set_page(Page::Agents)),
+            Page::Apart => self.app.set_page(Page::Settings),
+            Page::Agents => self.app.set_page(self.agents_from.take().unwrap_or(Page::Home)),
+            Page::Settings => self.app.invoke_leave_settings(),
+            _ => self.app.set_page(Page::Home),
+        }
+    }
+    pub fn open_agents(&self) {
+        self.agents_from.set(Some(self.app.get_page()).filter(|p| *p == Page::Settings));
+        self.app.set_page(Page::Agents)
+    }
+    /// It is not kept open behind the person's back: what was written there is saved or given up by now.
+    fn leave_agent_page(&self) {
+        if self.app.get_page() == Page::Agent {
+            self.app.set_page(Page::Agents)
+        }
+    }
+    /// The person may have asked their computer to keep still. Without a graphics card everything that moves costs a lot.
+    fn keep_still(&self) {
+        let calm = window::calm() || drawing::is_plain();
+        self.app.global::<Still>().set_on(calm);
+        self.bubble.global::<Still>().set_on(calm)
+    }
+    pub fn window_open(&self) -> bool {
+        let w = self.app.window();
+        w.is_visible() && !w.is_minimized() && !self.flying.get()
+    }
+
     pub fn open(&self) {
+        self.stay();
+        self.put_away();
+        self.keep_still();
         self.app.window().set_minimized(false);
         let _ = self.app.show();
         self.fit(!self.seen.replace(true));
@@ -347,9 +399,9 @@ impl Home {
         }
         self.app.invoke_take_keyboard();
         // What they began to write on the bar goes on here.
-        let begun = self.companion.get_words();
+        let begun = self.bubble.get_words();
         if !begun.is_empty() {
-            self.companion.set_words("".into());
+            self.bubble.set_words("".into());
             self.app.set_words(format!("{}{begun}", self.app.get_words()).into());
             self.app.invoke_go_on()
         }
@@ -365,31 +417,48 @@ impl Home {
         self.scale.set(w.scale_factor())
     }
     fn toggle(&self) {
-        let w = self.app.window();
-        if w.is_visible() && !w.is_minimized() {
+        if self.window_open() {
             self.leave()
         } else {
             self.open()
         }
     }
-    /// Closing the window does not end a conversation by voice.
+    /// Closing the window ends nothing: what goes on goes on in the bubble.
     fn leave(&self) {
-        let _ = self.app.hide();
-        if self.is_listening() {
-            self.show_companion()
+        self.leave_form(|h| {
+            h.leave_agent_page();
+            let _ = h.app.hide();
+            h.go_on_outside()
+        })
+    }
+    fn go_on_outside(&self) {
+        if self.busy() || self.paused.get() || self.is_listening() {
+            self.show_bubble()
         }
     }
     pub fn busy(&self) -> bool {
         self.began.borrow().is_some()
     }
-    fn set_busy(&self, on: bool) {
-        self.app.set_busy(on);
-        self.companion.set_busy(on)
+    /// There is something the person can go on with.
+    pub fn has_job(&self) -> bool {
+        self.busy() || self.paused.get() || self.asks.borrow().is_some() || !self.answered.borrow().is_empty()
     }
-    fn set_step(&self, step: SharedString) {
-        self.app.set_step(step.clone());
-        self.companion.set_step(step);
-        self.refresh_mood()
+    /// What the window shows of the job. While it clears away it stays as it was.
+    pub fn show_state(&self) {
+        if self.flying.get() {
+            return;
+        }
+        let (app, step, run) = (&self.app, self.step.borrow(), self.run.borrow());
+        app.set_busy(self.busy());
+        app.set_stopped(self.paused.get());
+        app.set_run_who(run.name.as_str().into());
+        app.set_run_look(run.look as i32);
+        if app.get_step() != step.as_str() {
+            app.set_step_time(if thinks(&step) { 0 } else { time(&step).as_millis() as i64 });
+            app.set_step(step.as_str().into())
+        }
+    }
+    /// What it is at now. Thinking is no news: it only stands there.
     }
 
     pub fn send(&self, words: &str) {
