@@ -307,25 +307,44 @@ export component Talk inherits Scroller {
         padding-bottom: 18px;
         spacing: 20px;
         alignment: start;
-        for m[i] in root.messages: Arrive {
-            VerticalLayout {
-                if m.mine: Bubble { message: m; }
-                if !m.mine: Answer {
-                    message: m;
-                    newest: i == root.messages.length - 1 && !root.busy;
-                    help(n) => { root.help(n); }
-                }
+        for m[i] in root.messages: VerticalLayout {
+            if m.mine: Mine { message: m; copy => { root.copy(i); } }
+            if !m.mine: Answer {
+                message: m;
+                room: root.width - 88px;
+                newest: i == root.messages.length - 1 && !root.busy;
+                help(n) => { root.help(n); }
+                copy => { root.down = false; root.copy(i); }
+                share(n) => { root.share(n); }
+                like(n) => { root.down = i == root.messages.length - 1; root.like(i, n); }
+                better(words) => { root.better(i, words); }
             }
         }
-        if root.busy: HorizontalLayout {
-            spacing: 11px;
-            Logo { width: 22px; height: 22px; mood: root.step == "Thinking" || root.step == "Still thinking" ? Mood.thinking : Mood.working; }
-            Words {
-                text: root.step;
-                color: Theme.soft;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
+        if root.busy || root.stopped: VerticalLayout {
+            if root.who != "": Who { name: root.who; look: root.look; }
+            HorizontalLayout {
+                spacing: 11px;
+                alignment: start;
+                Orb {
+                    width: 32px;
+                    mark: 15px;
+                    mood: root.stopped ? Mood.resting : root.step == "Thinking" || root.step == "Still thinking" ? Mood.thinking : Mood.working;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Written {
+                        text: root.stopped ? "Stopped" : root.step;
+                        time: root.stopped ? 0ms : root.step-time;
+                        shines: !root.stopped;
+                        ink: Theme.soft;
+                        edge: Theme.mark;
+                    }
+                }
+                if root.stopped: VerticalLayout {
+                    alignment: center;
+                    padding-left: 2px;
+                    TextButton { height: 30px; text: "Go on"; clicked => { root.go-on(); } }
+                }
             }
         }
     }
@@ -380,7 +399,7 @@ export component Hello inherits Rectangle {
         spacing: 14px;
         if root.wanted.length == 0: HorizontalLayout {
             alignment: start;
-            Logo { width: 56px; height: 56px; mood: Mood.resting; }
+            Orb { width: 72px; mark: 34px; glow: 8px; mood: Mood.resting; }
         }
         if root.wanted.length == 0: Rectangle { height: 4px; }
         Words {
