@@ -5,7 +5,8 @@ to="${1:?where to}"
 source=https://github.com/k2-fsa/sherpa-onnx/releases/download
 engine_sum=2862e2cbd00c5a94e1a939b48f56b9d15f3a7361535e63deb92937d1928539b5
 engine=$source/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts-lib.tar.bz2
-model=$source/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+# From our own release: the project that made it replaces its file without a new name.
+model=https://github.com/isonlycoolie/starfall/releases/download/v0.1.9/starfall-windows.zip
 here="$(cd "$(dirname "$0")" && pwd)"
 parts="$to-parts"
 mkdir -p "$to" "$parts"
@@ -14,11 +15,10 @@ get() { curl -fsSL --retry 3 "$1" -o "$2"; }
 if ! (cd "$to" && shasum -a 256 -c "$here/voice-mac.sha256" >/dev/null 2>&1); then
   get "$engine" "$parts/engine.tar.bz2"
   echo "$engine_sum  $parts/engine.tar.bz2" | shasum -a 256 -c
-  get "$model" "$parts/model.tar.bz2"
-  get "$source/asr-models/silero_vad.onnx" "$to/silero_vad.onnx"
+  get "$model" "$parts/model.zip"
   tar -xjf "$parts/engine.tar.bz2" -C "$parts"
-  tar -xjf "$parts/model.tar.bz2" -C "$parts"
-  for name in libsherpa-onnx-c-api.dylib libonnxruntime.dylib encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do
+  unzip -q "$parts/model.zip" "starfall/voice/*" -d "$parts"
+  for name in libsherpa-onnx-c-api.dylib libonnxruntime.dylib encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt silero_vad.onnx; do
     cp -L "$(find "$parts" -name "$name" | head -1)" "$to/$name"
   done
   # The engine asks for its neighbour by a name that has the version in it.
