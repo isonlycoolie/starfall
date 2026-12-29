@@ -468,3 +468,16 @@ export component Bubble inherits Window {
                                 icon: Icons.mic;
                                 label: root.listening ? "Stop listening" : "Speak";
                                 tint: root.listening ? Theme.mark : Theme.soft;
+                                open: root.listening;
+                                voice: root.voice;
+                                clicked => { root.listen(); }
+                            }
+                            if input.text == "": IconButton { icon: Icons.close; label: "Close"; clicked => { root.shut(); } }
+                            if input.text != "": IconButton { icon: Icons.send; label: "Send"; strong: true; clicked => { root.send(input.text); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
