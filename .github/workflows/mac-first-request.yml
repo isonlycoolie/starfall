@@ -29,6 +29,8 @@ jobs:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - run: cargo build --profile dist --locked --bins
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: target/dist/starfall.exe, retention-days: 3 }
       - shell: powershell
         run: ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
       - shell: powershell
