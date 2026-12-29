@@ -38,9 +38,18 @@ fn one_is_called_by_its_whole_name() {
     for nobody in ["@Banking today", "mail to asha@bank.co.tz", "@", "Bank do it", "@éé"] {
         assert_eq!(all.called(nobody), None, "{nobody}");
     }
-    let like: Vec<&str> = all.like("@ba").iter().map(|a| a.name.as_str()).collect();
+    let like: Vec<&str> = all.like("ba").iter().map(|a| a.name.as_str()).collect();
     assert_eq!(like, ["Bank", "Bank 2"]);
-    assert!(all.like("@").len() == 5 && all.like("ba").is_empty());
+    assert!(all.like("").len() == 5 && all.like("ank").is_empty());
+    assert_eq!(all.like("2").len(), 1);
+}
+#[test]
+fn everyone_has_a_look_also_those_from_before() {
+    let mut old = some().to_json();
+    old.as_array_mut().unwrap().iter_mut().for_each(|a| drop(a.as_object_mut().unwrap().remove("look")));
+    let looks: Vec<usize> = Agents::from(&old).all.iter().map(|a| a.look).collect();
+    assert_eq!(looks, [0, 1, 2, 3, 4]);
+    assert!(some().is_taken("wRITER", 0) && !some().is_taken("Writer", 2));
 }
 #[test]
 fn it_goes_on_or_begins_anew_and_knows_them_either_way() {
@@ -57,6 +66,7 @@ fn it_goes_on_or_begins_anew_and_knows_them_either_way() {
 fn ours_know_their_craft_in_few_words() {
     for r in &READY {
         assert!(r.craft.split_whitespace().count() < 190, "{}", r.name);
-        assert!(Agent::from_ready(r).role(false).how.starts_with(r.craft))
+        assert!(Agent::from_ready(r).role(false).how.starts_with(r.craft));
+        assert_eq!(r.ideas.len(), 3)
     }
 }
