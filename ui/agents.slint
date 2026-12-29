@@ -89,40 +89,106 @@ component Called inherits Rectangle {
 // They stand in a row over the place one writes in.
 export component Cast inherits Arrive {
     in property <[AgentRow]> agents;
-    in property <[string]> ready;
-    callback open(int);
-    callback add(int);
-    property <bool> adding;
-    spacing: 10px;
-    Title { text: "Agents"; }
-    Card {
-        for a[i] in root.agents: VerticalLayout {
-            if i > 0: Rule { }
-            Entry { height: 56px; agent: a; clicked => { root.open(a.id); } }
-        }
-        if root.agents.length > 0: Rule { }
-        Row {
-            name: root.adding ? "Begin with" : "";
-            note: root.adding ? "" : "Call one with @ and its name. It learns how you like things done.";
-            HorizontalLayout {
-                spacing: 8px;
-                if !root.adding: TextButton { text: "Add an agent"; clicked => { root.adding = true; } }
-                for name[i] in root.adding ? root.ready : []: TextButton {
-                    text: name;
-                    clicked => { root.adding = false; root.add(i); }
+    // What the last place offers: "New agent", or to make the one that was written.
+    in property <string> new;
+    in property <int> at;
+    callback choose(int);
+    callback add;
+    callback over(int);
+    height: 103px;
+    Sheet {
+        border-radius: 20px;
+        line := Flickable {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: 87px;
+            content-width: 88px * (root.agents.length + 1);
+            property <length> want: 88px * root.at;
+            changed want => {
+                self.content-x = max(min(self.content-x, -self.want), self.width - self.want - 88px);
+                self.content-x = clamp(self.content-x, min(0px, self.width - self.content-width), 0px);
+            }
+            for a[i] in root.agents: Called {
+                x: 88px * i;
+                name: a.name;
+                chosen: i == root.at;
+                clicked => { root.choose(a.id); }
+                over => { root.over(i); }
+                if i == root.at: Doll { y: 7px; look: a.look; hops: true; }
+                if i != root.at: Doll { y: 7px; look: a.look; }
+            }
+            Called {
+                x: 88px * root.agents.length;
+                name: root.new;
+                chosen: root.at == root.agents.length;
+                clicked => { root.add(); }
+                over => { root.over(root.agents.length); }
+                Rectangle {
+                    y: 16px;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 17px;
+                    background: Theme.pressed;
+                    Icon { source: Icons.plus; width: 16px; height: 16px; }
                 }
             }
         }
     }
 }
 
-// Over the place one writes in, while "@" is being written.
-export component Suggested inherits Rectangle {
+component Entry inherits Lit {
+    in property <AgentRow> agent;
+    callback clicked;
+    height: 72px;
+    lit: touch.has-hover;
+    accessible-role: button;
+    accessible-label: root.agent.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Doll { look: root.agent.look; } }
+        Words { text: root.agent.name; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.agent.learned > 0: Words {
+            text: "Learned " + root.agent.learned;
+            color: Theme.faint;
+            font-size: 12.5px;
+            vertical-alignment: center;
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.next; width: 16px; height: 16px; tint: Theme.faint; } }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Everyone there is.
+export component AgentsPage inherits Wide {
     in property <[AgentRow]> agents;
-    callback choose(int);
-    height: 12px + 46px * min(root.agents.length, 5);
-    background: Theme.menu;
-    border-radius: 14px;
+    callback open(int);
+    callback add;
+    HorizontalLayout {
+        spacing: 14px;
+        padding-bottom: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Words { text: "Agents"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
+            Words { text: "Build your own agents for any work."; color: Theme.soft; font-size: 13px; }
+        }
+        VerticalLayout { alignment: center; TextButton { icon: Icons.plus; text: "New agent"; strong: true; clicked => { root.add(); } } }
+    }
+    if root.agents.length > 0: Card {
+        for a[i] in root.agents: VerticalLayout {
+            if i > 0: Rule { }
+            Entry { agent: a; first: i == 0; last: i == root.agents.length - 1; clicked => { root.open(a.id); } }
+        }
+    }
+}
+
+component Label inherits Words { font-size: 13px; font-weight: 500; }
+
+// A field of the form, with a light around it while one writes in it.
     border-width: 1px;
     border-color: Theme.edge;
     drop-shadow-blur: 18px;
