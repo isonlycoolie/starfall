@@ -230,6 +230,8 @@ fn run() -> Result<(), slint::PlatformError> {
     home.refresh_settings();
     home.show_faces();
     home.keep_still();
+    drawing::never_wait(home.app.window());
+    drawing::never_wait(home.bubble.window());
     // Before the window, which is to have the keyboard.
     home.bubble.show()?;
     home.make_bubble();
