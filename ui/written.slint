@@ -1,0 +1,80 @@
+import { Motion, Theme } from "theme.slint";
+import { Words } from "parts.slint";
+
+// A line that is written by a soft edge which runs along it: clear behind the edge, blue near it, not there yet before
+// it. After that a quiet shine passes over it for as long as the work goes on.
+export component Written inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.ink;
+    in property <color> edge: Theme.mark;
+    // Nothing for words that are simply there.
+    in property <duration> time;
+    in property <bool> shines;
+    in property <length> font-size: Theme.text;
+    in property <int> font-weight: 400;
+    in property <length> letter-spacing;
+
+    property <duration> began;
+    property <bool> writes: root.time > 0ms && !Motion.calm;
+    property <duration> gone: root.writes || (root.shines && !Motion.calm) ? animation-tick() - root.began : 0ms;
+    property <float> done: root.time > 0ms ? min(1, root.gone / root.time) : 1;
+    property <length> long: measure.preferred-width;
+    // Room on both sides, so that the edge can come from outside and leave again.
+    property <length> room: max(90px, root.long * 0.65);
+    property <length> all: root.long + 2 * root.room;
+    property <float> at: (root.room + root.done * (root.long + 90px)) / root.all;
+    property <float> clear: root.at - 90px / root.all;
+    property <float> near: root.at - 34px / root.all;
+    // It passes in two seconds, and rests for a moment.
+    property <float> turn: Math.mod(max(0ms, root.gone - root.time) / 1ms, 2600) / 1950;
+    property <float> along: 0.5 - 0.5 * cos(min(1, root.turn) * 180deg);
+    property <float> light: (root.room + root.long * (1.8 * root.along - 0.4)) / root.all;
+    property <float> before: root.light - root.long * 0.224 / root.all;
+    property <float> after: root.light + root.long * 0.224 / root.all;
+
+    function begin() {
+        root.began = animation-tick();
+        root.writes = root.time > 0ms && !Motion.calm;
+    }
+    init => { root.begin(); }
+    changed text => { root.begin(); }
+    changed done => { if root.done >= 1 { root.writes = false; } }
+
+    width: root.long;
+    height: measure.preferred-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    measure := Words {
+        visible: false;
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+    }
+    Words {
+        x: -root.room;
+        width: root.all;
+        height: 100%;
+        horizontal-alignment: center;
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        color: root.writes ? @linear-gradient(90deg, root.ink 0%, root.ink root.clear * 100%, root.edge root.near * 100%, root.edge.with-alpha(0) root.at * 100%, root.edge.with-alpha(0) 100%)
+            : root.shines && !Motion.calm ? @linear-gradient(90deg, root.ink 0%, root.ink root.before * 100%, root.edge root.light * 100%, root.ink root.after * 100%, root.ink 100%)
+            : root.ink;
+    }
+}
+
+component Bit inherits Words {
+    in property <duration> after;
+    in property <duration> began;
+    in property <bool> comes;
+    property <float> age: root.comes && !Motion.calm ? clamp((animation-tick() - root.began - root.after) / 520ms, 0, 1) : 1;
+    property <float> eased: 1 - pow(1 - root.age, 3);
+    opacity: root.eased;
+    color: root.eased < 1 ? Theme.ink.mix(Theme.mark, root.eased) : Theme.ink;
+}
+
+// An answer that just came: its words come up softly, one after the other, within a second.
+export component Softly inherits VerticalLayout {
