@@ -318,108 +318,109 @@ export component AgentForm inherits Rectangle {
     public function to-does() { page.at = 0px; root.wants-does += 1; }
     property <int> wants-does;
 
+    page := Wide {
+        y: 0;
+        height: parent.height - 57px;
         HorizontalLayout {
-            padding-left: 10px;
-            spacing: 2px;
-            Words { text: "@" + root.name; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+            spacing: 14px;
+            padding-bottom: 8px;
+            // Each new look comes with a hop.
+            for look in [root.form.look]: Doll { width: 58px; height: 88px; look: look; hops: true; }
             VerticalLayout {
+                horizontal-stretch: 1;
                 alignment: center;
-                IconButton {
-                    width: 26px;
-                    height: 26px;
-                    icon: Icons.close;
-                    icon-size: 12px;
-                    label: "Without " + root.name;
-                    clicked => { root.leave(); }
-                }
+                spacing: 2px;
+                Words { text: root.form.old ? root.form.title : "New agent"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; overflow: elide; }
+                if root.form.old: Words { text: "Call it with @" + root.form.title; color: Theme.soft; font-size: 13px; overflow: elide; }
+            }
+            if root.form.old: VerticalLayout {
+                alignment: center;
+                Choice { fits: true; options: ["Details", "What it learned"]; chosen: root.form.tab; choose(i) => { root.set-tab(i); } }
             }
         }
-    }
-    if root.stopped != "": Rectangle {
-        border-radius: 9px;
-        background: way.has-hover ? Theme.hover : transparent;
-        accessible-role: button;
-        accessible-label: root.anew ? "Starts new" : "Goes on from " + root.stopped;
-        accessible-action-default => { root.set-anew(!root.anew); }
-        HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            Words {
-                text: root.anew ? "Starts new" : "Goes on from " + root.stopped;
-                color: Theme.soft;
-                font-size: 13px;
-                vertical-alignment: center;
-            }
-        }
-        way := TouchArea { mouse-cursor: pointer; clicked => { root.set-anew(!root.anew); } }
-    }
-}
-
-component Label inherits Words { color: Theme.soft; font-size: Theme.small; }
-
-// One agent: who it is, and what it knows.
-export component AgentPage inherits Rectangle {
-    in-out property <string> name;
-    in-out property <string> does;
-    in-out property <string> places;
-    in property <bool> asks;
-    // What it can already, if it is one of ours.
-    in property <string> craft;
-    in property <[string]> notes;
-    in property <string> last;
-    callback changed-by-hand;
-    callback set-asks(bool);
-    callback change-note(int, string);
-    callback forget-note(int);
-    callback forget-last;
-    callback delete;
-    property <bool> sure;
-
-    Flickable {
-        content-height: page.preferred-height;
-        page := VerticalLayout {
-            width: parent.width;
-            alignment: start;
-            padding-left: 80px;
-            padding-right: 80px;
-            padding-top: 4px;
-            padding-bottom: 32px;
-            spacing: 10px;
-            Words { text: root.name == "" ? "Agent" : root.name; font-size: Theme.title; font-weight: 500; overflow: elide; }
-            Words {
-                text: root.craft != "" ? root.craft + ". How to do that well comes with starfall." : "Say who it is once, then call it with @ and its name.";
-                color: Theme.soft;
-                font-size: 13px;
-                wrap: word-wrap;
-            }
-            Rectangle { height: 4px; }
-
-            Label { text: "Name"; }
-            Line { hint: "Name"; text <=> root.name; changed-by-hand => { root.changed-by-hand(); } }
-            Label { text: root.craft != "" ? "What it should know about your work" : "What it does, and how"; }
-            Rectangle {
-                height: does.wanted + 22px;
-                border-radius: 10px;
-                background: Theme.canvas;
-                border-width: 1px;
-                border-color: does.has-focus ? Theme.focus : Theme.edge;
-                does := Field {
-                    x: 12px;
-                    y: 11px;
-                    width: parent.width - 20px;
-                    height: self.wanted;
-                    lines: 8;
-                    breaks: true;
-                    font-size: 13px;
-                    label: "What it does";
-                    hint: root.craft != "" ? "We are a small bakery in Arusha. Write to customers as a friend." : "Answer customers' mail and WhatsApp. Look the order up in our system first. Be polite and short.";
-                    text <=> root.does;
-                    written => { if self.has-focus { root.changed-by-hand(); } }
+        details := VerticalLayout {
+            property <bool> here: root.form.tab == 0;
+            visible: self.here;
+            height: self.here ? self.preferred-height : 0px;
+            spacing: 18px;
+            if !root.form.old: VerticalLayout {
+                spacing: 6px;
+                Label { text: "Start from"; }
+                for row in [0, 2]: HorizontalLayout {
+                    padding-bottom: row == 0 ? 2px : 0px;
+                    spacing: 8px;
+                    for col in [0, 1]: Option {
+                        property <int> which: row + col;
+                        width: (page.inner - 8px) / 2;
+                        height: 58px;
+                        border-radius: 12px;
+                        background: self.has-hover ? Theme.card : transparent;
+                        chosen: root.form.from == self.which;
+                        label: root.ready[self.which];
+                        clicked => { root.set-from(self.which); }
+                        HorizontalLayout {
+                            padding-left: 13px;
+                            spacing: 11px;
+                            VerticalLayout {
+                                alignment: center;
+                                if which > 0: Doll { width: 27px; height: 42px; look: which - 1; }
+                                if which == 0: Rectangle {
+                                    width: 34px;
+                                    height: 34px;
+                                    border-radius: 17px;
+                                    background: Theme.pressed;
+                                    Icon { source: Icons.plus; }
+                                }
+                            }
+                            Words { text: root.ready[which]; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                        }
+                    }
                 }
             }
-            Label { text: "Works in"; }
-            Line { hint: "Outlook, WhatsApp, our-system.com"; text <=> root.places; changed-by-hand => { root.changed-by-hand(); } }
-            Rectangle { height: 4px; }
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: "Name"; }
+                Frame {
+                    height: 41px;
+                    has-focus: naming.has-focus;
+                    bad: root.form.name-bad;
+                    Words { x: 13px; width: parent.width - 26px; visible: naming.text == ""; text: "Orders"; color: Theme.faint; }
+                    naming := OneLine {
+                        x: 13px;
+                        width: parent.width - 26px;
+                        height: 100%;
+                        accessible-label: "Name";
+                        edited => { root.written(); }
+                        key-pressed(e) => {
+                            if e.modifiers.control && e.text == "s" { root.save(); return accept; }
+                            reject
+                        }
+                    }
+                }
+                Words { text: root.form.name-says; color: root.form.name-bad ? Theme.wrong : Theme.faint; font-size: Theme.small; }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: "Its look"; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for look[i] in Dolls.all: Option {
+                        width: (page.inner - 42px) / 8;
+                        height: 68px;
+                        border-radius: 14px;
+                        border-width: self.chosen ? 2px : 0px;
+                        background: self.has-hover ? Theme.hover : Theme.card;
+                        chosen: root.form.look == i;
+                        label: "Look " + (i + 1);
+                        clicked => { root.set-look(i); }
+                        Doll { look: i; still: root.form.look != i; }
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: root.form.from > 0 ? "What it should know about your work" : "What it does"; }
+                Frame {
             Card {
                 Row {
                     name: "Ask before sending";
