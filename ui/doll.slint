@@ -1,0 +1,92 @@
+import { Beat, Motion, Theme } from "theme.slint";
+
+export struct Look { open: image, shut: image, head: image, head-shut: image }
+
+// Eight drawn dolls, one for every agent.
+export global Dolls {
+    out property <[Look]> all: [
+        { open: @image-url("../assets/dolls/glasses.png"), shut: @image-url("../assets/dolls/glasses-shut.png"), head: @image-url("../assets/dolls/small/glasses.png"), head-shut: @image-url("../assets/dolls/small/glasses-shut.png") },
+        { open: @image-url("../assets/dolls/beret.png"), shut: @image-url("../assets/dolls/beret-shut.png"), head: @image-url("../assets/dolls/small/beret.png"), head-shut: @image-url("../assets/dolls/small/beret-shut.png") },
+        { open: @image-url("../assets/dolls/buns.png"), shut: @image-url("../assets/dolls/buns-shut.png"), head: @image-url("../assets/dolls/small/buns.png"), head-shut: @image-url("../assets/dolls/small/buns-shut.png") },
+        { open: @image-url("../assets/dolls/cap.png"), shut: @image-url("../assets/dolls/cap-shut.png"), head: @image-url("../assets/dolls/small/cap.png"), head-shut: @image-url("../assets/dolls/small/cap-shut.png") },
+        { open: @image-url("../assets/dolls/ears.png"), shut: @image-url("../assets/dolls/ears-shut.png"), head: @image-url("../assets/dolls/small/ears.png"), head-shut: @image-url("../assets/dolls/small/ears-shut.png") },
+        { open: @image-url("../assets/dolls/leaf.png"), shut: @image-url("../assets/dolls/leaf-shut.png"), head: @image-url("../assets/dolls/small/leaf.png"), head-shut: @image-url("../assets/dolls/small/leaf-shut.png") },
+        { open: @image-url("../assets/dolls/star.png"), shut: @image-url("../assets/dolls/star-shut.png"), head: @image-url("../assets/dolls/small/star.png"), head-shut: @image-url("../assets/dolls/small/star-shut.png") },
+        { open: @image-url("../assets/dolls/bear.png"), shut: @image-url("../assets/dolls/bear-shut.png"), head: @image-url("../assets/dolls/small/bear.png"), head-shut: @image-url("../assets/dolls/small/bear-shut.png") },
+    ];
+}
+
+// It sways, and closes its eyes now and then.
+component Alive inherits Rectangle {
+    in property <int> look;
+    in property <bool> still;
+    // The picture, which is square, and how far down it hangs.
+    in property <length> tall: self.height;
+    in property <length> down;
+    in property <bool> hops;
+    // Asleep: its eyes stay shut.
+    in property <bool> asleep;
+    property <Look> now: Dolls.all[root.look];
+    property <bool> small: root.tall <= 56px;
+    // Each at a moment of its own.
+    property <duration> clock: root.still || Motion.calm ? 0ms : Beat.now + 1300ms * root.look;
+    property <float> round: Math.mod(root.clock / 1ms, 5600) / 5600;
+    property <bool> blinks: !root.still && !Motion.calm && ((root.round >= 0.43 && root.round < 0.46) || (root.round >= 0.87 && root.round < 0.9) || (root.round >= 0.93 && root.round < 0.95));
+    // From 0 to 1 while it hops into its place.
+    property <float> landed: root.hops && !Motion.calm ? 0 : 1;
+    animate landed { duration: 520ms; }
+    property <float> up: 1 - pow(1 - min(1, root.landed / 0.55), 3);
+    property <float> settle: 1 - pow(1 - max(0, (root.landed - 0.55) / 0.45), 3);
+    Timer {
+        interval: 1ms;
+        running: root.landed == 0;
+        triggered => { root.landed = 1; self.running = false; }
+    }
+    Image {
+        property <float> size: root.landed < 0.55 ? 0.7 + 0.35 * root.up : 1.05 - 0.05 * root.settle;
+        width: root.tall;
+        height: root.tall;
+        x: (parent.width - self.width) / 2;
+        y: root.down + (root.landed < 0.55 ? 10px - 17px * root.up : -7px + 7px * root.settle);
+        source: root.asleep || root.blinks ? (root.small ? root.now.head-shut : root.now.shut) : root.small ? root.now.head : root.now.open;
+        opacity: root.hops ? min(1, root.up * 1.4) : 1;
+        transform-origin: { x: self.width / 2, y: self.height * 0.95 };
+        transform-rotation: root.still || Motion.calm ? 0deg : -2.5deg * cos(root.clock / 4400ms * 360deg);
+        transform-scale: self.size;
+    }
+}
+
+export component Doll inherits Alive { width: 32px; height: 52px; }
+
+// Only its head, in a round window.
+export component Head inherits Rectangle {
+    in property <int> look;
+    in property <bool> still;
+    in property <bool> hops;
+    // Cut out of what it stands on, when several overlap.
+    in property <color> ring: transparent;
+    in property <length> size: 26px;
+    in property <brush> ground: Theme.pressed;
+    width: root.size;
+    height: root.size;
+    if root.ring.alpha > 0: Rectangle {
+        width: root.size + 3px;
+        height: root.size + 3px;
+        border-radius: self.width / 2;
+        background: root.ring;
+    }
+    Rectangle {
+        border-radius: root.size / 2;
+        background: root.ground;
+        clip: true;
+        Alive {
+            width: 100%;
+            height: 100%;
+            look: root.look;
+            still: root.still;
+            hops: root.hops;
+            tall: root.size == 20px ? 33px : root.size * 40 / 26;
+            down: root.size == 20px ? -3px : root.size / 26;
+        }
+    }
+}

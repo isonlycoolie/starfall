@@ -1,36 +1,59 @@
 import { Motion, Theme } from "theme.slint";
-import { Arrive, Fixes, Icon, Icons, TextButton, Words } from "parts.slint";
+import { Arrive, Fixes, Icon, IconButton, Icons, Scroller, Sheet, TextButton, Words } from "parts.slint";
 import { Services } from "services.slint";
-import { Logo, Mood } from "logo.slint";
+import { Mood, Orb } from "logo.slint";
+import { Doll, Head } from "doll.slint";
+import { Softly, Written } from "written.slint";
+import { Pick } from "menu.slint";
 
 export struct Message {
     mine: bool,
     failed: bool,
     text: string,
+    // Its lines as words, while it has just come. Empty when it stands there at once.
+    softly: [[string]],
+    count: int,
     // How long it took, under an answer.
     note: string,
     // The buttons that help, when it did not work out.
     fixes: [string],
+    // The agent that answered, and its look.
+    who: string,
+    look: int,
+    // 1 was right, -1 was not.
+    liked: int,
+    // Not right: it asks what to do another time.
+    asks: bool,
+    copied: bool,
 }
 
-struct Example { icon: image, text: string }
+// `kind` is a place in the list of pictures below.
+export struct Example { kind: int, text: string }
 
-// Before anything is said.
+// Before anything is said: starfall, or the agent that was called.
 export component Welcome inherits Rectangle {
     in property <Mood> mood;
     in property <float> voice;
     in property <string> title: "What should we do?";
+    in property <string> who;
+    in property <int> look;
     VerticalLayout {
         alignment: center;
         spacing: 18px;
-        HorizontalLayout {
+        if root.who == "": HorizontalLayout {
             alignment: center;
-            Logo { width: 56px; height: 56px; mood: root.mood; voice: root.voice; }
+            Orb { width: 104px; mark: 50px; glow: 12px; mood: root.mood; voice: root.voice; }
+        }
+        if root.who != "": HorizontalLayout {
+            alignment: center;
+            padding-bottom: -6px;
+            for look in [root.look]: Doll { width: 92px; height: 128px; look: look; hops: true; }
         }
         Words {
-            text: root.title;
+            text: root.who != "" ? root.who + " is here" : root.title;
             font-size: Theme.title;
             font-weight: 500;
+            line-height-factor: 1.033;
             horizontal-alignment: center;
         }
     }
@@ -41,10 +64,11 @@ export component Examples inherits VerticalLayout {
     // Which of them, for a list with a meaning of its own.
     callback pick(int);
     in property <[Example]> examples: [
-        { icon: Icons.note, text: "Write a short story in Word" },
-        { icon: Icons.table, text: "Make a budget for a trip in Excel" },
-        { icon: Icons.web, text: "Find a bus from Dar es Salaam to Arusha tomorrow" },
+        { kind: 0, text: "Write a short story in Word" },
+        { kind: 1, text: "Make a budget for a trip in Excel" },
+        { kind: 2, text: "Find a bus from Dar es Salaam to Arusha tomorrow" },
     ];
+    property <[image]> kinds: [Icons.note, Icons.table, Icons.web, Icons.past, Services.chatgpt, Services.claude, Icons.chip];
     for e[i] in root.examples: Rectangle {
         height: 36px;
         border-radius: 10px;
@@ -58,7 +82,7 @@ export component Examples inherits VerticalLayout {
             spacing: 12px;
             VerticalLayout {
                 alignment: center;
-                Icon { source: e.icon; tint: touch.has-hover ? Theme.ink : Theme.soft; }
+                Icon { source: root.kinds[e.kind]; tint: touch.has-hover ? Theme.ink : Theme.soft; }
             }
             Words {
                 text: e.text;
@@ -75,19 +99,39 @@ export component Examples inherits VerticalLayout {
 // Until there is an AI: the three ways to have one.
 export component Connect inherits Examples {
     examples: [
-        { icon: Services.chatgpt, text: "Connect ChatGPT, through Codex" },
-        { icon: Services.claude, text: "Connect Claude, through Claude Code" },
-        { icon: Icons.plug, text: "Use your own key, or a model on this computer" },
+        { kind: 4, text: "Connect ChatGPT, through Codex" },
+        { kind: 5, text: "Connect Claude, through Claude Code" },
+        { kind: 6, text: "Use your own key, or a model on this computer" },
     ];
 }
 
-component Bubble inherits HorizontalLayout {
+component Small inherits IconButton {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    icon-size: 16px;
+}
+
+component Mine inherits HorizontalLayout {
     in property <Message> message;
+    callback copy;
     alignment: end;
+    spacing: 4px;
+    VerticalLayout {
+        alignment: center;
+        copies := Small {
+            opacity: over.has-hover || self.has-hover || root.message.copied ? 1 : 0;
+            icon: root.message.copied ? Icons.check : Icons.copy;
+            tint: root.message.copied ? Theme.ink : Theme.soft;
+            label: "Copy";
+            clicked => { root.copy(); }
+        }
+    }
     Rectangle {
         background: Theme.bubble;
         border-radius: 18px;
         max-width: 420px;
+        over := TouchArea { }
         VerticalLayout {
             padding: 10px;
             padding-left: 15px;
@@ -97,36 +141,164 @@ component Bubble inherits HorizontalLayout {
     }
 }
 
+component Who inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> look;
+    spacing: 7px;
+    padding-bottom: 6px;
+    Head { look: root.look; }
+    Words { text: root.name; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+}
+
 component Answer inherits VerticalLayout {
     in property <Message> message;
     in property <bool> newest;
+    in property <length> room;
     callback help(int);
-    spacing: 7px;
+    callback copy;
+    callback share(int);
+    callback like(int);
+    callback better(string);
+    if root.message.who != "": Who { name: root.message.who; look: root.message.look; }
     HorizontalLayout {
         spacing: 10px;
         if root.message.failed: VerticalLayout {
             alignment: start;
             Icon { source: Icons.alert; tint: Theme.wrong; }
         }
-        Words { text: root.message.text; wrap: word-wrap; horizontal-stretch: 1; }
+        if root.message.count == 0: Words { text: root.message.text; wrap: word-wrap; horizontal-stretch: 1; }
+        if root.message.count > 0: Softly { lines: root.message.softly; count: root.message.count; horizontal-stretch: 1; }
     }
     if root.newest && root.message.fixes.length > 0: VerticalLayout {
-        padding-left: 28px;
-        padding-top: 5px;
+        padding-left: root.message.failed ? 28px : 0px;
+        padding-top: 12px;
         padding-bottom: 5px;
-        Fixes { labels: root.message.fixes; press(i) => { root.help(i); } }
+        Fixes { labels: root.message.fixes; answers: !root.message.failed; press(i) => { root.help(i); } }
     }
-    if root.message.note != "": Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; }
+    // Copy it, share it, say if it was right. The time it took stands at the end.
+    if !root.message.failed: HorizontalLayout {
+        padding-top: 5px;
+        padding-left: -6px;
+        spacing: 1px;
+        alignment: start;
+        Small {
+            icon: root.message.copied ? Icons.check : Icons.copy;
+            tint: root.message.copied ? Theme.ink : Theme.soft;
+            label: "Copy";
+            clicked => { root.copy(); }
+        }
+        shares := Small {
+            icon: Icons.share;
+            label: "Share";
+            clicked => { menu.show(); }
+            menu := PopupWindow {
+                x: 0px;
+                y: shares.absolute-position.y > 330px ? -self.height - 8px : 34px;
+                width: 230px;
+                height: 110px;
+                Arrive {
+                    Sheet {
+                        VerticalLayout {
+                            padding: 7px;
+                            Pick { icon: Icons.copy; text: "Copy the conversation"; clicked => { root.share(0); menu.close(); } }
+                            Pick { icon: Icons.note; text: "Save as a file"; clicked => { root.share(1); menu.close(); } }
+                            Pick { icon: Icons.send; text: "Put in a new mail"; clicked => { root.share(2); menu.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+        Small {
+            icon: root.message.liked == 1 ? Icons.up-full : Icons.up;
+            tint: root.message.liked == 1 ? Theme.ink : Theme.soft;
+            label: "Good answer";
+            clicked => { root.like(1); }
+        }
+        Small {
+            transform-rotation: 180deg;
+            icon: root.message.liked == -1 ? Icons.up-full : Icons.up;
+            tint: root.message.liked == -1 ? Theme.ink : Theme.soft;
+            label: "Not right";
+            clicked => { root.like(-1); }
+        }
+        if root.message.note != "": HorizontalLayout {
+            padding-left: 7px;
+            Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; vertical-alignment: center; }
+        }
+    }
+    if root.message.asks: HorizontalLayout {
+        padding-top: 8px;
+        Arrive {
+            Rectangle {
+                width: min(440px, root.room);
+                height: 42px;
+                border-radius: 21px;
+                border-width: 1px;
+                border-color: better.has-focus ? Theme.focus : Theme.edge;
+                HorizontalLayout {
+                    padding: 5px;
+                    padding-left: 15px;
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        Words {
+                            x: 0;
+                            visible: better.text == "";
+                            text: root.message.who != "" ? "What should " + root.message.who + " do next time?" : "What was wrong?";
+                            color: Theme.faint;
+                            font-size: 13px;
+                        }
+                        better := TextInput {
+                            width: 100%;
+                            height: 100%;
+                            single-line: true;
+                            vertical-alignment: center;
+                            color: Theme.ink;
+                            selection-background-color: Theme.selection;
+                            selection-foreground-color: Theme.ink;
+                            font-family: Theme.font;
+                            font-size: 13px;
+                            accessible-label: "What was wrong";
+                            init => { self.focus(); }
+                            accepted => { if self.text != "" { root.better(self.text); } }
+                        }
+                    }
+                    TextButton {
+                        height: 32px;
+                        text: root.message.who != "" ? "Remember" : "Try again";
+                        strong: true;
+                        clicked => { if better.text != "" { root.better(better.text); } else { better.focus(); } }
+                    }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
 }
 
-export component Talk inherits Flickable {
+export component Talk inherits Scroller {
     in property <[Message]> messages;
     in property <bool> busy;
     in property <string> step;
+    in property <duration> step-time;
+    // It was stopped, and can go on.
+    in property <bool> stopped;
+    in property <string> who;
+    in property <int> look;
     callback help(int);
-    content-height: list.preferred-height;
-    // Always at the newest word.
-    changed content-height => { self.content-y = min(0px, self.height - self.content-height); }
+    callback copy(int);
+    callback share(int);
+    callback like(int, int);
+    callback better(int, string);
+    callback go-on;
+    whole: list.preferred-height;
+    // Always at the newest word, unless something opened in between.
+    property <int> count: root.messages.length;
+    property <bool> down: true;
+    changed count => { root.down = true; }
+    changed whole => { if root.down || root.busy { root.at = min(0px, self.height - self.whole); } }
+    changed height => { root.at = min(0px, self.height - self.whole); }
+    init => { root.at = min(0px, self.height - self.whole); }
     list := VerticalLayout {
         width: root.width;
         padding-left: 44px;
@@ -135,25 +307,44 @@ export component Talk inherits Flickable {
         padding-bottom: 18px;
         spacing: 20px;
         alignment: start;
-        for m[i] in root.messages: Arrive {
-            VerticalLayout {
-                if m.mine: Bubble { message: m; }
-                if !m.mine: Answer {
-                    message: m;
-                    newest: i == root.messages.length - 1 && !root.busy;
-                    help(n) => { root.help(n); }
-                }
+        for m[i] in root.messages: VerticalLayout {
+            if m.mine: Mine { message: m; copy => { root.copy(i); } }
+            if !m.mine: Answer {
+                message: m;
+                room: root.width - 88px;
+                newest: i == root.messages.length - 1 && !root.busy;
+                help(n) => { root.help(n); }
+                copy => { root.down = false; root.copy(i); }
+                share(n) => { root.share(n); }
+                like(n) => { root.down = i == root.messages.length - 1; root.like(i, n); }
+                better(words) => { root.better(i, words); }
             }
         }
-        if root.busy: HorizontalLayout {
-            spacing: 11px;
-            Logo { width: 22px; height: 22px; mood: root.step == "Thinking" || root.step == "Still thinking" ? Mood.thinking : Mood.working; }
-            Words {
-                text: root.step;
-                color: Theme.soft;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
+        if root.busy || root.stopped: VerticalLayout {
+            if root.who != "": Who { name: root.who; look: root.look; }
+            HorizontalLayout {
+                spacing: 11px;
+                alignment: start;
+                Orb {
+                    width: 32px;
+                    mark: 15px;
+                    mood: root.stopped ? Mood.resting : root.step == "Thinking" || root.step == "Still thinking" ? Mood.thinking : Mood.working;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Written {
+                        text: root.stopped ? "Stopped" : root.step;
+                        time: root.stopped ? 0ms : root.step-time;
+                        shines: !root.stopped;
+                        ink: Theme.soft;
+                        edge: Theme.mark;
+                    }
+                }
+                if root.stopped: VerticalLayout {
+                    alignment: center;
+                    padding-left: 2px;
+                    TextButton { height: 30px; text: "Go on"; clicked => { root.go-on(); } }
+                }
             }
         }
     }
@@ -208,7 +399,7 @@ export component Hello inherits Rectangle {
         spacing: 14px;
         if root.wanted.length == 0: HorizontalLayout {
             alignment: start;
-            Logo { width: 56px; height: 56px; mood: Mood.resting; }
+            Orb { width: 72px; mark: 34px; glow: 8px; mood: Mood.resting; }
         }
         if root.wanted.length == 0: Rectangle { height: 4px; }
         Words {

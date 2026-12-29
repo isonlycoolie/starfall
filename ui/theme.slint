@@ -23,7 +23,7 @@ export global Theme {
 
     out property <color> ink: root.dark ? #ececec : #0d0d0d;
     out property <color> soft: root.dark ? #a3a3a3 : #5d5d5d;
-    out property <color> faint: root.dark ? #808080 : #8a8a8a;
+    out property <color> faint: root.dark ? #8f8f8f : #767676;
     // The one thing to press, and what is written on it.
     out property <color> strong: root.dark ? #ffffff : #0d0d0d;
     out property <color> strong-hover: root.dark ? #e2e2e2 : #333333;
@@ -34,10 +34,22 @@ export global Theme {
     out property <color> asks: root.dark ? #40598f : #a9c3ff;
     out property <color> good: root.dark ? #7fd69b : #2f9e57;
     out property <color> wrong: root.dark ? #ff9a8f : #c9372c;
+    // The name of an agent, as far as it is written.
+    out property <color> tag: root.dark ? #a9c5ff : #1d54dc;
     out property <color> selection: root.dark ? #4d6a9a : #b9d6fb;
     // Over everything that has to wait for an answer.
     out property <color> veil: root.dark ? #00000080 : #00000033;
     out property <color> shade: root.dark ? #00000099 : #00000038;
+
+    // What starfall says under its bubble is white on black, what the person says is black on white.
+    // It means who speaks, so it is the same in the light and in the dark.
+    out property <color> tells: #0d0d0d;
+    out property <color> on-tells: #ffffff;
+    out property <color> hears: #ffffff;
+    out property <color> on-hears: #0d0d0d;
+    out property <color> hears-edge: #dedede;
+    // The edge along which its words are written.
+    out property <color> writes: #8db2ff;
 
     out property <string> font: "Inter";
     out property <length> title: 23px;
@@ -45,9 +57,23 @@ export global Theme {
     out property <length> small: 12px;
 }
 
+// The person asked their computer to keep still.
+export global Still {
+    in property <bool> on;
+}
+
+// What sways slowly while nothing happens needs no more than thirty pictures a second, and none when nobody sees it.
+export global Beat {
+    out property <duration> now;
+    public function strike() { root.now = animation-tick(); }
+}
+
 // Everything that moves starts at once and arrives gently.
 export global Motion {
-    out property <duration> quick: 140ms;
-    out property <duration> smooth: 280ms;
+    out property <bool> calm: Still.on;
+    out property <duration> quick: root.calm ? 1ms : 140ms;
+    out property <duration> smooth: root.calm ? 1ms : 280ms;
+    out property <duration> grow: root.calm ? 1ms : 520ms;
+    out property <easing> flow: cubic-bezier(0.32, 0.72, 0, 1);
     out property <easing> ease: cubic-bezier(0.22, 1, 0.36, 1);
 }

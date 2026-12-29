@@ -114,7 +114,8 @@ target\release\starfall-cli.exe go "what version of Windows is this"
 ## Control
 
 - **Touch the mouse while it acts, and it waits.** It goes on after you let go.
-- **Press Esc, or say “stop”, and it stops.**
+- **Press Esc or the blue bubble, or say “stop”, and it stops.** Press the bubble again and it goes on.
+- **Keep it out of any app or website.** Add your bank or your passwords under “Stays out of” in Settings.
 - **Every payment needs its own yes,** however the job was worded.
 - **Sending and deleting need a yes** unless your own words asked for it.
 - **Your AI has starfall’s actions and nothing else.** When it runs through Claude Code or Codex, their shell, web search and plug-ins are turned off.
@@ -129,7 +130,7 @@ starfall has no server and no account, and it collects no usage data.
 - **What your AI provider receives:** your request, the names of your installed apps, the titles of your open windows, the text of the windows starfall works in, and a picture when one is needed. With a model on your computer, none of it leaves.
 - **What is never sent:** the sound of your voice, and the contents of password fields.
 - **What starfall looks up:** whether there is a newer version, on GitHub, when it starts and every six hours. The request says nothing about you or your work.
-- **What starfall keeps:** your settings. An API key is locked with your Windows sign-in, or kept in the Keychain on a Mac. Your conversations are not saved.
+- **What starfall keeps:** your settings. An API key is locked with your Windows sign-in, or kept in the Keychain on a Mac. Your conversations stay on your computer, encrypted. Search or delete them from the clock in the window, or stop keeping them in Settings.
 
 ## Current limits
 

@@ -1,6 +1,6 @@
 //! What our windows need from Windows itself: where they stand, how they are dragged, where clicks go through.
 use crate::machine::desktop::{frame, hwnd, Window};
-use crate::machine::until;
+use crate::machine::{until, Point};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::PhysicalPosition;
 use windows::core::HSTRING;
@@ -108,18 +108,33 @@ pub fn stand(w: &slint::Window, width: f32, height: f32, anew: bool, middle: boo
     w.set_position(PhysicalPosition::new(x, y));
 }
 
-/// At the bottom edge, or where the person put it, as long as that is still on a screen.
-pub fn place(w: &slint::Window, width: f32, height: f32, wanted: Option<(i32, i32)>) {
+/// At the bottom edge, or where the person put it, as long as that is still on a screen. What one takes it by is so
+/// far above its lower edge.
+pub fn place(w: &slint::Window, (width, height): (f32, f32), grip: f32, wanted: Option<(i32, i32)>) {
     let real = |v: f32| (v * w.scale_factor()) as i32;
     let (wide, tall) = (real(width), real(height));
-    let middle = wanted.map(|(x, y)| POINT { x: x + wide / 2, y: y + tall - real(52.0) });
+    let middle = wanted.map(|(x, y)| POINT { x: x + wide / 2, y: y + tall - real(grip) });
     let area = free_area(middle.unwrap_or(pointer()));
-    let on_screen = |p: &POINT| p.x > area.left && p.x < area.right && p.y > area.top && p.y < area.bottom + real(30.0);
+    let on_screen = |p: &POINT| p.x > area.left && p.x < area.right && p.y > area.top && p.y < area.bottom;
     let (x, y) = match wanted {
         Some(at) if middle.as_ref().is_some_and(on_screen) => at,
-        _ => ((area.left + area.right - wide) / 2, area.bottom - tall + real(6.0)),
+        _ => ((area.left + area.right - wide) / 2, area.bottom - tall),
     };
     w.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Where a place in the window is on the desktop, and how many pixels of that one of the interface is.
+pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
+    let (at, scale) = (w.position(), w.scale_factor());
+    (Point { x: at.x + (x * scale).round() as i32, y: at.y + (y * scale).round() as i32 }, scale)
+}
+
+/// The person asked Windows to keep still.
+pub fn calm() -> bool {
+    let mut moves = windows::core::BOOL(1);
+    let to = Some(std::ptr::from_mut(&mut moves).cast());
+    let known = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, to, Default::default()) };
+    known.is_ok() && !moves.as_bool()
 }
 
 pub fn corner(w: Window) -> (i32, i32) {
@@ -165,12 +180,14 @@ pub fn let_clicks_through(w: Window, through: bool) {
     }
 }
 
-/// Only this part of the window exists: the rest neither shows nor takes clicks. Windows is not to draw anything
+/// Only these parts of the window exist: the rest neither shows nor takes clicks. Windows is not to draw anything
 /// itself, since it would do so in white.
-pub fn only(w: Window, r: RECT) {
+pub fn only(w: Window, parts: [RECT; 2]) {
     unsafe {
-        let part = CreateRectRgn(r.left, r.top, r.right, r.bottom);
-        SetWindowRgn(hwnd(w), Some(part), false);
+        let [all, more] = parts.map(|r| CreateRectRgn(r.left, r.top, r.right, r.bottom));
+        CombineRgn(Some(all), Some(all), Some(more), RGN_OR);
+        let _ = DeleteObject(more.into());
+        SetWindowRgn(hwnd(w), Some(all), false);
     }
 }
 

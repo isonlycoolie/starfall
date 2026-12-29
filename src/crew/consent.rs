@@ -10,6 +10,25 @@ pub(super) enum Risk {
 }
 use Risk::*;
 
+impl Risk {
+    /// What they can press when they are asked about it.
+    pub fn answers(self) -> &'static [&'static str] {
+        match self {
+            Pay => &["Don't pay", "Pay"],
+            Delete => &["Keep it", "Delete it"],
+            Send => &["Don't send", "Send it"],
+        }
+    }
+    /// A reply that is nothing but this agrees to exactly that.
+    fn agrees(self) -> &'static [&'static str] {
+        match self {
+            Pay => &["pay", "pay it", "pay now", "buy it"],
+            Delete => &["delete", "delete it", "delete them"],
+            Send => &["send", "send it", "send them", "post it", "publish it"],
+        }
+    }
+}
+
 /// How the names of such buttons begin. Looked through in this order: "Submit order" pays, "Submit" only sends.
 const BUTTONS: [(Risk, &[&str]); 3] = [
     (
@@ -153,10 +172,11 @@ impl Consent {
     }
     /// They answered the last question.
     pub fn answer(&mut self, reply: &str) {
-        let about = std::mem::take(&mut self.asked);
-        if is_yes(&words(reply)) {
-            self.granted.extend(about)
+        let (mut about, said) = (std::mem::take(&mut self.asked), words(reply));
+        if !is_yes(&said) {
+            about.retain(|risk| risk.agrees().contains(&said.join(" ").as_str()))
         }
+        self.granted.extend(about);
         self.hear(reply)
     }
     /// The AI asks them something in its own words.
@@ -238,6 +258,22 @@ mod tests {
         c.question("Shall I send this to Asha?");
         c.answer("yes please");
         assert!(c.allows(Send) && !c.allows(Delete) && !c.allows(Pay));
+    }
+    #[test]
+    fn the_buttons_say_yes_or_no_to_exactly_that() {
+        for risk in [Pay, Delete, Send] {
+            for (yes, answer) in risk.answers().iter().enumerate() {
+                let mut c = Consent::default();
+                c.begin("look after my things", true);
+                c.ask_about(risk);
+                c.answer(answer);
+                assert_eq!(c.allows(risk), yes == 1, "{answer}");
+            }
+        }
+        let mut c = job("tidy up");
+        c.ask_about(Pay);
+        c.answer("Delete it");
+        assert!(!c.allows(Pay));
     }
     #[test]
     fn half_a_yes_is_none() {

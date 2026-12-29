@@ -45,7 +45,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Step(_, Some(_)) => "Changing course a little".into(),
         Action::Remember(..) => "Keeping that in mind".into(),
         Action::Join => "Bringing it all together".into(),
-        Action::Ask(_) => "Asking you".into(),
+        Action::Ask(..) => "Asking you".into(),
         Action::Done(_) => "Putting on the finishing touches".into(),
     }
 }

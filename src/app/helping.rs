@@ -24,6 +24,9 @@ impl Home {
     pub fn connect_helping(&self) {
         self.app.on_help(|i| {
             on_window(move |h| {
+                if h.asks.borrow().is_some() {
+                    return h.answer_question(i as usize);
+                }
                 let last = h.helping.last.borrow().clone();
                 let Some((t, fixes, words)) = last else { return };
                 match fixes.get(i as usize) {
@@ -89,7 +92,7 @@ impl Home {
         if self.said.row_data(at).is_some_and(|m| m.failed) {
             self.said.remove(at);
         }
-        self.begin(&words)
+        self.begin(&words, "")
     }
     pub fn forget_trouble(&self) {
         *self.helping.last.borrow_mut() = None

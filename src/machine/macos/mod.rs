@@ -2,6 +2,7 @@
 //! the pointer alike.
 mod ax;
 pub(crate) mod capture;
+pub(crate) mod clock;
 pub mod desktop;
 pub mod feed;
 pub mod high;
@@ -19,6 +20,7 @@ pub(crate) mod run;
 pub(crate) mod secret;
 pub(crate) mod sheet;
 pub(crate) mod shortcut;
+pub(crate) mod sound;
 
 use objc2_core_foundation::{CGPoint, CGRect};
 

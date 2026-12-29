@@ -1,0 +1,371 @@
+import { Motion, Theme } from "theme.slint";
+import { Icon, IconButton, Icons, Scroller, TextButton, Words } from "parts.slint";
+import { Card, Rule, Tile, Title, Wide } from "cards.slint";
+import { Doll } from "doll.slint";
+
+// An app or a website starfall never opens or touches.
+export struct Apart {
+    name: string,
+    // How it is drawn: a place in Kinds.icons.
+    kind: int,
+    // Under its name, while one looks for it.
+    note: string,
+    // It is on the list.
+    out: bool,
+}
+
+export global Kinds {
+    out property <[image]> icons: [Icons.app, Icons.web, Icons.lock, Icons.bank, Icons.table, Icons.mail, Icons.image, Icons.chat, Icons.note];
+}
+
+component Often inherits Rectangle {
+    in property <Apart> one;
+    callback clicked;
+    height: 30px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: "Stay out of " + root.one.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 13px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Icon { width: 15px; height: 15px; source: Kinds.icons[root.one.kind]; tint: touch.has-hover ? Theme.ink : Theme.soft; }
+        }
+        Words { text: root.one.name; color: touch.has-hover ? Theme.ink : Theme.soft; font-size: 13px; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Group inherits VerticalLayout {
+    in property <string> title;
+    in property <[Apart]> all;
+    callback let-in(string);
+    spacing: 10px;
+    if root.all.length > 0: Title { text: root.title; }
+    if root.all.length > 0: Card {
+        for a[i] in root.all: VerticalLayout {
+            if i > 0: Rule { }
+            HorizontalLayout {
+                height: 56px;
+                padding-left: 16px;
+                padding-right: 10px;
+                spacing: 14px;
+                VerticalLayout { alignment: center; Tile { icon: Kinds.icons[a.kind]; } }
+                Words { text: a.name; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton { icon: Icons.close; label: "Let starfall use " + a.name + " again"; clicked => { root.let-in(a.name); } }
+                }
+            }
+        }
+    }
+}
+
+export component ApartPage inherits Rectangle {
+    in property <[Apart]> apps;
+    in property <[Apart]> sites;
+    in property <[Apart]> often;
+    callback add;
+    callback put(string);
+    callback let-in(string);
+    property <bool> none: root.apps.length == 0 && root.sites.length == 0;
+
+    if root.none: Rectangle {
+        y: 0;
+        height: parent.height - 52px;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 86px;
+                    height: 134px;
+                    Doll { width: 86px; height: 134px; look: 4; asleep: true; still: false; }
+                    Rectangle {
+                        x: 59px;
+                        y: 92px;
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: @radial-gradient(circle 33px at 13px 9.4px, #7fa9ff 0%, #4a80ff 34%, #2b63f2 64%, #143db4 100%);
+                        drop-shadow-blur: 10px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: #2f6bff40;
+                        Rectangle {
+                            width: 42px;
+                            height: 42px;
+                            border-radius: 21px;
+                            border-width: 3px;
+                            border-color: Theme.canvas;
+                        }
+                        Icon { source: Icons.lock; width: 17px; height: 17px; tint: white; }
+                    }
+                }
+            }
+            Rectangle { height: 18px; }
+            Words { text: "Nothing is off limits yet"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; horizontal-alignment: center; }
+            Rectangle { height: 6px; }
+            Words {
+                text: "Add a bank, your passwords or any\nwebsite. starfall will never open or touch it.";
+                color: Theme.soft;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 20px; }
+            HorizontalLayout {
+                alignment: center;
+                TextButton { icon: Icons.plus; text: "Add an app or website"; strong: true; clicked => { root.add(); } }
+            }
+            Rectangle { height: 30px; }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                Words { text: "Often added "; color: Theme.faint; font-size: 12.5px; vertical-alignment: center; }
+                for o in root.often: Often { one: o; clicked => { root.put(o.name); } }
+            }
+        }
+    }
+    if !root.none: Wide {
+        HorizontalLayout {
+            spacing: 14px;
+            padding-bottom: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Words { text: "Stays out of"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
+                Words { text: "starfall never opens or touches these."; color: Theme.soft; font-size: 13px; }
+            }
+            VerticalLayout { alignment: center; TextButton { icon: Icons.plus; text: "Add"; strong: true; clicked => { root.add(); } } }
+        }
+        Group { title: "Apps"; all: root.apps; let-in(n) => { root.let-in(n); } }
+        Group { title: "Websites"; all: root.sites; let-in(n) => { root.let-in(n); } }
+    }
+}
+
+component Found inherits Rectangle {
+    in property <Apart> one;
+    callback clicked;
+    height: root.one.note != "" ? 48px : 44px;
+    border-radius: 10px;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: checkbox;
+    accessible-label: root.one.name;
+    accessible-checked: root.one.out;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Tile { icon: Kinds.icons[root.one.kind]; over: touch.has-hover; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Words { text: root.one.name; overflow: elide; }
+            if root.one.note != "": Words { text: root.one.note; color: Theme.faint; font-size: Theme.small; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: root.one.out ? Theme.strong : transparent;
+                Icon { source: root.one.out ? Icons.check : Icons.plus; width: 14px; height: 14px; tint: root.one.out ? Theme.on-strong : Theme.faint; }
+            }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Writes inherits TextInput {
+    single-line: true;
+    vertical-alignment: center;
+    color: Theme.ink;
+    selection-background-color: Theme.selection;
+    selection-foreground-color: Theme.ink;
+    font-family: Theme.font;
+}
+
+// Finds an app on this computer, or takes a website by its address. What is not in the list has a page of its own.
+export component AddApart inherits Rectangle {
+    in property <[Apart]> found;
+    // There is something in the field already, so the list has no heading.
+    in property <bool> looking;
+    in-out property <bool> own;
+    in-out property <string> name;
+    callback find(string);
+    callback put(string);
+    callback take-first;
+    callback to-own;
+    callback choose-file;
+    callback done;
+    property <bool> here;
+    background: root.here ? Theme.veil : transparent;
+    animate background { duration: Motion.quick; }
+    Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    TouchArea { clicked => { root.done(); } }
+
+    Rectangle {
+        width: 400px;
+        height: root.own ? 369px : 369px;
+        y: (parent.height - self.height) / 2 + (root.here ? 0px : 8px);
+        opacity: root.here ? 1 : 0;
+        animate y, opacity { duration: Motion.smooth; easing: Motion.ease; }
+        background: Theme.menu;
+        border-radius: 18px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: Theme.shade;
+        TouchArea { }
+
+        if !root.own: Rectangle {
+            Rectangle {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: 50px;
+                Icon { x: 16px; source: Icons.find; tint: Theme.faint; }
+                Words { x: 44px; width: parent.width - 60px; visible: field.text == ""; text: "Find an app, or type a website"; color: Theme.faint; font-size: 14.5px; }
+                field := Writes {
+                    x: 44px;
+                    width: parent.width - 60px;
+                    height: 100%;
+                    font-size: 14.5px;
+                    accessible-label: "Find an app, or type a website";
+                    init => { self.focus(); }
+                    edited => { list.at = 0px; root.find(self.text); }
+                    accepted => { if self.text != "" { self.text = ""; root.take-first(); } }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { root.done(); return accept; }
+                        reject
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            }
+            list := Scroller {
+                x: 1px;
+                y: 51px;
+                width: parent.width - 2px;
+                height: 262px;
+                ends: 6px;
+                whole: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    padding: 6px;
+                    // Beside the bar, where there is one.
+                    padding-right: root.found.length > 5 ? 18px : 6px;
+                    if !root.looking: HorizontalLayout {
+                        padding-left: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 4px;
+                        Words { text: "On this computer"; color: Theme.faint; font-size: Theme.small; }
+                    }
+                    for one in root.found: Found { one: one; clicked => { root.put(one.name); field.focus(); } }
+                }
+            }
+        }
+        if root.own: VerticalLayout {
+            alignment: start;
+            padding-left: 17px;
+            padding-right: 17px;
+            padding-top: 11px;
+            HorizontalLayout {
+                height: 32px;
+                spacing: 6px;
+                padding-left: -8px;
+                IconButton { icon: Icons.back; label: "Back to the list"; clicked => { root.own = false; } }
+                Words { text: "Add your own app"; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+            }
+            Rectangle { height: 14px; }
+            Rectangle {
+                height: 41px;
+                border-radius: 10px;
+                background: Theme.canvas;
+                border-width: 1px;
+                border-color: mine.has-focus ? Theme.focus : Theme.edge;
+                Words { x: 13px; visible: mine.text == ""; text: "Name of the app"; color: Theme.faint; }
+                mine := Writes {
+                    x: 13px;
+                    width: parent.width - 26px;
+                    height: 100%;
+                    font-size: 14px;
+                    text <=> root.name;
+                    accessible-label: "Name of the app";
+                    init => { self.focus(); }
+                    accepted => { root.put-own(); }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { root.own = false; return accept; }
+                        reject
+                    }
+                }
+            }
+            Rectangle { height: 7px; }
+            Words { text: "Write it as you see it at the top of its window."; color: Theme.faint; font-size: 12.5px; }
+            Rectangle { height: 18px; }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: Theme.line; } }
+                Words { text: "or"; color: Theme.faint; font-size: 12.5px; }
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: Theme.line; } }
+            }
+            Rectangle { height: 18px; }
+            Rectangle {
+                height: 60px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Theme.edge;
+                background: from.has-hover ? Theme.hover : transparent;
+                accessible-role: button;
+                accessible-label: "Choose from this computer";
+                accessible-action-default => { root.choose-file(); }
+                HorizontalLayout {
+                    padding-left: 11px;
+                    padding-right: 15px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: center; Tile { icon: Icons.app; over: from.has-hover; } }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Words { text: "Choose from this computer"; }
+                        Words { text: "Find the program yourself"; color: Theme.faint; font-size: Theme.small; }
+                    }
+                    VerticalLayout { alignment: center; Icon { source: Icons.next; width: 16px; height: 16px; tint: Theme.faint; } }
+                }
+                from := TouchArea { mouse-cursor: pointer; clicked => { root.choose-file(); } }
+            }
+        }
+        Rectangle {
+            x: 1px;
+            y: parent.height - self.height - 1px;
+            width: parent.width - 2px;
+            height: 55px;
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding: 10px;
+                padding-top: 11px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                if !root.own: TextButton { icon: Icons.new; text: "Add your own app"; clicked => { root.to-own(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.own: TextButton { text: "Done"; strong: true; clicked => { root.done(); } }
+                if root.own: TextButton { text: "Cancel"; clicked => { root.own = false; } }
+                if root.own: TextButton { text: "Add"; strong: true; enabled: root.name != ""; clicked => { root.put-own(); } }
+            }
+        }
+    }
+    function put-own() {
+        if root.name != "" {
+            root.put(root.name);
+            root.own = false;
+        }
+    }
+}

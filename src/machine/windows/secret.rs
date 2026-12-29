@@ -53,6 +53,13 @@ pub fn lock_all(text: &str) -> Option<String> {
 pub fn unlock_all(text: &str) -> Option<String> {
     unlock(text)
 }
+/// What they asked before, locked the same way.
+pub fn seal(text: &str) -> Option<String> {
+    lock(text)
+}
+pub fn unseal(text: &str) -> Option<String> {
+    unlock(text)
+}
 
 #[cfg(test)]
 mod tests {

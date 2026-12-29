@@ -2,8 +2,10 @@ import { Motion, Theme } from "theme.slint";
 import { Choice, Field, Fixes, Icon, Icons, Link, Switch, TextButton, Words } from "parts.slint";
 import { Dropdown, Item } from "dropdown.slint";
 import { Services } from "services.slint";
-import { Card, Row, Rule, Title } from "cards.slint";
-import { AgentList, AgentRow } from "agents.slint";
+import { Card, Lit, Row, Rule, Title, Wide } from "cards.slint";
+import { AgentRow } from "agents.slint";
+import { Head } from "doll.slint";
+import { Orb } from "logo.slint";
 
 export struct Connection {
     name: string,
@@ -15,13 +17,14 @@ export struct Connection {
 }
 
 // An AI to think with. The dot says whether it is there.
-component Source inherits Rectangle {
+component Source inherits Lit {
     in property <image> icon;
     in property <bool> plain: true;
     in property <Connection> source;
     in property <bool> chosen;
     callback clicked;
     height: 60px;
+    lit: touch.has-hover;
     accessible-role: radio-button;
     accessible-label: root.source.name;
     accessible-checked: root.chosen;
@@ -37,8 +40,8 @@ component Source inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            spacing: 3px;
-            Words { text: root.source.name; color: root.chosen || touch.has-hover ? Theme.ink : Theme.soft; }
+            spacing: 2px;
+            Words { text: root.source.name; }
             HorizontalLayout {
                 spacing: 7px;
                 VerticalLayout {
@@ -66,7 +69,7 @@ component Source inherits Rectangle {
                 width: 18px;
                 height: 18px;
                 border-radius: 9px;
-                border-width: root.chosen ? 5.5px : 1.5px;
+                border-width: root.chosen ? 5px : 1px;
                 border-color: root.chosen ? Theme.ink : Theme.focus;
                 animate border-width, border-color { duration: Motion.smooth; easing: Motion.ease; }
             }
@@ -75,7 +78,9 @@ component Source inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-export component Settings inherits Rectangle {
+component Knows inherits Words { color: Theme.faint; font-size: 12.5px; }
+
+export component Settings inherits Wide {
     in property <int> plan;
     in property <[Connection]> connections;
     // More than one account for the chosen AI: which one to use, or whichever is signed in.
@@ -88,8 +93,12 @@ export component Settings inherits Rectangle {
     in property <bool> star;
     in property <bool> pictures;
     in property <bool> admin;
-    // Programs starfall never touches.
-    in property <[string]> kept-out;
+    // How many apps and websites starfall never touches.
+    in property <int> apart;
+    in property <bool> sound;
+    in property <bool> keeps;
+    // How many conversations are kept.
+    in property <int> past;
     /// Only Windows keeps programs from reaching windows that run as administrator.
     in property <bool> lifts: true;
     in property <bool> ahead;
@@ -111,9 +120,11 @@ export component Settings inherits Rectangle {
     in property <bool> api-wrong;
     in property <bool> api-busy;
     in property <[AgentRow]> agents;
-    in property <[string]> ready-agents;
-    callback open-agent(int);
-    callback add-agent(int);
+    callback open-agents;
+    callback open-apart;
+    callback flip-sound;
+    callback flip-keeps;
+    callback forget-past;
     callback choose-plan(int);
     callback connection-action(int, int);
     callback choose-account(int);
@@ -128,222 +139,241 @@ export component Settings inherits Rectangle {
     callback flip-star;
     callback flip-pictures;
     callback flip-admin;
-    callback keep-out(string);
-    callback let-in(int);
     callback flip-ahead;
     callback choose-look(int);
 
     property <bool> custom: root.service == Services.all.length - 1;
     property <bool> local: root.service == Services.all.length - 2 || root.service == Services.all.length - 3;
 
-    Flickable {
-        content-height: page.preferred-height;
-        page := VerticalLayout {
-            width: parent.width;
-            alignment: start;
-            padding-left: 80px;
-            padding-right: 80px;
-            padding-top: 4px;
-            padding-bottom: 32px;
-            spacing: 10px;
-            Words { text: "Settings"; font-size: Theme.title; font-weight: 500; }
-            Rectangle { height: 6px; }
+    Words { text: "Settings"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
 
-            Title { text: "Your AI"; }
-            Card {
-                for c[i] in root.connections: VerticalLayout {
-                    if i > 0: Rule { }
-                    Source {
-                        icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
-                            : root.connected >= 0 ? Services.all[root.connected].icon : Icons.plug;
-                        plain: i == 1 || (i == 2 && (root.connected < 0 || Services.all[root.connected].plain));
-                        source: c;
-                        chosen: i == root.plan;
-                        clicked => { root.choose-plan(i); }
-                    }
-                    // What is missing, under the one that is chosen.
-                    Rectangle {
-                        property <bool> open: i == root.plan && c.actions.length > 0;
-                        clip: true;
-                        height: self.open ? helps.preferred-height : 0px;
-                        opacity: self.open ? 1 : 0;
-                        animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
-                        helps := HorizontalLayout {
-                            y: 0;
-                            width: 100%;
-                            padding-left: 50px;
-                            padding-right: 16px;
-                            padding-bottom: 16px;
-                            Fixes { labels: c.actions; press(n) => { root.connection-action(i, n); } }
-                        }
-                    }
-                    if i < 2: Rectangle {
-                        property <bool> open: i == root.plan && root.accounts.length > 0;
-                        clip: true;
-                        height: self.open ? which.preferred-height : 0px;
-                        opacity: self.open ? 1 : 0;
-                        animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
-                        which := VerticalLayout {
-                            y: 0;
-                            width: 100%;
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            padding-bottom: 16px;
-                            Dropdown {
-                                label: "Account";
-                                text: root.account-text;
-                                options: root.accounts;
-                                chosen: root.account;
-                                choose(i) => { root.choose-account(i); }
-                            }
-                        }
+    Title { text: "Your AI"; }
+    Card {
+        for c[i] in root.connections: VerticalLayout {
+            if i > 0: Rule { }
+            Source {
+                first: i == 0;
+                icon: i == 0 ? Services.claude : i == 1 ? Services.chatgpt
+                    : root.connected >= 0 ? Services.all[root.connected].icon : Icons.chip;
+                plain: i == 1 || (i == 2 && (root.connected < 0 || Services.all[root.connected].plain));
+                source: c;
+                chosen: i == root.plan;
+                clicked => { root.choose-plan(i); }
+            }
+            // What is missing, under the one that is chosen.
+            Rectangle {
+                property <bool> open: i == root.plan && c.actions.length > 0;
+                clip: true;
+                height: self.open ? helps.preferred-height : 0px;
+                opacity: self.open ? 1 : 0;
+                animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                helps := HorizontalLayout {
+                    y: 0;
+                    width: 100%;
+                    padding-left: 50px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    Fixes { labels: c.actions; press(n) => { root.connection-action(i, n); } }
+                }
+            }
+            if i < 2: Rectangle {
+                property <bool> open: i == root.plan && root.accounts.length > 0;
+                clip: true;
+                height: self.open ? which.preferred-height : 0px;
+                opacity: self.open ? 1 : 0;
+                animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+                which := VerticalLayout {
+                    y: 0;
+                    width: 100%;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    Dropdown {
+                        label: "Account";
+                        text: root.account-text;
+                        options: root.accounts;
+                        chosen: root.account;
+                        choose(i) => { root.choose-account(i); }
                     }
                 }
-                // Only for one's own key: unfolds when that is chosen, and folds away again.
-                Rectangle {
-                    clip: true;
-                    height: root.plan == 2 ? panel.preferred-height : 0px;
-                    opacity: root.plan == 2 ? 1 : 0;
-                    animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
-                    panel := VerticalLayout {
-                        y: 0;
-                        width: 100%;
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-bottom: 16px;
-                        spacing: 8px;
-                        Dropdown {
-                            label: "Service";
-                            options: Services.all;
-                            chosen: root.service;
-                            choose(i) => { root.choose-service(i); }
-                        }
-                        if root.custom: Field { hint: "Address, like http://localhost:8080/v1"; text <=> root.address; }
-                        if !root.local: Field {
-                            hint: root.custom ? "Key, if it needs one" : "Paste your key";
-                            secret: true;
-                            text <=> root.key;
-                        }
-                        if root.api-listed: Dropdown {
-                            label: "Model";
-                            text: root.api-model;
-                            searchable: true;
-                            options: root.api-models;
-                            chosen: root.api-chosen;
-                            choose(i) => { root.choose-api-model(i); }
-                            search(words) => { root.search-models(words); }
-                        }
-                        if root.custom && !root.api-listed: Field { hint: "Model"; text <=> root.api-model; }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            padding-top: 4px;
-                            if root.api-says == "" && !root.custom && !root.local: VerticalLayout {
-                                alignment: center;
-                                Link { text: "Get a key"; clicked => { root.get-key(); } }
-                            }
-                            Words {
-                                text: root.api-says;
-                                color: root.api-wrong ? Theme.wrong : Theme.soft;
-                                font-size: Theme.small;
-                                wrap: word-wrap;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                TextButton {
-                                    text: root.api-busy ? "Checking" : "Connect";
-                                    strong: !root.api-busy;
-                                    clicked => {
-                                        if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
-                                    }
-                                }
+            }
+        }
+        // Only for one's own key: unfolds when that is chosen, and folds away again.
+        Rectangle {
+            clip: true;
+            height: root.plan == 2 ? panel.preferred-height : 0px;
+            opacity: root.plan == 2 ? 1 : 0;
+            animate height, opacity { duration: Motion.smooth; easing: Motion.ease; }
+            panel := VerticalLayout {
+                y: 0;
+                width: 100%;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                spacing: 8px;
+                Dropdown {
+                    label: "Service";
+                    options: Services.all;
+                    chosen: root.service;
+                    choose(i) => { root.choose-service(i); }
+                }
+                if root.custom: Field { hint: "Address, like http://localhost:8080/v1"; text <=> root.address; }
+                if !root.local: Field {
+                    hint: root.custom ? "Key, if it needs one" : "Paste your key";
+                    secret: true;
+                    text <=> root.key;
+                }
+                if root.api-listed: Dropdown {
+                    label: "Model";
+                    text: root.api-model;
+                    searchable: true;
+                    options: root.api-models;
+                    chosen: root.api-chosen;
+                    choose(i) => { root.choose-api-model(i); }
+                    search(words) => { root.search-models(words); }
+                }
+                if root.custom && !root.api-listed: Field { hint: "Model"; text <=> root.api-model; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    padding-top: 4px;
+                    if root.api-says == "" && !root.custom && !root.local: VerticalLayout {
+                        alignment: center;
+                        Link { text: "Get a key"; clicked => { root.get-key(); } }
+                    }
+                    Words {
+                        text: root.api-says;
+                        color: root.api-wrong ? Theme.wrong : Theme.soft;
+                        font-size: Theme.small;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        TextButton {
+                            text: root.api-busy ? "Checking" : "Connect";
+                            strong: !root.api-busy;
+                            clicked => {
+                                if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
                             }
                         }
                     }
                 }
             }
-            Rectangle { height: 8px; }
+        }
+    }
 
-            AgentList {
-                agents: root.agents;
-                ready: root.ready-agents;
-                open(id) => { root.open-agent(id); }
-                add(i) => { root.add-agent(i); }
+    Title { text: "Agents and history"; }
+    Card {
+        Row {
+            icon: Icons.at;
+            name: "Agents";
+            leads: true;
+            first: true;
+            clicked => { root.open-agents(); }
+            HorizontalLayout {
+                spacing: -5px;
+                for a[i] in root.agents: Rectangle {
+                    if i < 5: Head { look: a.look; still: true; ring: Theme.card; }
+                    width: i < 5 ? 26px : 5px;
+                    height: 26px;
+                }
             }
-            Rectangle { height: 8px; }
+        }
+        Rule { }
+        Row {
+            icon: Icons.past;
+            name: "Keep history";
+            note: "Locked, on this computer only";
+            Switch { on: root.keeps; label: "Keep history"; flip => { root.flip-keeps(); } }
+        }
+        if root.past > 0: Rule { }
+        if root.past > 0: Row {
+            icon: Icons.bin;
+            name: root.past == 1 ? "1 conversation" : root.past + " conversations";
+            TextButton { text: "Delete all"; clicked => { root.forget-past(); } }
+        }
+    }
 
-            Title { text: "How it works"; }
-            Card {
-                Row {
-                    name: "Voice";
-                    note: root.voice-says;
-                    if root.voice-fixes.length > 0: TextButton {
-                        text: root.voice-fixes[0];
-                        clicked => { root.voice-help(0); }
-                    }
-                }
-                Rule { }
-                Row {
-                    name: "Look";
-                    Choice {
-                        width: 158px;
-                        options: ["Light", "Dark"];
-                        chosen: Theme.dark ? 1 : 0;
-                        choose(i) => { root.choose-look(i); }
-                    }
-                }
-                Rule { }
-                Row {
-                    name: "Thinking";
-                    note: "Quick is right for most jobs";
-                    Choice {
-                        width: 236px;
-                        options: ["Quick", "Careful", "Deep"];
-                        chosen: root.effort;
-                        choose(i) => { root.choose-effort(i); }
-                    }
-                }
-                Rule { }
-                Row {
-                    name: "Head start";
-                    note: "Opens and scrolls while you still speak";
-                    Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
-                }
-                Rule { }
-                Row {
-                    name: "Pictures";
-                    note: "Only when words are not enough";
-                    Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
-                }
-                if root.lifts: Rule { }
-                if root.lifts: Row {
-                    name: "Administrator windows";
-                    note: "Installers, after your yes to Windows";
-                    Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
-                }
-                Rule { }
-                Row {
-                    name: "Stays out of";
-                    note: "Programs starfall never touches";
-                    Field { hint: "Add a program"; accepted(name) => { root.keep-out(name); self.text = ""; } }
-                }
-                for name[i] in root.kept-out: Row {
-                    name: name;
-                    TextButton { text: "Let in"; clicked => { root.let-in(i); } }
-                }
-                Rule { }
-                Row {
-                    name: "Falling star";
-                    note: "Shows where the pointer went";
-                    Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
-                }
-                Rule { }
-                Row {
-                    name: "Open starfall";
-                    Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
-                }
-                Rule { }
+    Title { text: "How it looks and thinks"; }
+    Card {
+        Row {
+            icon: Icons.sun;
+            name: "Look";
+            Choice { options: ["Light", "Dark"]; chosen: Theme.dark ? 1 : 0; choose(i) => { root.choose-look(i); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.bulb;
+            name: "Thinking";
+            note: "Quick is right for most jobs";
+            Choice { options: ["Quick", "Careful", "Deep"]; chosen: root.effort; choose(i) => { root.choose-effort(i); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.star;
+            name: "Falling star";
+            note: "Shows where the pointer went";
+            Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.sound;
+            name: "Sound";
+            note: "A soft click when you send";
+            Switch { on: root.sound; label: "Sound"; flip => { root.flip-sound(); } }
+        }
+    }
+
+    Title { text: "How it works"; }
+    Card {
+        Row {
+            icon: Icons.mic;
+            name: "Voice";
+            note: root.voice-says;
+            if root.voice-fixes.length > 0: TextButton { text: root.voice-fixes[0]; clicked => { root.voice-help(0); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.bolt;
+            name: "Head start";
+            note: "Opens and scrolls while you still speak";
+            Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.image;
+            name: "Pictures";
+            note: "Only when words are not enough";
+            Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
+        }
+        if root.lifts: Rule { }
+        if root.lifts: Row {
+            icon: Icons.shield;
+            name: "Administrator windows";
+            note: "Installers, after your yes to Windows";
+            Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.no;
+            name: "Stays out of";
+            note: "Apps and websites it never touches";
+            leads: true;
+            last: true;
+            clicked => { root.open-apart(); }
+            Knows { text: root.apart == 0 ? "None" : root.apart; }
+        }
+    }
+
+    Title { text: "This app"; }
+    Card {
+        Row { icon: Icons.keys; name: "Open starfall"; Knows { text: root.shortcut; } }
+        Rule { }
+        Rectangle {
+            Orb { x: 14px; width: 24px; mark: 11.5px; }
+            HorizontalLayout {
+                padding-left: 34px;
                 Row {
                     name: "Version " + root.version;
                     note: root.version-says;

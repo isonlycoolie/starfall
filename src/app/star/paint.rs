@@ -20,7 +20,7 @@ pub struct Canvas<'a> {
 }
 
 impl Canvas<'_> {
-    fn add(&mut self, x: i32, y: i32, colour: [f32; 3], light: f32) {
+    pub(super) fn add(&mut self, x: i32, y: i32, colour: [f32; 3], light: f32) {
         if light < 0.004 || x < 0 || y < 0 || x >= self.width || y >= self.height {
             return;
         }

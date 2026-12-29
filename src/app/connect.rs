@@ -64,11 +64,15 @@ impl Home {
         app.on_page_changed(|| {
             on_window(|h| {
                 let page = h.app.get_page();
-                h.agents_page_changed(page);
                 if page == Page::Home {
+                    h.refresh_chosen();
                     h.app.invoke_take_keyboard()
                 }
+                if matches!(page, Page::Settings | Page::Agents) {
+                    h.show_agents()
+                }
                 if page == Page::Settings {
+                    h.show_past();
                     h.look_for_ai(false);
                     h.check_voice()
                 }
