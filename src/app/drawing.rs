@@ -56,6 +56,28 @@ pub fn works() {
     }
 }
 
+/// Windows puts our pictures together with everything else on the screen by itself, and a timer sets their pace. Waiting
+/// for the screen after each of them as well only holds up our other window.
+pub fn never_wait(window: &slint::Window) {
+    if DRIVERS_FAIL {
+        // Without a graphics driver there is nothing to wait for.
+        let _ = window.set_rendering_notifier(|state, api| {
+            if let slint::RenderingState::RenderingSetup = state {
+                let_go(api)
+            }
+        });
+    }
+}
+fn let_go(api: &slint::GraphicsAPI) {
+    let slint::GraphicsAPI::NativeOpenGL { get_proc_address } = api else { return };
+    let wait = get_proc_address(c"wglSwapIntervalEXT");
+    if !wait.is_null() {
+        // Its form is set by WGL_EXT_swap_control. The window that is being set up is the current one.
+        let wait: extern "system" fn(i32) -> i32 = unsafe { std::mem::transmute(wait) };
+        wait(0);
+    }
+}
+
 /// Asks the window again and again whether it is still there.
 pub fn watch() {
     if !DRIVERS_FAIL {

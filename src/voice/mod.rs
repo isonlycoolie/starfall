@@ -5,7 +5,6 @@ mod recogniser;
 mod state;
 mod turns;
 
-pub use listen::warm;
 pub use state::State;
 
 use crate::brain::{Kind, Trouble};

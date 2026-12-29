@@ -2,6 +2,13 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.2.2
+
+- Opening history, settings and agents is smooth: on Windows it no longer stands still first
+- Takes far less memory: the voice is only loaded when you speak
+- The blue bubble is now its icon too, as big as the others
+- Even room around the words where you type
+
 ## 0.2.0
 
 - A new look: starfall becomes a living blue bubble that tells you what it is doing

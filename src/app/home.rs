@@ -161,7 +161,6 @@ fn run() -> Result<(), slint::PlatformError> {
     crate::sight::allow(settings.pictures);
     crate::crew::allow_admin(settings.admin);
     crate::crew::keep_out(&settings.kept_out, &settings.sites);
-    crate::voice::warm();
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
@@ -231,6 +230,8 @@ fn run() -> Result<(), slint::PlatformError> {
     home.refresh_settings();
     home.show_faces();
     home.keep_still();
+    drawing::never_wait(home.app.window());
+    drawing::never_wait(home.bubble.window());
     // Before the window, which is to have the keyboard.
     home.bubble.show()?;
     home.make_bubble();
@@ -392,7 +393,9 @@ impl Home {
                 })
             });
         };
-        OURS[0].store(w, SeqCst);
+        if OURS[0].swap(w, SeqCst) != w {
+            window::show_icon(w)
+        }
         window::bring_forward(w);
         if self.app.get_page() != Page::Home {
             return;

@@ -26,6 +26,8 @@ pub fn handle(w: &slint::Window) -> Option<Window> {
     }
 }
 
+/// The Dock takes it from the program.
+pub fn show_icon(_: Window) {}
 /// A program for the clipboard or for dictation pastes with a V that only says Command is down. That key itself never
 /// comes, so a "v" would be written.
 pub fn follow_command(w: &slint::Window) {

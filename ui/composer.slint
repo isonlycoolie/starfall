@@ -22,9 +22,10 @@ component Crew inherits Rectangle {
         spacing: 11px;
         HorizontalLayout {
             spacing: -4px;
-            for a[i] in root.agents: VerticalLayout {
+            // Only as many as are drawn, or the others would pull the word closer.
+            for i in min(3, root.agents.length): VerticalLayout {
                 alignment: center;
-                if i < 3: Head { size: 20px; look: a.look; still: true; ring: Theme.raised; }
+                Head { size: 20px; look: root.agents[i].look; still: true; ring: Theme.raised; }
             }
         }
         Words { text: "Agents"; color: touch.has-hover ? Theme.ink : Theme.soft; font-size: 12.5px; vertical-alignment: center; }
@@ -88,9 +89,9 @@ export component Composer inherits Rectangle {
         spacing: 8px;
         VerticalLayout {
             vertical-stretch: 1;
-            spacing: 8px;
+            // Its gap goes with it: without an agent the words begin at the top.
             Rectangle {
-                height: root.agent-name != "" ? 29px : 0px;
+                height: root.agent-name != "" ? 37px : 0px;
                 if root.agent-name != "": Seat {
                     x: -6px;
                     y: -5px;
