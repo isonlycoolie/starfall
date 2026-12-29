@@ -224,3 +224,98 @@ export component AddApart inherits Rectangle {
         drop-shadow-offset-y: 10px;
         drop-shadow-color: Theme.shade;
         TouchArea { }
+
+        if !root.own: Rectangle {
+            Rectangle {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: 50px;
+                Icon { x: 16px; source: Icons.find; tint: Theme.faint; }
+                Words { x: 44px; width: parent.width - 60px; visible: field.text == ""; text: "Find an app, or type a website"; color: Theme.faint; font-size: 14.5px; }
+                field := Writes {
+                    x: 44px;
+                    width: parent.width - 60px;
+                    height: 100%;
+                    font-size: 14.5px;
+                    accessible-label: "Find an app, or type a website";
+                    init => { self.focus(); }
+                    edited => { list.at = 0px; root.find(self.text); }
+                    accepted => { if self.text != "" { self.text = ""; root.take-first(); } }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { root.done(); return accept; }
+                        reject
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            }
+            list := Scroller {
+                x: 1px;
+                y: 51px;
+                width: parent.width - 2px;
+                height: 262px;
+                ends: 6px;
+                whole: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    padding: 6px;
+                    // Beside the bar, where there is one.
+                    padding-right: root.found.length > 5 ? 18px : 6px;
+                    if !root.looking: HorizontalLayout {
+                        padding-left: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 4px;
+                        Words { text: "On this computer"; color: Theme.faint; font-size: Theme.small; }
+                    }
+                    for one in root.found: Found { one: one; clicked => { root.put(one.name); field.focus(); } }
+                }
+            }
+        }
+        if root.own: VerticalLayout {
+            alignment: start;
+            padding-left: 17px;
+            padding-right: 17px;
+            padding-top: 11px;
+            HorizontalLayout {
+                height: 32px;
+                spacing: 6px;
+                padding-left: -8px;
+                IconButton { icon: Icons.back; label: "Back to the list"; clicked => { root.own = false; } }
+                Words { text: "Add your own app"; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+            }
+            Rectangle { height: 14px; }
+            Rectangle {
+                height: 41px;
+                border-radius: 10px;
+                background: Theme.canvas;
+                border-width: 1px;
+                border-color: mine.has-focus ? Theme.focus : Theme.edge;
+                Words { x: 13px; visible: mine.text == ""; text: "Name of the app"; color: Theme.faint; }
+                mine := Writes {
+                    x: 13px;
+                    width: parent.width - 26px;
+                    height: 100%;
+                    font-size: 14px;
+                    text <=> root.name;
+                    accessible-label: "Name of the app";
+                    init => { self.focus(); }
+                    accepted => { root.put-own(); }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { root.own = false; return accept; }
+                        reject
+                    }
+                }
+            }
+            Rectangle { height: 7px; }
+            Words { text: "Write it as you see it at the top of its window."; color: Theme.faint; font-size: 12.5px; }
+            Rectangle { height: 18px; }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: Theme.line; } }
+                Words { text: "or"; color: Theme.faint; font-size: 12.5px; }
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: Theme.line; } }
+            }
+            Rectangle { height: 18px; }
+            Rectangle {
+                height: 60px;
