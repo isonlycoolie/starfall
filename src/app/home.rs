@@ -459,34 +459,65 @@ impl Home {
         }
     }
     /// What it is at now. Thinking is no news: it only stands there.
+    fn set_step(&self, step: &str) {
+        *self.step.borrow_mut() = step.into();
+        self.show_state();
+        self.refresh_bubble();
+        if !self.pod.there.get() || self.bubble.get_box() {
+            return;
+        }
+        if thinks(step) {
+            self.tell_still(step)
+        } else if !step.is_empty() {
+            self.tell_step(step)
+        }
     }
 
     pub fn send(&self, words: &str) {
+        self.ask(words, if self.paused.get() { INSTEAD } else { "" })
+    }
+    /// `about` is for the AI alone.
+    pub fn ask(&self, words: &str, about: &'static str) {
         let words = words.trim();
         if words.is_empty() {
             return;
         }
         let job = self.take_call(words);
-        self.app.set_words("".into());
-        self.companion.set_words("".into());
-        let Some(job) = job else { return };
+        self.bubble.set_words("".into());
+        let Some(job) = job else { return self.app.set_words("".into()) };
+        if !self.busy() {
+            let (name, look) = self.chosen_agent();
+            *self.run.borrow_mut() = Run { name, look }
+        }
+        // Someone who wants everything to keep still sees the bubble at once.
+        let leaves = self.window_open() && self.app.get_page() == Page::Home && !self.busy() && !self.is_unconnected();
+        if leaves && !self.app.global::<Still>().get_on() {
+            self.send_off()
+        } else {
+            self.app.set_words("".into())
+        }
         self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
-        self.begin(&job)
+        self.keep_past();
+        self.begin(&job, about)
     }
-    pub fn begin(&self, words: &str) {
-        self.set_step(THINKING.into());
+    pub fn begin(&self, words: &str, about: &'static str) {
+        self.paused.set(false);
+        self.asks.take();
+        self.answered.take();
         if self.busy() {
             self.engine.add(words.into())
         } else {
             self.asked.set(self.asked.get() + 1);
             self.engine.left();
             self.forget_trouble();
-            self.engine.ask(self.asked.get(), words.into(), self.agent_begins());
+            self.engine.ask(self.asked.get(), words.into(), about, self.agent_begins());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.taken.set(false);
+            self.aside.set(false);
+            self.how_far.take();
             self.aim.take();
-            self.set_busy(true)
+            self.set_step(THINKING)
         }
         // Without an AI they will have to do something here. Simple things still work, and then it goes.
         if !self.is_unconnected() {
@@ -495,18 +526,47 @@ impl Home {
     }
     /// Out of the way: the person watches the work itself.
     fn step_aside(&self) {
-        let _ = self.app.hide();
-        self.show_companion();
-        if let Some(w) = self.handle(Spot::Companion) {
+        self.aside.set(true);
+        if !self.flying.get() {
+            let _ = self.app.hide();
+        }
+        self.bubble.set_box(false);
+        self.show_bubble();
+        if let Some(w) = self.handle(Spot::Bubble) {
             window::take_over(w)
         }
     }
+    /// It comes to rest where it is, and can go on from there.
     pub fn stop(&self) {
-        if self.busy() {
-            person::stop();
-            self.engine.forget();
-            self.forget_early();
-            self.ended(Outcome::Stopped, Report::default())
+        if self.began.borrow_mut().take().is_none() {
+            return;
+        }
+        person::stop();
+        self.engine.forget();
+        self.engine.left();
+        self.forget_early();
+        // The step it was on is where the next time begins.
+        self.agent_ended(&self.asking.borrow(), &format!("(stopped before the end) {}", self.aim.borrow()));
+        self.paused.set(true);
+        self.set_step("");
+        if self.window_open() {
+            return;
+        }
+        self.bubble.set_box(false);
+        self.show_bubble()
+    }
+    pub fn go_on(&self) {
+        if self.paused.get() {
+            let job = self.asking.borrow().clone();
+            self.begin(&job, GO_ON)
+        }
+    }
+    /// They do not want it to go on.
+    pub fn leave_job(&self) {
+        if self.paused.replace(false) {
+            self.answer_with(STOPPED, String::new());
+            self.show_state();
+            self.dismiss()
         }
     }
     /// The same question again, for an AI that was found meanwhile. Not if they stopped it.
@@ -515,35 +575,36 @@ impl Home {
         self.asked.set(self.asked.get() + 1);
         *self.began.borrow_mut() = Some((self.asked.get(), began));
         self.taken.set(true);
-        self.set_step(THINKING.into());
-        self.engine.ask(self.asked.get(), self.asking.borrow().clone(), self.agent_role())
+        self.set_step(THINKING);
+        self.engine.ask(self.asked.get(), self.asking.borrow().clone(), "", self.agent_role())
     }
     fn hear(&self, news: News) {
         // Word of a question that was stopped may still come while the next one runs.
         let now = self.began.borrow().map(|b| b.0);
         match news {
             News::Begun(of) if now == Some(of) => self.taken.set(true),
-            News::Plan(of, _, _, aim) if now == Some(of) => {
+            News::Plan(of, done, all, aim) if now == Some(of) => {
+                self.how_far.set((done, all));
                 if !aim.is_empty() {
-                    self.set_step(aim.clone().into())
+                    self.set_step(&aim)
                 }
                 *self.aim.borrow_mut() = aim
             }
             News::Step(of, words) if now == Some(of) => {
-                if self.app.window().is_visible() && !self.companion.window().is_visible() {
+                if !self.aside.get() {
                     self.step_aside()
                 }
                 if self.aim.borrow().is_empty() {
-                    self.set_step(words.into())
+                    self.set_step(&words)
                 }
             }
             News::Learned(of, line, notes) if now == Some(of) => {
-                self.set_step("I'll remember that".into());
+                self.set_step("I'll remember that");
                 self.agent_learned(line, notes)
             }
-            News::Aside(of, words) if now == Some(of) => self.set_step(words.into()),
+            News::Aside(of, words) if now == Some(of) => self.set_step(&words),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
-                self.set_step("Looking for your AI".into());
+                self.set_step("Looking for your AI");
                 if !self.is_looking() {
                     self.forget_early();
                     self.ask_now()
@@ -554,15 +615,17 @@ impl Home {
         }
     }
     pub fn ended(&self, outcome: Outcome, report: Report) {
-        // Stop was pressed: the person has already seen the end.
-        if self.began.borrow_mut().take().is_none() {
-            return;
+        // They took the mouse and kept it, which is the same as pressing stop.
+        if matches!(outcome, Outcome::Stopped) {
+            return self.stop();
         }
-        let (late, stopped) = (self.engine.left(), matches!(outcome, Outcome::Stopped));
-        self.finished(outcome, report);
+        // Stop was pressed: the person has already seen the end.
+        let Some((_, began)) = self.began.borrow_mut().take() else { return };
+        let late = self.engine.left();
+        self.finished(outcome, report, began.elapsed());
         // Said while it ended. It is not lost: it is the next thing to do.
-        if !late.is_empty() && !stopped {
-            self.begin(&late.join("\n"))
+        if !late.is_empty() {
+            self.begin(&late.join("\n"), "")
         }
     }
     fn finished(&self, outcome: Outcome, report: Report) {
