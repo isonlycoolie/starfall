@@ -1,36 +1,35 @@
 import { Theme } from "theme.slint";
 import { Field } from "field.slint";
-import { Chosen } from "agents.slint";
-import { Arrive, Icon, IconButton, Icons, Words } from "parts.slint";
+import { AgentRow, Seat } from "agents.slint";
+import { Head } from "doll.slint";
+import { Chip, Heading, Pick } from "menu.slint";
+import { Arrive, Icon, IconButton, Icons, Sheet, Words } from "parts.slint";
 
-// A line of the menu.
-component Pick inherits Rectangle {
-    in property <string> text;
-    in property <bool> chosen;
+// Three of them, and the word for all.
+component Crew inherits Rectangle {
+    in property <[AgentRow]> agents;
     callback clicked;
-    height: 32px;
-    border-radius: 8px;
-    background: touch.has-hover ? Theme.pressed : transparent;
+    height: 28px;
+    horizontal-stretch: 0;
+    border-radius: 14px;
+    background: touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: "Call an agent";
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
-        padding-left: 10px;
+        padding-left: 4px;
         padding-right: 10px;
-        Words { text: root.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-        if root.chosen: VerticalLayout {
-            alignment: center;
-            Icon { source: Icons.check; width: 15px; height: 15px; tint: Theme.ink; }
+        spacing: 11px;
+        HorizontalLayout {
+            spacing: -4px;
+            for a[i] in root.agents: VerticalLayout {
+                alignment: center;
+                if i < 3: Head { size: 20px; look: a.look; still: true; ring: Theme.raised; }
+            }
         }
+        Words { text: "Agents"; color: touch.has-hover ? Theme.ink : Theme.soft; font-size: 12.5px; vertical-alignment: center; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-component Heading inherits Words {
-    color: Theme.faint;
-    font-size: Theme.small;
-    height: 26px;
-    vertical-alignment: center;
 }
 
 // Where one writes or speaks. Enter sends, Shift+Enter starts a new line.
@@ -43,17 +42,30 @@ export component Composer inherits Rectangle {
     in property <float> voice;
     in property <string> voice-note;
     in property <bool> busy;
+    // The button is on its way out, as the bubble.
+    in property <bool> flies;
     in property <string> model-name;
     in property <string> effort-name;
     in property <[string]> models;
     in property <int> model;
     in property <int> effort;
+    // Those one can call, and the one that was called.
+    in property <[AgentRow]> agents;
     in property <string> agent-name;
+    in property <int> agent-look;
     in property <string> agent-stopped;
     in property <bool> agent-anew;
-    callback written(string);
+    // They stand over it now.
+    in property <bool> calling;
+    out property <length> go-x: root.width - 11px - 16px;
+    out property <length> go-y: root.height - 11px - 16px;
+    callback written(string, int);
     callback leave-agent;
     callback set-anew(bool);
+    callback call;
+    callback call-move(int);
+    callback call-take;
+    callback call-drop;
     callback send(string);
     callback listen;
     callback stop;
@@ -62,6 +74,7 @@ export component Composer inherits Rectangle {
     callback choose-effort(int);
     public function take-keyboard() { input.take-keyboard(); }
     public function go-on() { input.go-on(); }
+    public function put(words: string, at: int) { input.put(words, at); }
 
     border-radius: 22px;
     background: Theme.raised;
