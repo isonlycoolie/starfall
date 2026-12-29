@@ -176,3 +176,20 @@ mod tests {
         assert!((400.0 - x) / 200.0 > (y - 300.0) / 200.0);
     }
     #[test]
+    fn it_is_ink_first_and_blue_at_the_end() {
+        let f = flight();
+        let look = |now: f32, at: Point| {
+            let mut pixels = vec![0u8; 700 * 600 * 4];
+            let corner = Point { x: 0, y: 0 };
+            let mut c = Canvas { pixels: &mut pixels, width: 700, height: 600, corner, touched: NOTHING };
+            f.paint_at(&mut c, now);
+            let i = ((at.y * 700 + at.x) * 4) as usize;
+            [pixels[i], pixels[i + 2], pixels[i + 3]]
+        };
+        let [b, r, a] = look(0.0, Point { x: 390, y: 300 });
+        assert!(b < 30 && r < 30 && a > 250);
+        let [b, r, a] = look(PRESS + GO, Point { x: 180, y: 500 });
+        assert!(b > 180 && r < 120 && a > 250);
+        assert_eq!(look(OVER, Point { x: 200, y: 500 })[2], 0);
+    }
+}
