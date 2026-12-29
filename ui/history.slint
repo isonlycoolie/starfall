@@ -1,0 +1,53 @@
+import { Motion, Theme } from "theme.slint";
+import { Icon, IconButton, Icons, Scroller, Words } from "parts.slint";
+
+// A conversation of before, or the day over those that follow.
+export struct Past {
+    id: int,
+    day: string,
+    title: string,
+    note: string,
+    open: bool,
+}
+
+component Entry inherits Rectangle {
+    in property <Past> past;
+    callback clicked;
+    callback delete;
+    height: 52px;
+    border-radius: 9px;
+    property <bool> over: touch.has-hover || bin.has-hover;
+    background: root.past.open ? Theme.pressed : root.over ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.past.title;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    VerticalLayout {
+        alignment: center;
+        padding-left: 8px;
+        padding-right: root.over ? 38px : 8px;
+        Words { text: root.past.title; font-size: 13px; overflow: elide; }
+        Words { text: root.past.note; color: Theme.faint; font-size: Theme.small; overflow: elide; }
+    }
+    bin := IconButton {
+        x: parent.width - 33px;
+        width: 28px;
+        height: 28px;
+        opacity: root.over ? 1 : 0;
+        icon: Icons.bin;
+        warns: Theme.wrong;
+        label: "Delete";
+        clicked => { root.delete(); }
+    }
+}
+
+// Everything they asked before, beside the conversation.
+export component History inherits Rectangle {
+    in property <bool> open;
+    in property <[Past]> all;
+    in-out property <string> looks-for <=> find.text;
+    callback search(string);
+    callback choose(int);
+    callback delete(int);
+    callback agents;
+    public function take-keyboard() { find.focus(); }
