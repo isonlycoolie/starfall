@@ -321,3 +321,55 @@ export component Bubble inherits Window {
         visible: self.opacity > 0;
         transform-scale: root.there || root.box ? 1 : 0.6;
         animate width, height, opacity, transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+
+        // The bubble itself.
+        ball := Rectangle {
+            property <bool> shown: root.landed && !root.box;
+            property <bool> over: grip.has-hover && root.landed;
+            property <bool> halts: self.over && root.stance == Stance.works;
+            property <bool> goes: self.over && root.stance == Stance.stopped;
+            width: 62px;
+            height: 62px;
+            opacity: self.shown ? 1 : 0;
+            visible: self.opacity > 0;
+            transform-scale: grip.pressed ? 0.94 : 1;
+            animate opacity { duration: root.landed ? 110ms : 0ms; }
+            animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+            accessible-role: button;
+            accessible-label: root.stance == Stance.works ? "Stop" : root.stance == Stance.stopped ? "Go on" : root.stance == Stance.hears ? "Stop listening" : "Tell it more";
+            accessible-action-default => { root.press(); }
+            Orb { width: 62px; marked: false; mood: root.mood; voice: root.voice; glow: 7px; }
+            Rectangle {
+                opacity: ball.halts || ball.goes ? 0 : 1;
+                transform-scale: ball.halts || ball.goes ? 0.6 : 1;
+                animate opacity { duration: Motion.quick; }
+                animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+                Logo { y: (parent.height - self.height) / 2 + 1px; width: 29px; height: 29px; tint: #0b2f9e40; mood: root.mood; voice: root.voice; }
+                Logo { width: 29px; height: 29px; tint: white; mood: root.mood; voice: root.voice; }
+            }
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 5.5px;
+                background: white;
+                opacity: ball.halts ? 1 : 0;
+                transform-scale: ball.halts ? 1 : 0.4;
+                animate opacity { duration: Motion.quick; }
+                animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+            }
+            Icon {
+                source: Icons.play-full;
+                width: 26px;
+                height: 26px;
+                tint: white;
+                opacity: ball.goes ? 1 : 0;
+                transform-scale: ball.goes ? 1 : 0.5;
+                animate opacity { duration: Motion.quick; }
+                animate transform-scale { duration: Motion.smooth; easing: Motion.ease; }
+            }
+            grip := Grip {
+                enabled: ball.shown;
+                pressed-once => { root.press(); }
+                taken => { root.drag(); }
+            }
+        }
