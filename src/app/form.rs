@@ -215,3 +215,96 @@ impl Home {
         wrong_name(&a.name, &self.draft.was.borrow().name, self.agents().borrow().is_taken(&a.name, a.id))
     }
     /// What the page says about the draft.
+    fn refresh_form(&self) {
+        let (a, was, changed) = (self.draft(), self.draft.was.borrow().clone(), self.is_changed());
+        let (old, tried, wrong) = (a.id != 0, self.draft.tried.get(), self.wrong_name(&a));
+        let bad = !wrong.is_empty() && (tried || !a.name.is_empty());
+        let missing = if wrong.is_empty() { missing(&a) } else { wrong.clone() };
+        let name_says = match () {
+            _ if bad => wrong,
+            _ if a.name.is_empty() => "One word, to call it with @".into(),
+            _ => format!("You will call it with @{}", a.name),
+        };
+        let says = match () {
+            _ if tried && !missing.is_empty() => missing,
+            _ if old && changed => "Not saved yet".into(),
+            _ if old => "Everything is saved".into(),
+            _ => String::new(),
+        };
+        self.app.set_form(Form {
+            old,
+            title: was.name.into(),
+            from: READY.iter().position(|r| r.key == a.ready).map_or(0, |i| i as i32 + 1),
+            look: a.look as i32,
+            asks: a.asks,
+            tab: self.draft.tab.get(),
+            last: a.last.last().map(|(they, _)| crate::history::title(they)).unwrap_or_default().into(),
+            day: a.stopped().into(),
+            says: says.into(),
+            name_says: name_says.into(),
+            name_bad: bad,
+            changed,
+        })
+    }
+    /// False if something is missing. Then they are told what, and brought there.
+    fn save_form(&self, tells: bool) -> bool {
+        self.draft.tried.set(true);
+        let mut a = self.draft();
+        let wrong = !self.wrong_name(&a).is_empty();
+        if wrong || !missing(&a).is_empty() {
+            self.draft.tab.set(0);
+            self.refresh_form();
+            if wrong { self.app.invoke_to_form_name() } else { self.app.invoke_to_form_does() }
+            return false;
+        }
+        a.notes.iter_mut().for_each(|n| *n = n.trim().into());
+        a.notes.retain(|n| !n.is_empty());
+        let (new, name) = (a.id == 0, a.name.clone());
+        let mut agents = self.agents().borrow_mut();
+        let id = if new {
+            agents.add(a)
+        } else {
+            let id = a.id;
+            // It may have worked meanwhile: where it stopped is not on this page, unless they forgot it here.
+            if let Some(there) = agents.get_mut(id) {
+                let (last, day) = if a.last.is_empty() { (vec![], a.day) } else { (there.last.clone(), there.day) };
+                *there = Agent { last, day, ..a }
+            }
+            id
+        };
+        let saved = agents.get(id).cloned();
+        drop(agents);
+        self.save_agents();
+        self.show_agents();
+        self.refresh_chosen();
+        if !tells {
+            return true;
+        }
+        if new {
+            self.app.set_page(Page::Agents)
+        } else if let Some(saved) = saved {
+            let tab = self.draft.tab.get();
+            self.open_form(saved);
+            self.draft.tab.set(tab);
+            self.refresh_form()
+        }
+        let says = if new { format!("{name} is ready") } else { "Saved".into() };
+        self.toast_with(&says, "Try it", move |h| {
+            if h.busy() {
+                return h.app.set_page(Page::Home);
+            }
+            h.start_over();
+            h.choose_agent(id);
+            h.app.set_page(Page::Home)
+        });
+        true
+    }
+    fn delete_agent(&self) {
+        let id = self.draft.was.borrow().id;
+        self.agents().borrow_mut().all.retain(|a| a.id != id);
+        self.refresh_chosen();
+        self.save_agents();
+        self.show_agents();
+        self.app.set_page(Page::Agents)
+    }
+    /// Goes on to something else, once it is clear what becomes of the draft.
