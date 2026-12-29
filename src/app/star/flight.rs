@@ -92,3 +92,87 @@ fn mark(p: (f32, f32), pixel: f32) -> f32 {
     let star = (1.0 - (u.powf(0.56) + v.powf(0.56))) * 0.13 / pixel;
     ((half - ring) / pixel + 0.5).max(star + 0.5 * f32::from(star > 0.0)).clamp(0.0, 1.0)
 }
+
+impl Flight {
+    fn now(&self) -> f32 {
+        self.born.elapsed().as_secs_f32() * 1000.0
+    }
+    pub fn alive(&self) -> bool {
+        self.now() < OVER
+    }
+    /// Where its middle is, and how large it is.
+    fn stands(&self, now: f32) -> ((f32, f32), f32) {
+        let time = share(now, PRESS, GO);
+        let (a, b) = (self.from, self.to);
+        let x = a.x as f32 + (b.x - a.x) as f32 * ease(ACROSS, time);
+        let y = a.y as f32 + (b.y - a.y) as f32 * ease(DOWN, time);
+        let (small, pressed) = (BUTTON / DISC, BUTTON / DISC * 0.86);
+        let size = if now < PRESS {
+            small + (pressed - small) * now / PRESS
+        } else {
+            pressed + (1.0 - pressed) * ease(ACROSS, time)
+        };
+        ((x, y), size)
+    }
+    pub fn paint(&self, c: &mut Canvas) {
+        self.paint_at(c, self.now())
+    }
+    fn paint_at(&self, c: &mut Canvas, now: f32) {
+        let ((x, y), size) = self.stands(now);
+        let (x, y) = (x - c.corner.x as f32, y - c.corner.y as f32);
+        let real = DISC * size * self.unit;
+        let there = 1.0 - share(now, PRESS + GO + 40.0, 90.0);
+        let ink = 1.0 - share(now, PRESS + 30.0, 170.0);
+        let arrow = 1.0 - share(now, PRESS, 90.0);
+        let marked = ease(SOFT, share(now, PRESS + 150.0, 170.0));
+        let reach = (real / 2.0) as i32 + 2;
+        for py in y as i32 - reach..=y as i32 + reach {
+            for px in x as i32 - reach..=x as i32 + reach {
+                let (dx, dy) = (px as f32 + 0.5 - x, py as f32 + 0.5 - y);
+                let inside = (real / 2.0 - dx.hypot(dy) + 0.5).clamp(0.0, 1.0);
+                if inside == 0.0 {
+                    continue;
+                }
+                // Counted from the middle, in parts of the disc.
+                let (u, v) = (dx / real, dy / real);
+                let mut colour = blue((u + 0.14).hypot(v + 0.24) / 0.978);
+                colour = mix(colour, self.ink, ink);
+                if arrow > 0.0 {
+                    let one = 24.0 * DISC / 26.0;
+                    let far = from_arrow((12.0 + u * one, 12.0 + v * one));
+                    colour = mix(colour, self.on_ink, arrow * ((0.75 - far) * real / one + 0.5).clamp(0.0, 1.0))
+                }
+                if marked > 0.0 {
+                    let one = DISC / 28.0 / (0.5 + 0.5 * marked);
+                    let at = (0.5 + u * one, 0.5 + v * one);
+                    if (0.0..=1.0).contains(&at.0) && (0.0..=1.0).contains(&at.1) {
+                        colour = mix(colour, WHITE, marked * mark(at, one / real))
+                    }
+                }
+                c.add(px, py, colour, inside * there)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::paint::NOTHING;
+    use super::*;
+
+    fn flight() -> Flight {
+        let (from, to) = (Point { x: 400, y: 300 }, Point { x: 200, y: 500 });
+        Flight { from, to, unit: 1.0, ink: [13.0; 3], on_ink: WHITE, born: Instant::now() }
+    }
+
+    #[test]
+    fn it_leaves_as_the_button_and_arrives_as_the_bubble() {
+        let f = flight();
+        assert_eq!(f.stands(0.0), ((400.0, 300.0), BUTTON / DISC));
+        let ((x, y), size) = f.stands(PRESS + GO);
+        assert!((x - 200.0).abs() < 0.5 && (y - 500.0).abs() < 0.5 && (size - 1.0).abs() < 0.01);
+        // Across first, then down.
+        let ((x, y), _) = f.stands(PRESS + GO * 0.35);
+        assert!((400.0 - x) / 200.0 > (y - 300.0) / 200.0);
+    }
+    #[test]
