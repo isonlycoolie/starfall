@@ -102,11 +102,12 @@ const ASK: Duration = Duration::from_secs(2);
 /// The model of a microphone that was closed before it was read in may still be loading. Two would not fit.
 static ONE: Mutex<()> = Mutex::new(());
 
-/// The voice, once read in, kept until starfall closes: the next time it is there at once, even when the memory has
-/// filled up since. It is heavy, but a voice that will not start is worse.
-static SAVED: Mutex<Option<Ears>> = Mutex::new(None);
+/// The voice, once read in, stays for a while: who spoke just now likely speaks again. It takes more memory than all
+/// the rest of starfall, so it is neither read in before somebody speaks nor kept when nobody does any more.
+static SAVED: Mutex<Option<(Ears, Instant)>> = Mutex::new(None);
+const STAYS: Duration = Duration::from_secs(10 * 60);
 
-fn kept() -> std::sync::MutexGuard<'static, Option<Ears>> {
+fn kept() -> std::sync::MutexGuard<'static, Option<(Ears, Instant)>> {
     SAVED.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
@@ -114,17 +115,14 @@ pub fn is_kept() -> bool {
     kept().is_some()
 }
 
-/// Reads the voice in while nobody waits for it, when starfall starts and the memory is likely still free.
-pub fn warm() {
-    std::thread::spawn(|| {
-        let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
-        if is_kept() || super::free_memory() < super::MEMORY {
-            return;
-        }
-        if let Ok(mut ears) = Ears::new() {
-            ears.try_out();
-            *kept() = Some(ears)
-        }
+fn keep(ears: Ears) {
+    let now = Instant::now();
+    *kept() = Some((ears, now));
+    std::thread::spawn(move || {
+        std::thread::sleep(STAYS);
+        // Used again since: a later one of these lets it go.
+        let old = kept().take_if(|(_, since)| *since == now);
+        drop(old)
     });
 }
 
@@ -136,7 +134,7 @@ fn load(on: &Arc<AtomicBool>, sound: &mut Sound, tell: &dyn Fn(Heard)) -> Result
         if !wanted.load(SeqCst) {
             return Ok(None);
         }
-        if let Some(ears) = kept().take() {
+        if let Some((ears, _)) = kept().take() {
             return Ok(Some(ears.fresh()));
         }
         let mut ears = Ears::new().map_err(|e| Trouble::new(Kind::Voice, e))?;
@@ -195,7 +193,7 @@ pub fn listen(on: &Arc<AtomicBool>, tell: &dyn Fn(Heard)) -> Result<(), Trouble>
     tell(Heard::Open);
     let Some(mut ears) = load(on, &mut sound, tell)? else { return Ok(()) };
     let heard = hear_all(on, &mut sound, &mut ears, tell);
-    *kept() = Some(ears);
+    keep(ears);
     heard
 }
 

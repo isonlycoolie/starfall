@@ -161,7 +161,6 @@ fn run() -> Result<(), slint::PlatformError> {
     crate::sight::allow(settings.pictures);
     crate::crew::allow_admin(settings.admin);
     crate::crew::keep_out(&settings.kept_out, &settings.sites);
-    crate::voice::warm();
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
