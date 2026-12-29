@@ -19,6 +19,8 @@ src/
   crew      carries out actions, waits, checks results, asks for consent
   hand      the one pointer and keyboard, and noticing the person's own hand
   sight     pictures of a window, when words are not enough
+  agents    who works with the person, and what each has learned
+  history   past conversations, locked on this computer
   voice     listens, finds speech and turns it into words, on the computer
   app       the windows, the settings and the falling star
   machine   everything that differs between Windows and macOS
