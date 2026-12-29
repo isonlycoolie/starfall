@@ -151,3 +151,24 @@ export component Orb inherits Rectangle {
         which: 0;
         fill: @radial-gradient(circle self.far at self.across self.down, #7fa9ff 0%, #4a80ff 34%, #2b63f2 64%, #143db4 100%);
     }
+    // Light from the upper left.
+    Rectangle {
+        property <length> wide: self.width / 2;
+        property <length> high: self.height / 2;
+        x: 20 * root.one;
+        y: 19.5 * root.one;
+        width: 34 * root.one;
+        height: 19 * root.one;
+        transform-rotation: -28deg;
+        background: @radial-gradient(ellipse self.wide self.high, #ffffff9e 0%, #ffffff00 100%);
+    }
+    if root.marked: Logo {
+        width: root.mark;
+        height: root.mark;
+        y: (parent.height - self.height) / 2 + 1px;
+        tint: #0b2f9e40;
+        mood: root.mood;
+        voice: root.voice;
+    }
+    if root.marked: Logo { width: root.mark; height: root.mark; tint: white; mood: root.mood; voice: root.voice; }
+}
