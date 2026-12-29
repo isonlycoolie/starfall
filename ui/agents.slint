@@ -421,44 +421,113 @@ export component AgentForm inherits Rectangle {
                 spacing: 6px;
                 Label { text: root.form.from > 0 ? "What it should know about your work" : "What it does"; }
                 Frame {
+                    height: max(104px, does.wanted + 20px);
+                    has-focus: does.has-focus;
+                    does := Field {
+                        x: 13px;
+                        y: 10px;
+                        width: parent.width - 18px;
+                        height: parent.height - 20px;
+                        lines: 10;
+                        airy: 1.24;
+                        breaks: true;
+                        font-size: 14px;
+                        label: "What it does";
+                        hint: root.form.from > 0 ? "We are a small bakery in Arusha. Write to customers as a friend." : "Answer customers on WhatsApp. Look the order up first. Be polite and short.";
+                        text <=> root.does;
+                        written => { if self.has-focus { root.written(); } }
+                        property <int> wanted-here: root.wants-does;
+                        changed wanted-here => { self.take-keyboard(); }
+                    }
+                }
+                if root.form.from > 0: Words { text: "You can leave this empty."; color: Theme.faint; font-size: Theme.small; }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: "Works in"; }
+                Frame {
+                    has-focus: placing.has-focus;
+                    min-height: 42px;
+                    TouchArea { mouse-cursor: text; clicked => { placing.focus(); } }
+                    FlexboxLayout {
+                        padding: 8px;
+                        spacing: 6px;
+                        flex-wrap: wrap;
+                        alignment: start;
+                        for p[i] in root.places: Place { name: p; remove => { root.remove-place(i); placing.focus(); } }
+                        Rectangle {
+                            width: 180px;
+                            height: 26px;
+                            Words { x: 5px; visible: placing.text == "" && root.places.length == 0; text: "Any program or website"; color: Theme.faint; }
+                            placing := OneLine {
+                                x: 5px;
+                                width: parent.width - 10px;
+                                height: 100%;
+                                accessible-label: "Works in";
+                                text <=> root.place;
+                                edited => { if self.text.character-count > 1 && root.ends-place(self.text) { root.add-place(self.text); } }
+                                accepted => { root.add-place(self.text); }
+                                key-pressed(e) => {
+                                    if e.text == Key.Backspace && self.text == "" && root.places.length > 0 {
+                                        root.remove-place(root.places.length - 1);
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                                changed has-focus => { if !self.has-focus && self.text != "" { root.add-place(self.text); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for o in root.offers: Offer { text: o; clicked => { root.add-place(o); } }
+                }
+            }
             Card {
                 Row {
                     name: "Ask before sending";
                     note: "Every message, post or form waits for your yes";
-                    Switch { on: root.asks; label: "Ask before sending"; flip => { root.set-asks(!root.asks); } }
+                    Switch { on: root.form.asks; label: "Ask before sending"; flip => { root.set-asks(!root.form.asks); } }
                 }
             }
-            Rectangle { height: 6px; }
-
-            Title { text: "What it learned"; }
+            if root.form.old: HorizontalLayout {
+                alignment: start;
+                Link { text: "Delete this agent"; font-size: 13px; color: Theme.wrong; clicked => { root.delete(); } }
+            }
+        }
+        if root.form.tab == 1: VerticalLayout {
+            spacing: 10px;
             Card {
                 if root.notes.length == 0: Row { note: "Nothing yet. Correct it while you work, and it keeps that here."; }
-                for note[i] in root.notes: HorizontalLayout {
-                    padding: 8px;
-                    padding-left: 12px;
-                    spacing: 8px;
-                    Line { horizontal-stretch: 1; hint: "What it should know"; text: note; changed-by-hand(line) => { root.change-note(i, line); } }
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton { icon: Icons.close; icon-size: 14px; label: "Forget this"; clicked => { root.forget-note(i); } }
+                for note[i] in root.notes: VerticalLayout {
+                    if i > 0: Rule { }
+                    Rectangle {
+                        height: 46px;
+                        background: line.has-focus ? Theme.canvas : transparent;
+                        line := OneLine {
+                            x: 16px;
+                            width: parent.width - 62px;
+                            height: 100%;
+                            font-size: 13.5px;
+                            text: note;
+                            accessible-label: "What it learned, " + (i + 1);
+                            edited => { root.change-note(i, self.text); }
+                            init => { if note == "" { self.focus(); } }
+                        }
+                        IconButton { x: parent.width - 40px; icon: Icons.close; label: "Forget this"; clicked => { root.forget-note(i); } }
                     }
                 }
             }
-            if root.last != "": Rectangle { height: 6px; }
-            if root.last != "": Title { text: "Where it stopped"; }
-            if root.last != "": Card {
-                Row { note: root.last; TextButton { text: "Forget"; clicked => { root.forget-last(); } } }
-            }
-            Rectangle { height: 6px; }
             HorizontalLayout {
                 alignment: start;
-                spacing: 8px;
-                TextButton {
-                    text: root.sure ? "Yes, delete it" : "Delete this agent";
-                    strong: root.sure;
-                    clicked => { if root.sure { root.delete(); } else { root.sure = true; } }
-                }
-                if root.sure: TextButton { text: "Keep it"; clicked => { root.sure = false; } }
+                padding-left: 2px;
+                Link { text: "Add a line"; font-size: 13px; clicked => { root.add-note(); } }
+            }
+            if root.form.last != "": Title { text: "Where it stopped"; }
+            if root.form.last != "": Card {
+                Row { name: root.form.last; note: root.form.day; TextButton { text: "Forget"; clicked => { root.forget-last(); } } }
             }
         }
     }
