@@ -68,7 +68,8 @@ pub enum Action {
     /// A line an agent keeps about the person, or a new one for that number. Without words it is forgotten.
     Remember(Option<usize>, String),
     Join,
-    Ask(String),
+    /// And the answers they may press.
+    Ask(String, Vec<String>),
     Done(String),
 }
 
@@ -112,6 +113,26 @@ fn whole(s: &str) -> String {
     let s = s.strip_prefix('"').unwrap_or(s);
     s.strip_suffix('"').unwrap_or(s).replace("\\n", "\n").replace("\\\"", "\"")
 }
+
+/// A question, and answers to press if nothing but quoted ones follow it.
+fn ask(s: &str) -> Action {
+    let (mut rest, mut all) = (s.trim(), vec![]);
+    while let Some((one, more)) = quoted(rest).filter(|_| rest.starts_with('"')) {
+        all.push(one);
+        // The rules put the answers in brackets, and some write those too.
+        rest = more.trim_start().trim_start_matches(['[', ',']).trim_start()
+    }
+    let rest = rest.trim_start_matches(']').trim();
+    let short = |a: &String| !a.trim().is_empty() && a.chars().count() <= LONGEST_ANSWER;
+    if rest.is_empty() && (2..=1 + MOST_ANSWERS).contains(&all.len()) && all[1..].iter().all(short) {
+        let question = all.remove(0);
+        return Action::Ask(question, all);
+    }
+    Action::Ask(whole(s), vec![])
+}
+const MOST_ANSWERS: usize = 3;
+/// More is no button any more.
+const LONGEST_ANSWER: usize = 24;
 
 /// Every "quoted" string in a row.
 fn all_quoted(mut s: &str) -> Vec<String> {
@@ -289,7 +310,7 @@ impl Action {
                 None => return Ok(None),
             },
             "join" => Action::Join,
-            "ask" => Action::Ask(whole(rest)),
+            "ask" => ask(rest),
             "done" => Action::Done(whole(rest)),
             _ => return Ok(None),
         }))
@@ -297,7 +318,7 @@ impl Action {
     /// Does it end the AI's turn?
     pub fn ends_turn(&self) -> bool {
         use Action::*;
-        matches!(self, Find(_) | Read(..) | Look | See(_) | Watch(_) | Join | Ask(_) | Done(_))
+        matches!(self, Find(_) | Read(..) | Look | See(_) | Watch(_) | Join | Ask(..) | Done(_))
     }
 }
 
@@ -347,6 +368,14 @@ mod tests {
         assert_eq!(read(r#"type "a \"b\"\nc""#), Type("a \"b\"\nc".into()));
         assert_eq!(read(r#"set 4 "new name""#), Set(Id(4), "new name".into()));
         assert_eq!(read(r#"done "It is "Pro" now""#), Done("It is \"Pro\" now".into()));
+    }
+    #[test]
+    fn a_question_may_bring_its_answers() {
+        let asks = |q: &str, a: &[&str]| Ask(q.into(), a.iter().map(|a| a.to_string()).collect());
+        assert_eq!(read(r#"ask "Which one?""#), asks("Which one?", &[]));
+        assert_eq!(read(r#"ask "Send it?\nHello" "Don't send" "Send it""#), asks("Send it?\nHello", &["Don't send", "Send it"]));
+        assert_eq!(read(r#"ask "Send it?" ["No", "Yes"]"#), asks("Send it?", &["No", "Yes"]));
+        assert_eq!(read(r#"ask "Is "Pro" right?""#), asks("Is \"Pro\" right?", &[]));
     }
     #[test]
     fn expectations_may_leave_out_the_value() {
