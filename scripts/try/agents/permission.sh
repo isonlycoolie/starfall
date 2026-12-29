@@ -30,11 +30,7 @@ old=$(of "$app"); cp -R "$app" /tmp/new.app
 install -m 755 /tmp/fixed/starfall /tmp/new.app/Contents/MacOS/starfall; codesign --force --sign - /tmp/new.app; new=$(of /tmp/new.app)
 echo "old: $old"; echo "new: $new"; [ "$old" != "$new" ] || fault "both have one seal"
 
-step "0.1.8, allowed"; yes_for "$old"; start; is "it does not ask again" not asks; picture
-step "0.1.8 with the yes of another version"; pkill -x starfall; sleep 1; yes_for "$new"; start; is "it asks" asks
-before=$(row); press Allow; sleep 5; picture; is "0.1.8 leaves them stuck: still switched on, still not counted" [ "$(row)" = "$before" ]
-osascript -e 'tell application "System Settings" to quit'
-step "the new one with the yes of 0.1.8"; pkill -x starfall; sleep 1; yes_for "$old"; rm -rf "$app"; cp -R /tmp/new.app "$app"; start; picture; is "it asks" asks
+step "the new one with the yes of 0.1.9"; pkill -x starfall; sleep 1; yes_for "$old"; rm -rf "$app"; cp -R /tmp/new.app "$app"; start; picture; is "it asks" asks
 press Allow; sleep 5; picture
 is "the old yes is gone" not grep -q "^2" <(row)
 is "nothing covers the question" not pgrep -x "System Settings"
@@ -45,7 +41,7 @@ step "they switch it on"
 sudo sqlite3 "$db" "UPDATE access SET auth_value = 2 WHERE client = 'app.starfall.desktop' AND service = 'kTCCServiceAccessibility';"; sudo pkill tccd; sleep 5
 osascript -e 'tell application "System Settings" to quit'; open "$app"; sleep 2; picture
 if there | grep -q "Open again"; then note "- it was not told, so it is opened again"; press "Open again"; sleep 9; else note "- it was told at once"; press Start; sleep 2; fi
-picture; is "it works again" grep -q "Do anything\|Connect an AI" <(there); is "and does not ask" not asks; alive
+picture; is "it works again" grep -q "Do anything\|What should we do\|Connect an AI" <(there); is "and does not ask" not asks; alive
 step "somebody new"; pkill -x starfall; sleep 1; sudo sqlite3 "$db" "DELETE FROM access WHERE client = 'app.starfall.desktop';"; sudo pkill tccd; rm "$home/settings.json"; start
 press Allow; sleep 5; picture; is "nothing covers the question" not pgrep -x "System Settings"
 question "Open System Settings"; sleep 6; is "starfall is in the list, switched off" grep -q "^0" <(row); osascript -e 'tell application "System Settings" to quit'

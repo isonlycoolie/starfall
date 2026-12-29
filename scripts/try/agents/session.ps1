@@ -72,9 +72,11 @@ Set-Clipboard 'Bank'; $r = ((Root).FindAll('Descendants', $has) | Where-Object {
 Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Press 'Create agent'; Shot 'no-work'; Keys 'Counts the money.'; Press 'Create agent'; Shot 'made'; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
 Press 'Back'; Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
 Open; Press 'Settings'; Down 4; Press 'Agents'; Press 'Bank'; Down 12; Press 'Delete this agent'; Shot 'delete'; Press 'Delete'; Start-Sleep 1; Shot 'deleted'; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
-Press 'Back'; Down 15; Press 'Stays out of'; Shot 'apart-none'; Press 'Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
-Press 'History'; Shot 'history'; Is 'the first one is in the list' ((Names) -contains 'pasted words'); Press 'Hide history'
-Keys 'slowly~' 5000; Keys '{ESC}' 2500; Shot 'stopped'; $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c)
+Press 'Back'; Down 15; Press 'Stays out of'; Shot 'apart-none'; Press 'Stay out of Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
+Press 'History'; Shot 'history'; Is 'the first one is in the list' ((Names) -contains 'what does it cost'); Press 'Hide history'
+Keys 'slowly~' 5000; $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c)
+# A key from a script is not the person's, so it is stopped with its button.
+$s = $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -eq 'Stop' } | Select-Object -First 1; $s.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Shot 'stopped'
 $all = $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition); Is "stopped, it offers to go on: $(($all | ForEach-Object { $_.Current.Name }) -join ', ')" ([bool]($all | Where-Object { $_.Current.Name -eq 'Go on' }))
 $go = $all | Where-Object { $_.Current.Name -eq 'Go on' } | Select-Object -First 1; if ($go) { $go.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
 Start-Sleep 3; Shot 'on-again'; Start-Sleep 14; Shot 'on-again-done'
