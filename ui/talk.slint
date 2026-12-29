@@ -176,9 +176,55 @@ component Answer inherits VerticalLayout {
         Fixes { labels: root.message.fixes; answers: !root.message.failed; press(i) => { root.help(i); } }
     }
     // Copy it, share it, say if it was right. The time it took stands at the end.
+    if !root.message.failed: HorizontalLayout {
         padding-top: 5px;
-        padding-bottom: 5px;
-        Fixes { labels: root.message.fixes; press(i) => { root.help(i); } }
+        padding-left: -6px;
+        spacing: 1px;
+        alignment: start;
+        Small {
+            icon: root.message.copied ? Icons.check : Icons.copy;
+            tint: root.message.copied ? Theme.ink : Theme.soft;
+            label: "Copy";
+            clicked => { root.copy(); }
+        }
+        shares := Small {
+            icon: Icons.share;
+            label: "Share";
+            clicked => { menu.show(); }
+            menu := PopupWindow {
+                x: 0px;
+                y: shares.absolute-position.y > 330px ? -self.height - 8px : 34px;
+                width: 230px;
+                height: 110px;
+                Arrive {
+                    Sheet {
+                        VerticalLayout {
+                            padding: 7px;
+                            Pick { icon: Icons.copy; text: "Copy the conversation"; clicked => { root.share(0); menu.close(); } }
+                            Pick { icon: Icons.note; text: "Save as a file"; clicked => { root.share(1); menu.close(); } }
+                            Pick { icon: Icons.send; text: "Put in a new mail"; clicked => { root.share(2); menu.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+        Small {
+            icon: root.message.liked == 1 ? Icons.up-full : Icons.up;
+            tint: root.message.liked == 1 ? Theme.ink : Theme.soft;
+            label: "Good answer";
+            clicked => { root.like(1); }
+        }
+        Small {
+            transform-rotation: 180deg;
+            icon: root.message.liked == -1 ? Icons.up-full : Icons.up;
+            tint: root.message.liked == -1 ? Theme.ink : Theme.soft;
+            label: "Not right";
+            clicked => { root.like(-1); }
+        }
+        if root.message.note != "": HorizontalLayout {
+            padding-left: 7px;
+            Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; vertical-alignment: center; }
+        }
     }
     if root.message.note != "": Words { text: root.message.note; color: Theme.faint; font-size: Theme.small; }
 }
