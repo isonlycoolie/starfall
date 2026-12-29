@@ -189,41 +189,108 @@ export component AgentsPage inherits Wide {
 component Label inherits Words { font-size: 13px; font-weight: 500; }
 
 // A field of the form, with a light around it while one writes in it.
+component Frame inherits Rectangle {
+    in property <bool> has-focus;
+    in property <bool> bad;
+    border-radius: 10px;
+    background: Theme.canvas;
     border-width: 1px;
-    border-color: Theme.edge;
-    drop-shadow-blur: 18px;
-    drop-shadow-offset-y: 4px;
-    drop-shadow-color: Theme.shade;
-    Flickable {
-        x: 6px;
-        y: 6px;
-        width: parent.width - 12px;
-        height: parent.height - 12px;
-        content-height: 46px * root.agents.length;
+    border-color: root.bad ? Theme.wrong : root.has-focus ? Theme.focus : Theme.edge;
+    drop-shadow-spread: root.has-focus ? 3px : 0px;
+    drop-shadow-color: root.has-focus ? Theme.focus.with-alpha(0.25) : transparent;
+}
+
+component OneLine inherits TextInput {
+    vertical-alignment: center;
+    single-line: true;
+    color: Theme.ink;
+    selection-background-color: Theme.selection;
+    selection-foreground-color: Theme.ink;
+    font-family: Theme.font;
+    font-size: 14px;
+}
+
+// One that can be chosen: with an edge in ink when it is.
+component Option inherits Rectangle {
+    in property <bool> chosen;
+    in property <string> label;
+    callback clicked;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.ink : Theme.edge;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    out property <bool> has-hover: touch.has-hover;
+    @children
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Place inherits Rectangle {
+    in property <string> name;
+    callback remove;
+    height: 26px;
+    border-radius: 8px;
+    background: Theme.hover;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 4px;
+        spacing: 4px;
+        Words { text: root.name; font-size: 13px; vertical-alignment: center; }
         VerticalLayout {
-            for a in root.agents: Entry {
-                height: 46px;
-                side: 10px;
-                border-radius: 9px;
-                agent: a;
-                clicked => { root.choose(a.id); }
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 5px;
+                background: cross.has-hover ? Theme.pressed : transparent;
+                accessible-role: button;
+                accessible-label: "Remove " + root.name;
+                accessible-action-default => { root.remove(); }
+                Icon { source: Icons.close; width: 11px; height: 11px; tint: cross.has-hover ? Theme.ink : Theme.soft; }
+                cross := TouchArea { mouse-cursor: pointer; clicked => { root.remove(); } }
             }
         }
     }
 }
 
-// Who the next words are for, and if it goes on where it stopped.
-export component Chosen inherits HorizontalLayout {
-    in property <string> name;
-    // When it stopped, as "yesterday". Empty if there is nothing to go on from.
-    in property <string> stopped;
-    in property <bool> anew;
-    callback leave;
-    callback set-anew(bool);
-    spacing: 6px;
-    Rectangle {
-        border-radius: 9px;
-        background: Theme.hover;
+component Offer inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 26px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.focus : Theme.edge;
+    accessible-role: button;
+    accessible-label: "Add " + root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Words { text: root.text; color: touch.has-hover ? Theme.ink : Theme.soft; font-size: 12.5px; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// One agent as it is being made or changed. Nothing of it holds until it is saved.
+export struct Form {
+    // It is there already, under this name.
+    old: bool,
+    title: string,
+    // What it starts from: 0 is empty, then ours in their order.
+    from: int,
+    look: int,
+    asks: bool,
+    tab: int,
+    last: string,
+    day: string,
+    // What the foot and the name say.
+    says: string,
+    name-says: string,
+    name-bad: bool,
+    changed: bool,
+}
+
         HorizontalLayout {
             padding-left: 10px;
             spacing: 2px;
