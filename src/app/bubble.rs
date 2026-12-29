@@ -338,3 +338,97 @@ impl Home {
         let answers = strings(&["Change", "Go on"]);
         self.tell(Line { answers, leaves: true, ..told(Telling::Asks, &text) })
     }
+    fn tell_question(&self) {
+        let Some(Question { text, answers }) = self.asks.borrow().clone() else { return };
+        self.be_quiet();
+        if fits_with(&text, &answers) {
+            let answers: Vec<&str> = answers.iter().map(String::as_str).collect();
+            let time = time(&text).as_millis() as i64;
+            return self.tell(Line { time, answers: strings(&answers), ..told(Telling::Asks, text.trim()) });
+        }
+        self.read_in_box();
+        // Never takes the keyboard from someone who is typing elsewhere.
+        if !person::active_within(1200) {
+            self.open_box(true)
+        }
+    }
+    /// How it ended: in the line if it fits, or else in the box, where one can read it.
+    pub fn tell_end(&self, text: &str) {
+        self.refresh_bubble();
+        self.appear();
+        if self.asks.borrow().is_some() {
+            return self.tell_question();
+        }
+        self.be_quiet();
+        if fits(text) {
+            let time = time(text).as_millis() as i64;
+            self.tell(Line { time, ..told(Telling::Ends, text.trim()) })
+        } else {
+            self.read_in_box()
+        }
+    }
+    fn read_in_box(&self) {
+        self.hush();
+        self.bubble.set_box(true)
+    }
+
+    /// Growing needs the room at once; shrinking gives it up when everything has arrived.
+    fn reshape(&self) {
+        if !self.pod.there.get() {
+            return;
+        }
+        let (was, next) = (self.pod.parts.get(), self.parts());
+        let both = |a: Rect, b: Rect| match () {
+            _ if a == Rect::default() => b,
+            _ if b == Rect::default() => a,
+            _ => Rect {
+                left: a.left.min(b.left),
+                top: a.top.min(b.top),
+                right: a.right.max(b.right),
+                bottom: a.bottom.max(b.bottom),
+            },
+        };
+        self.show_only([both(was[0], next[0]), both(was[1], next[1])]);
+        self.pod.shape.start(TimerMode::SingleShot, CHANGING, || {
+            on_window(|h| {
+                if h.pod.there.get() {
+                    h.show_only(h.parts())
+                }
+            })
+        })
+    }
+    fn show_only(&self, parts: [Rect; 2]) {
+        if self.pod.parts.replace(parts) == parts {
+            return;
+        }
+        if let Some(w) = self.handle(Spot::Bubble).filter(|_| self.pod.made.get()) {
+            window::only(w, parts)
+        }
+    }
+    /// Where the bubble or its box is in the window, and where the words are.
+    fn parts(&self) -> [Rect; 2] {
+        let b = &self.bubble;
+        let real = |v: f32| (v * b.window().scale_factor()).round() as i32;
+        let around = |wide: f32, top: f32, foot: f32| Rect {
+            left: real(MIDDLE.0 - wide / 2.0 - ROOM),
+            top: real(top - ROOM),
+            right: real(MIDDLE.0 + wide / 2.0 + ROOM),
+            bottom: real((foot + ROOM).min(SIZE.1)),
+        };
+        let pod = around(b.get_pod_width(), FOOT - b.get_pod_height(), FOOT);
+        let words = match b.get_line_width() {
+            0.0 => Rect::default(),
+            // Not over the bubble: that part is its own.
+            wide => Rect { top: real(WORDS - 8.0), ..around(wide, WORDS, WORDS + b.get_line_height()) },
+        };
+        [pod, words]
+    }
+
+    pub fn drag(&self, spot: Spot) {
+        if let Some(w) = self.handle(spot) {
+            window::drag(w);
+            self.pod.dragged.set(Some(spot))
+        }
+    }
+    /// The system moves the window, and keeps the end of it to itself. Until a window hears that the button is up,
+    /// everything that is pressed in it goes to the part it was dragged by, and nothing answers.
