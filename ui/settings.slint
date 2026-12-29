@@ -244,92 +244,86 @@ export component Settings inherits Wide {
                         text: root.api-says;
                         color: root.api-wrong ? Theme.wrong : Theme.soft;
                         font-size: Theme.small;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        TextButton {
+                            text: root.api-busy ? "Checking" : "Connect";
+                            strong: !root.api-busy;
+                            clicked => {
+                                if !root.api-busy { root.connect(root.address, root.key, root.api-model); }
                             }
                         }
                     }
                 }
             }
-            Rectangle { height: 8px; }
+        }
+    }
 
-            AgentList {
-                agents: root.agents;
-                ready: root.ready-agents;
-                open(id) => { root.open-agent(id); }
-                add(i) => { root.add-agent(i); }
+    Title { text: "Agents and history"; }
+    Card {
+        Row {
+            icon: Icons.at;
+            name: "Agents";
+            leads: true;
+            first: true;
+            clicked => { root.open-agents(); }
+            HorizontalLayout {
+                spacing: -5px;
+                for a[i] in root.agents: Rectangle {
+                    if i < 5: Head { look: a.look; still: true; ring: Theme.card; }
+                    width: i < 5 ? 26px : 5px;
+                    height: 26px;
+                }
             }
-            Rectangle { height: 8px; }
+        }
+        Rule { }
+        Row {
+            icon: Icons.past;
+            name: "Keep history";
+            note: "Locked, on this computer only";
+            Switch { on: root.keeps; label: "Keep history"; flip => { root.flip-keeps(); } }
+        }
+        if root.past > 0: Rule { }
+        if root.past > 0: Row {
+            icon: Icons.bin;
+            name: root.past == 1 ? "1 conversation" : root.past + " conversations";
+            TextButton { text: "Delete all"; clicked => { root.forget-past(); } }
+        }
+    }
 
-            Title { text: "How it works"; }
-            Card {
-                Row {
-                    name: "Voice";
-                    note: root.voice-says;
-                    if root.voice-fixes.length > 0: TextButton {
-                        text: root.voice-fixes[0];
-                        clicked => { root.voice-help(0); }
-                    }
-                }
-                Rule { }
-                Row {
-                    name: "Look";
-                    Choice {
-                        width: 158px;
-                        options: ["Light", "Dark"];
-                        chosen: Theme.dark ? 1 : 0;
-                        choose(i) => { root.choose-look(i); }
-                    }
-                }
-                Rule { }
-                Row {
-                    name: "Thinking";
-                    note: "Quick is right for most jobs";
-                    Choice {
-                        width: 236px;
-                        options: ["Quick", "Careful", "Deep"];
-                        chosen: root.effort;
-                        choose(i) => { root.choose-effort(i); }
-                    }
-                }
-                Rule { }
-                Row {
-                    name: "Head start";
-                    note: "Opens and scrolls while you still speak";
-                    Switch { on: root.ahead; label: "Head start"; flip => { root.flip-ahead(); } }
-                }
-                Rule { }
-                Row {
-                    name: "Pictures";
-                    note: "Only when words are not enough";
-                    Switch { on: root.pictures; label: "Pictures"; flip => { root.flip-pictures(); } }
-                }
-                if root.lifts: Rule { }
-                if root.lifts: Row {
-                    name: "Administrator windows";
-                    note: "Installers, after your yes to Windows";
-                    Switch { on: root.admin; label: "Administrator windows"; flip => { root.flip-admin(); } }
-                }
-                Rule { }
-                Row {
-                    name: "Stays out of";
-                    note: "Programs starfall never touches";
-                    Field { hint: "Add a program"; accepted(name) => { root.keep-out(name); self.text = ""; } }
-                }
-                for name[i] in root.kept-out: Row {
-                    name: name;
-                    TextButton { text: "Let in"; clicked => { root.let-in(i); } }
-                }
-                Rule { }
-                Row {
-                    name: "Falling star";
-                    note: "Shows where the pointer went";
-                    Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
-                }
-                Rule { }
-                Row {
-                    name: "Open starfall";
-                    Words { text: root.shortcut; color: Theme.soft; font-size: 13px; }
-                }
-                Rule { }
+    Title { text: "How it looks and thinks"; }
+    Card {
+        Row {
+            icon: Icons.sun;
+            name: "Look";
+            Choice { options: ["Light", "Dark"]; chosen: Theme.dark ? 1 : 0; choose(i) => { root.choose-look(i); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.bulb;
+            name: "Thinking";
+            note: "Quick is right for most jobs";
+            Choice { options: ["Quick", "Careful", "Deep"]; chosen: root.effort; choose(i) => { root.choose-effort(i); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.star;
+            name: "Falling star";
+            note: "Shows where the pointer went";
+            Switch { on: root.star; label: "Falling star"; flip => { root.flip-star(); } }
+        }
+        Rule { }
+        Row {
+            icon: Icons.sound;
+            name: "Sound";
+            note: "A soft click when you send";
+            Switch { on: root.sound; label: "Sound"; flip => { root.flip-sound(); } }
+        }
+    }
                 Row {
                     name: "Version " + root.version;
                     note: root.version-says;
