@@ -2,6 +2,16 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.2.0
+
+- A new look: starfall becomes a living blue bubble that tells you what it is doing
+- Press the bubble to stop, then change the job or go on where it stopped
+- Every agent is a character: type @ anywhere to pick one, and see who works for you
+- Find, open and delete past conversations, kept locked on your computer only
+- Copy, share or like an answer, and tell an agent what to do better next time
+- Keep it out of any app or website, such as your bank
+- Answers a short question with one press, right where you are
+
 ## 0.1.9
 
 - Agents you work with: call Researcher, Writer or Designer with @, or make your own in Settings
