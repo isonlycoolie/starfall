@@ -238,7 +238,7 @@ export component App inherits Window {
     property <length> margin: 24px;
 
     title: "starfall";
-    icon: @image-url("../assets/star.png");
+    icon: @image-url("../assets/star-small.png");
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;
@@ -615,7 +615,7 @@ export component App inherits Window {
 export component Tray inherits SystemTrayIcon {
     callback open;
     callback quit;
-    icon: @image-url("../assets/star.png");
+    icon: @image-url("../assets/star-small.png");
     tooltip: "starfall";
     clicked => { root.open(); }
     Menu {
