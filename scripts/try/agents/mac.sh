@@ -37,11 +37,11 @@ step "corrected"; ask "no, in Tanzanian shillings"; expect "end  Done" 40; open 
 grep -q shillings "$home/agents.json" && fault "anybody can read what it learned"; ls -l "$home"
 step "it goes on later"; again; type_in "@Researcher"; sleep 1; picture; type_in "go on"; expect "end  Done" 40
 told "go on" has "1. Prices in Tanzanian shillings"; told "go on" has "LAST TIME"; told "go on" "has not" "0712"
-step "it starts new"; again; type_in "@Researcher"; sleep 1; press "Goes on from today"; sleep 1; picture; press "Start new"; sleep 1; picture; open "$app"; type_in "begin anew"; expect "end  Done" 40
+step "it starts new"; again; type_in "@Researcher"; sleep 1; mouse starfall click 269 160; sleep 1; picture; mouse starfall click 269 204; sleep 1; picture; open "$app"; type_in "begin anew"; expect "end  Done" 40
 told "begin anew" has "1. Prices in Tanzanian shillings"; told "begin anew" "has not" "LAST TIME"
 step "pasted into the small bar while it works"; ask "slowly"; sleep 5; picture; echo -n "from the bar" | pbcopy
 mouse "starfall bubble" click 280 53; sleep 1; paste_in; picture; key 36; expect "from the bar" 20; expect "end  " 40; picture
-step "its page"; open "$app"; sleep 1; press Settings; press Agents; sleep 1; picture; press Researcher; sleep 1; picture; press "What it learned"; sleep 1; picture
+step "its page"; open "$app"; sleep 1; press Settings; mouse starfall some; press Agents; sleep 1; picture; press Researcher; sleep 1; picture; press "What it learned"; sleep 1; picture
 step "a new one"; press Back; sleep 1; press "New agent"; sleep 1; picture; osascript -e 'tell application "System Events" to keystroke "Bank"'; press "Create agent"; sleep 1; picture
 osascript -e 'tell application "System Events" to keystroke "Counts the money."'; sleep 0.5; press "Create agent"; sleep 1; picture; press "Try it"; sleep 1; picture
 type_in "hello"; expect "end  Done" 40; told "hello" has "YOU WORK AS Bank"; open "$app"; sleep 1; picture

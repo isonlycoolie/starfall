@@ -58,21 +58,21 @@ Is 'it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 
 Is 'the number is not in it' (-not ($last -match '0712')); Open; Shot 'went-on'
 Press 'Without Researcher'; Keys 'and now you~' 6000; Is 'without it, it works as usual' ((Log) -match 'You are not Researcher any more'); Open
 
-Stop-Process -Name starfall -Force; Start-Sleep 2; Open; Keys '@Researcher~'; Press 'Goes on from today'; Press 'Start new'; Shot 'anew'; Is 'it starts new' ((Names) -contains 'Starts new')
-$b = (Root).Current.BoundingRectangle; Click ($b.X + 120) ($b.Bottom - 88); Keys 'begin anew~' 6000; $last = Told 'begin anew'
+Stop-Process -Name starfall -Force; Start-Sleep 2; Open; Keys '@Researcher~'; $b = (Root).Current.BoundingRectangle; Click ($b.X + 269) ($b.Bottom - 160); Shot 'menu'; Click ($b.X + 269) ($b.Bottom - 204); Shot 'anew'; Is 'it starts new' ((Names) -contains 'Starts new')
+Click ($b.X + 120) ($b.Bottom - 121); Keys 'begin anew~' 6000; $last = Told 'begin anew'
 Is 'new, it still knows them' ($last -match '1\. Prices in Tanzanian shillings'); Is 'new, it has no last time' ($last -and $last -notmatch 'LAST TIME')
 Open; Keys 'slowly~' 5000; Shot 'bar-works'; Set-Clipboard 'from the bar'
 $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'starfall bubble')
 $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c); if ($bar) { $b = $bar.Current.BoundingRectangle; Click ($b.X + $b.Width / 2) ($b.Bottom - 53) }
 Keys '^v' 1000; Shot 'bar-pasted'; Keys '~' 14000; Is 'pasted into the bar while it works' ([bool](Told 'from the bar')); Open
-Press 'Settings'; Shot 'settings'; Press 'Agents'; Shot 'agents'
+Press 'Settings'; Shot 'settings'; Down 4; Press 'Agents'; Shot 'agents'
 Press 'Researcher'; Shot 'researcher'; Press 'What it learned'; Shot 'researcher-learned'; Is 'it says where it stopped' ((Names) -contains 'Where it stopped')
 Press 'Back'; Press 'New agent'; Shot 'new'; Press 'Create agent'; Shot 'no-name'
 Set-Clipboard 'Bank'; $r = ((Root).FindAll('Descendants', $has) | Where-Object { $_.Current.Name -eq 'Name' } | Select-Object -First 1).Current.BoundingRectangle
 Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Press 'Create agent'; Shot 'no-work'; Keys 'Counts the money.'; Press 'Create agent'; Shot 'made'; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
 Press 'Back'; Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
-Open; Press 'Settings'; Press 'Agents'; Press 'Bank'; Down 12; Press 'Delete this agent'; Shot 'delete'; Press 'Delete'; Start-Sleep 1; Shot 'deleted'; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
-Press 'Back'; Press 'Stays out of'; Shot 'apart-none'; Press 'Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
+Open; Press 'Settings'; Down 4; Press 'Agents'; Press 'Bank'; Down 12; Press 'Delete this agent'; Shot 'delete'; Press 'Delete'; Start-Sleep 1; Shot 'deleted'; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
+Press 'Back'; Down 15; Press 'Stays out of'; Shot 'apart-none'; Press 'Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
 Press 'History'; Shot 'history'; Is 'the first one is in the list' ((Names) -contains 'pasted words'); Press 'Hide history'
 Keys 'slowly~' 5000; Keys '{ESC}' 2500; Shot 'stopped'; $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c)
 $all = $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition); Is "stopped, it offers to go on: $(($all | ForEach-Object { $_.Current.Name }) -join ', ')" ([bool]($all | Where-Object { $_.Current.Name -eq 'Go on' }))

@@ -7,6 +7,7 @@ app=/Applications/starfall.app; bin="$HOME/.local/bin"
 home="$HOME/Library/Application Support/starfall"
 mkdir -p "$out" "$home" "$bin"
 . scripts/try/mac-helpers.sh
+mouse() { osascript -l JavaScript scripts/try/agents/mouse.js "$@"; sleep 0.5; }
 install_app
 [ "$how" = signed-out ] && npm install --silent --prefix "$HOME/.local" -g @anthropic-ai/claude-code
 case "$how" in
@@ -85,7 +86,6 @@ step "stopped with escape"; ask "task 5, take very long"; sleep 7; picture; key 
 step "stopped with its button"; ask "task 5, take very long"; sleep 5; press Stop; expect "end  Stopped" 20
 step "stopped, and it goes on"; ask "task 5, take very long"; sleep 5; press Stop; expect "end  Stopped" 20; sleep 1; picture
 step "on again"; press "Go on"; sleep 6; picture; key 53; expect "end  Stopped" 20
-step "stopped, and something else"; ask "task 5, take very long"; sleep 5; press Stop; sleep 2; press Change; sleep 1; picture; type_in "task 19, rather this"; expect "end  Done" 40
 step "it asks, they answer"; ask "task 6, paint it"; expect "end  Asks" 40; picture; sleep 3; type_in "blue"; expect "end  Done" 40
 step "a very long request, and a long answer"; ask "task 7, $(printf 'please read all of this and more. %.0s' $(seq 25))"; expect "end  Done" 60; picture
 [ "$how" = image ] && finish
@@ -96,14 +96,15 @@ step "nothing for a while"; sleep 30; ask "task 11, still there"; expect "end  D
 step "the shortcut, many times"; for _ in 1 2 3 4 5 6 7 8 9 10; do shortcut; sleep 0.3; done; sleep 2; alive
 step "three requests at once"; for n in 12 13 14; do ask "task $n, quickly" 0.2; done; expect "end  " 60; sleep 5
 step "opened and closed while it works"; ask "task 15, slowly"; for _ in 1 2 3 4; do open "$app"; sleep 0.6; press Close; done; expect "end  " 60
-step "its settings"; open "$app"; sleep 1; press Settings; sleep 2; picture; press "Falling star"; press "Pictures"; press Back; sleep 1; alive
-step "what it stays out of"; press Settings; press "Stays out of"; sleep 1; picture; press Banking; sleep 1; picture; press Back; press Back; sleep 1; alive
+step "its settings"; open "$app"; sleep 1; press Settings; sleep 2; picture; mouse starfall down; press "Falling star"; mouse starfall down; press "Pictures"; picture; press Back; sleep 1; alive
+step "what it stays out of"; press Settings; mouse starfall down; mouse starfall down; mouse starfall down; press "Stays out of"; sleep 1; picture; press Banking; sleep 1; picture; press Back; press Back; sleep 1; alive
 step "what was said before"; press History; sleep 1; picture; press "Hide history"; sleep 1; alive
-step "the agents, and a new one"; press Settings; press Agents; sleep 1; picture; press "New agent"; sleep 1; picture; press Cancel; sleep 1; press Back; press Back; sleep 1; alive
+step "the agents, and a new one"; press Settings; mouse starfall some; press Agents; sleep 1; picture; press "New agent"; sleep 1; picture; press Cancel; sleep 1; press Back; press Back; sleep 1; alive
 step "a new conversation"; open "$app"; sleep 1; press "New conversation"; ask "task 16, begin anew"; expect "end  Done" 40
 step "its AI ends in the middle"; ask "task 17, go"; sleep 0.4; pkill -f "session-ai|bin/claude"; sleep 12; picture
 [ "$how" = service ] && { node scripts/try/session-ai.js serve 1234 & sleep 2; }
 ask "task 18, once more"; expect "end  Done" 60
+step "stopped, and something else"; ask "task 100, look and look"; sleep 3; press Stop; sleep 2; press Change; sleep 1; picture; type_in "task 219, rather this"; sleep 3; picture; key 53; expect "end  Stopped" 20
 step "it listens"; open "$app"; sleep 1; press Speak; sleep 6; picture; press "Stop listening"; sleep 2; alive
 step "ended by the person"; open "$app"; sleep 1; osascript -e 'tell application "System Events" to keystroke "q" using command down'; sleep 4; quit=1
 finish
