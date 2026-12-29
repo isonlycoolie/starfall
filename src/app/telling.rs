@@ -91,3 +91,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_long_sentence_comes_in_even_parts() {
+        assert_eq!(phrases("Opening your budget sheet"), ["Opening your budget sheet"]);
+        assert_eq!(phrases("Taxis and small gifts are still missing"), ["Taxis and small gifts", "are still missing"]);
+        assert_eq!(phrases("It is ready. Shall I send it?"), ["It is ready.", "Shall I send it?"]);
+        assert!(phrases("  ").is_empty());
+        let long = phrases(&"reading the next page of the report ".repeat(6));
+        let letters: Vec<usize> = long.iter().map(|p| p.chars().count()).collect();
+        assert!(letters.iter().all(|l| (18..=48).contains(l)), "{letters:?}");
+        assert!(phrases(&"日本語".repeat(40))[0].chars().count() <= LINE);
+    }
+    #[test]
+    fn only_what_is_short_stays_under_the_bubble() {
+        let answers = ["Keep both".to_string(), "Replace".to_string()];
+        assert!(fits_with("Replace the old budget?", &answers) && !fits_with("Replace the old budget?", &[]));
+        assert!(!fits_with(&"Really? ".repeat(9), &answers) && !fits_with("Send this?\nHello Juma", &answers));
+        assert!(fits("Your budget is ready") && !fits("One\nTwo") && !fits(&"word ".repeat(20)));
+    }
+    #[test]
+    fn only_letters_begin_to_write() {
+        assert!(writes("a") && writes("é") && writes(" ") && writes("日"));
+        assert!(!writes("") && !writes("\n") && !writes("\u{1b}") && !writes("\u{f700}"));
+    }
+    #[test]
+    fn time_is_told_as_one_says_it() {
+        let told = |s| took(Duration::from_secs(s));
+        assert_eq!([told(0), told(24), told(89)], ["1 second", "24 seconds", "89 seconds"]);
+        assert_eq!([told(90), told(600), told(7200)], ["2 minutes", "10 minutes", "2 hours"]);
+    }
+}
