@@ -427,17 +427,32 @@ export component App inherits Window {
                     ends-place(words) => { root.form-ends-place(words) }
                     written => { root.form-written(); }
                     set-from(i) => { root.form-from(i); }
+                    set-look(i) => { root.form-look(i); }
+                    set-asks(on) => { root.form-asks(on); }
+                    set-tab(i) => { root.form-tab(i); }
+                    add-place(words) => { root.form-add-place(words); }
+                    remove-place(i) => { root.form-remove-place(i); }
+                    change-note(i, line) => { root.form-change-note(i, line); }
+                    forget-note(i) => { root.form-forget-note(i); }
+                    add-note => { root.form-add-note(); }
+                    forget-last => { root.form-forget-last(); }
+                    delete => { root.form-delete(); }
+                    cancel => { root.form-cancel(); }
+                    save => { root.form-save(); }
                 }
-                if root.page == Page.home && root.messages.length > 0: IconButton {
-                    icon: Icons.new;
-                    label: "New conversation";
-                    clicked => { root.start-over(); }
+            }
+            if root.page == Page.apart: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                ApartPage {
+                    apps: root.apart-apps;
+                    sites: root.apart-sites;
+                    often: root.apart-often;
+                    add => { root.apart-add(); }
+                    put(name) => { root.apart-put(name); }
+                    let-in(name) => { root.apart-let-in(name); }
                 }
-                Rectangle { horizontal-stretch: 1; }
-                if root.page != Page.settings && root.page != Page.agent: IconButton {
-                    icon: Icons.settings;
-                    label: "Settings";
-                    clicked => { root.show-settings(); }
+            }
                 }
                 IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
                 IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
