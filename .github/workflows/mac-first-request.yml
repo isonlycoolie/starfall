@@ -1,23 +1,51 @@
 name: mac first request
-# Fetches the voice as a release does, and checks every file. It may only read, so it cannot touch a release.
+# Tries this version as a person would, before it is published. It may only read, so it cannot touch a release.
 on:
   push:
     branches: [test/mac-first-request]
 permissions:
   contents: read
+env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - run: bash scripts/voice.sh /tmp/voice && cd /tmp/voice && shasum -a 256 -c "$GITHUB_WORKSPACE/scripts/voice-mac.sha256" && ls -la
   windows:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
+      - run: cargo build --profile dist --locked --bins
       - shell: powershell
-        run: ./scripts/voice.ps1 -To "$PWD\out\voice"; Get-ChildItem out\voice | Get-FileHash | Format-Table Hash, Path
+        run: ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
+      - if: always()
+        shell: powershell
+        run: ./scripts/try/agents/session.ps1 "$PWD\tried-agents"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried-windows, path: "tried*", retention-days: 3 }
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: cargo build --profile dist --locked --bins
+      - run: cp target/dist/starfall target/dist/starfall-cli .
+      - uses: actions/upload-artifact@v4
+        with: { name: fixed, path: "starfall*", retention-days: 3 }
+  mac:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26], what: [mac-onto, mac-change] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: gh release download v0.1.9 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+      - uses: actions/download-artifact@v4
+        with: { name: fixed, path: /tmp/fixed }
+      - run: bash scripts/try/${{ matrix.what }}.sh tried onto
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "tried-${{ matrix.os }}-${{ matrix.what }}", path: tried, retention-days: 3 }
