@@ -28,6 +28,33 @@ export global Icons {
     out property <image> plug: @image-url("../assets/icons/plug.svg");
     out property <image> at: @image-url("../assets/icons/at.svg");
     out property <image> laptop: @image-url("../assets/icons/laptop.svg");
+    out property <image> next: @image-url("../assets/icons/next.svg");
+    out property <image> past: @image-url("../assets/icons/past.svg");
+    out property <image> chip: @image-url("../assets/icons/chip.svg");
+    out property <image> find: @image-url("../assets/icons/find.svg");
+    out property <image> plus: @image-url("../assets/icons/plus.svg");
+    out property <image> bin: @image-url("../assets/icons/bin.svg");
+    out property <image> play: @image-url("../assets/icons/play.svg");
+    out property <image> sun: @image-url("../assets/icons/sun.svg");
+    out property <image> bulb: @image-url("../assets/icons/bulb.svg");
+    out property <image> bolt: @image-url("../assets/icons/bolt.svg");
+    out property <image> image: @image-url("../assets/icons/image.svg");
+    out property <image> shield: @image-url("../assets/icons/shield.svg");
+    out property <image> no: @image-url("../assets/icons/no.svg");
+    out property <image> star: @image-url("../assets/icons/star.svg");
+    out property <image> keys: @image-url("../assets/icons/keys.svg");
+    out property <image> again: @image-url("../assets/icons/again.svg");
+    out property <image> chat: @image-url("../assets/icons/chat.svg");
+    out property <image> app: @image-url("../assets/icons/app.svg");
+    out property <image> sound: @image-url("../assets/icons/sound.svg");
+    out property <image> lock: @image-url("../assets/icons/lock.svg");
+    out property <image> bank: @image-url("../assets/icons/bank.svg");
+    out property <image> mail: @image-url("../assets/icons/mail.svg");
+    out property <image> copy: @image-url("../assets/icons/copy.svg");
+    out property <image> share: @image-url("../assets/icons/share.svg");
+    out property <image> up: @image-url("../assets/icons/up.svg");
+    out property <image> up-full: @image-url("../assets/icons/up-full.svg");
+    out property <image> play-full: @image-url("../assets/icons/play-full.svg");
 }
 
 // Plain words in the one font.
@@ -35,6 +62,8 @@ export component Words inherits Text {
     color: Theme.ink;
     font-family: Theme.font;
     font-size: Theme.text;
+    // One and a half times the letters, as in the drawings.
+    line-height-factor: 1.198;
 }
 
 export component IconButton inherits Rectangle {
@@ -44,6 +73,10 @@ export component IconButton inherits Rectangle {
     in property <length> icon-size: 18px;
     // The one thing to press: filled, with the icon cut out.
     in property <bool> strong;
+    // What it opened is there.
+    in property <bool> on;
+    in property <color> warns: Theme.ink;
+    out property <bool> has-hover: touch.has-hover;
     in property <bool> enabled: true;
     // A microphone that is open shows how loud it hears.
     in property <bool> open;
@@ -54,7 +87,7 @@ export component IconButton inherits Rectangle {
     width: 32px;
     height: 32px;
     border-radius: root.strong ? self.height / 2 : 9px;
-    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : transparent;
+    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.pressed ? Theme.pressed : touch.has-hover || root.on ? Theme.hover : transparent;
     animate background { duration: Motion.quick; }
     accessible-role: button;
     accessible-label: root.label;
@@ -70,30 +103,43 @@ export component IconButton inherits Rectangle {
         source: root.icon;
         width: root.icon-size;
         height: root.icon-size;
-        tint: root.strong ? Theme.on-strong : touch.has-hover ? Theme.ink : root.tint;
+        tint: root.strong ? Theme.on-strong : touch.has-hover ? root.warns : root.on ? Theme.ink : root.tint;
     }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component TextButton inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> strong;
     in property <bool> enabled: true;
+    property <bool> drawn: root.icon.width > 0;
     callback clicked;
     height: 34px;
+    horizontal-stretch: 0;
     border-radius: self.height / 2;
-    background: root.strong ? (!root.enabled ? Theme.strong-off : touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.has-hover ? Theme.pressed : Theme.hover;
+    background: !root.enabled ? Theme.strong-off : root.strong ? (touch.has-hover ? Theme.strong-hover : Theme.strong) : touch.has-hover ? Theme.pressed : Theme.hover;
     animate background { duration: Motion.quick; }
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     HorizontalLayout {
-        padding-left: 16px;
+        padding-left: root.drawn ? 13px : 16px;
         padding-right: 16px;
+        spacing: 7px;
+        if root.drawn: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                width: 15px;
+                height: 15px;
+                tint: root.strong ? Theme.on-strong : Theme.ink;
+            }
+        }
         Words {
             text: root.text;
-            color: root.strong ? Theme.on-strong : Theme.ink;
+            color: root.strong || !root.enabled ? Theme.on-strong : Theme.ink;
             font-size: 13px;
             font-weight: 500;
             vertical-alignment: center;
@@ -106,12 +152,14 @@ export component TextButton inherits Rectangle {
 // What helps, the best first.
 export component Fixes inherits HorizontalLayout {
     in property <[string]> labels;
+    // Answers to a question have the strong one at the end.
+    in property <bool> answers;
     callback press(int);
     alignment: start;
     spacing: 8px;
     for label[i] in root.labels: TextButton {
         text: label;
-        strong: i == 0;
+        strong: i == (root.answers ? root.labels.length - 1 : 0);
         clicked => { root.press(i); }
     }
 }
@@ -178,40 +226,49 @@ export component Notice inherits Arrive {
     }
 }
 
-// A row of choices where exactly one holds. The mark slides to the one that is pressed.
+// A row of choices where exactly one holds, each as wide as the longest of them. The mark slides to the one pressed.
 export component Choice inherits Rectangle {
     in property <[string]> options;
     in property <int> chosen;
+    // Each only as wide as its own word.
+    in property <bool> fits;
     callback choose(int);
-    property <length> each: (root.width - 6px) / max(1, root.options.length);
+    property <length> widest;
+    property <[length]> own: [28px + first.preferred-width, 28px + second.preferred-width];
+    pure function wide(i: int) -> length { root.fits ? root.own[i] : root.widest + 28px }
+    pure function left(i: int) -> length { root.fits ? (i == 0 ? 3px : 3px + root.own[0]) : 3px + i * (root.widest + 28px) }
+    first := Words { visible: false; text: root.options[0]; font-size: 13px; font-weight: 500; }
+    second := Words { visible: false; text: root.options[1]; font-size: 13px; font-weight: 500; }
+    width: 6px + (root.fits ? root.own[0] + root.own[1] : root.options.length * (root.widest + 28px));
     height: 34px;
     border-radius: 17px;
     background: Theme.well;
     Rectangle {
-        x: 3px + root.each * root.chosen;
+        x: root.left(root.chosen);
         y: 3px;
-        width: root.each;
+        width: root.wide(root.chosen);
         height: parent.height - 6px;
         border-radius: 14px;
         background: Theme.chosen;
         drop-shadow-blur: 4px;
         drop-shadow-offset-y: 1px;
         drop-shadow-color: #00000022;
-        animate x { duration: Motion.smooth; easing: Motion.ease; }
+        animate x, width { duration: Motion.smooth; easing: Motion.ease; }
     }
     for option[i] in root.options: Rectangle {
-        x: 3px + root.each * i;
-        width: root.each;
+        x: root.left(i);
+        width: root.wide(i);
         accessible-role: radio-button;
         accessible-label: option;
         accessible-checked: i == root.chosen;
         accessible-action-default => { root.choose(i); }
-        Words {
+        word := Words {
             text: option;
             color: i == root.chosen || touch.has-hover ? Theme.ink : Theme.soft;
             animate color { duration: Motion.smooth; easing: Motion.ease; }
             font-size: 13px;
             font-weight: 500;
+            init => { root.widest = max(root.widest, self.preferred-width); }
         }
         touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); } }
     }
@@ -302,3 +359,24 @@ export component Wave inherits HorizontalLayout {
         }
     }
 }
+
+// What is longer than its place. The bar beside it is thin and round, without arrows.
+export component Scroller inherits Rectangle {
+    in property <length> whole;
+    in-out property <length> at <=> area.content-y;
+    in property <bool> bar: true;
+    // How far its track stays away from the ends.
+    in property <length> ends;
+    property <length> room: root.height - 2 * root.ends;
+    property <length> over: max(0px, root.whole - root.height);
+    property <length> long: max(36px, root.room * root.height / max(1px, root.whole) - 8px);
+    clip: true;
+    area := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: max(root.height, root.whole);
+        // The wheel and the bar scroll. Dragging would take the words along.
+        mouse-drag-pan-enabled: false;
+        @children
+    }
