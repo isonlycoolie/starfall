@@ -162,6 +162,21 @@ export component App inherits Window {
     callback forget-past;
     callback flip-keeps;
 
+    // Something over the page.
+    in property <Note> toast;
+    in property <Question> question;
+    callback press-toast;
+    callback answer-question(int);
+    callback close-question;
+
+    callback copy-message(int);
+    callback share(int);
+    callback like(int, int);
+    callback better(int, string);
+    callback go-on-job;
+    callback back;
+    callback show-agents;
+    callback flip-sound;
 
     callback send(string);
     callback listen;
@@ -191,8 +206,6 @@ export component App inherits Window {
     callback flip-star;
     callback flip-pictures;
     callback flip-admin;
-    callback keep-out(string);
-    callback let-in(int);
     callback flip-ahead;
     callback choose-look(int);
     callback look-for-update;
@@ -202,17 +215,23 @@ export component App inherits Window {
 
     public function take-keyboard() { composer.take-keyboard(); }
     public function go-on() { composer.go-on(); }
+    public function put(words: string, at: int) { composer.put(words, at); }
+    public function to-form-name() { root.wants-name += 1; }
+    public function to-form-does() { root.wants-does += 1; }
     // Settings lead back to where one came from.
     public function show-settings() {
-        if root.page != Page.settings { root.back = root.page; }
+        if root.page == Page.home || root.page == Page.hello { root.before = root.page; }
         root.page = Page.settings;
     }
+    public function leave-settings() { root.page = root.before; }
     public function copy(words: string) {
         copied.text = words;
         copied.select-all();
         copied.copy();
     }
-    property <Page> back: Page.home;
+    property <Page> before: Page.home;
+    property <int> wants-name;
+    property <int> wants-does;
     changed page => { root.page-changed(); }
     copied := TextInput { visible: false; width: 0px; height: 0px; }
 
@@ -229,7 +248,15 @@ export component App inherits Window {
     width: root.wide;
     height: root.tall;
 
+    // Where the send button is, for its way out.
+    out property <length> go-x: root.margin + 1px + main.x + composer.x + composer.go-x;
+    out property <length> go-y: root.margin - 3px + home.y + composer.y + composer.go-y;
+
     Rectangle {
+        property <float> here: root.flies ? 0 : 1;
+        animate here { duration: root.flies ? 150ms : 0ms; easing: cubic-bezier(0.3, 0, 0.6, 1); }
+        opacity: self.here;
+        transform-scale: 0.985 + 0.015 * self.here;
         x: root.margin;
         y: root.margin - 4px;
         width: parent.width - 2 * root.margin;
@@ -242,20 +269,66 @@ export component App inherits Window {
         drop-shadow-offset-y: 5px;
         drop-shadow-color: Theme.shade;
 
-        Rectangle {
-            y: 0;
-            height: 46px;
-            // A press alone is not a move: only a hand that goes somewhere takes the window along.
-            TouchArea {
-                property <bool> gone;
-                pointer-event(e) => {
-                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
-                }
-                moved => {
-                    if !self.gone && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
-                        self.gone = true;
-                        root.drag();
+        past := History {
+            x: 1px;
+            y: 1px;
+            height: parent.height - 2px;
+            open: root.history && root.page == Page.home;
+            all: root.past;
+            search(words) => { root.search-past(words); }
+            choose(id) => { root.open-past(id); }
+            delete(id) => { root.delete-past(id); }
+            agents => { root.show-agents(); }
+            changed open => { if self.open { self.take-keyboard(); } }
+        }
+        main := Rectangle {
+            x: 1px + past.width;
+            y: 1px;
+            width: parent.width - 2px - past.width;
+            height: parent.height - 2px;
+
+            Rectangle {
+                y: 0;
+                height: 46px;
+                // A press alone is not a move: only a hand that goes somewhere takes the window along.
+                TouchArea {
+                    property <bool> gone;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { self.gone = false; }
                     }
+                    moved => {
+                        if !self.gone && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                            self.gone = true;
+                            root.drag();
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    y: 7px;
+                    height: 32px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 2px;
+                    if root.page != Page.home && root.page != Page.hello: IconButton { icon: Icons.back; label: "Back"; clicked => { root.back(); } }
+                    if root.page == Page.home: IconButton {
+                        icon: Icons.past;
+                        label: root.history ? "Hide history" : "History";
+                        on: root.history;
+                        clicked => { root.flip-history(); }
+                    }
+                    if root.page == Page.home && root.messages.length > 0: IconButton {
+                        icon: Icons.new;
+                        label: "New conversation";
+                        clicked => { root.start-over(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.page == Page.home || root.page == Page.hello: IconButton {
+                        icon: Icons.settings;
+                        label: "Settings";
+                        clicked => { root.show-settings(); }
+                    }
+                    IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
+                    IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
                 }
             }
             HorizontalLayout {
