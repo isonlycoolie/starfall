@@ -38,8 +38,15 @@ pub fn quietly(command: &mut Command) -> &mut Command {
 
 /// Lets the person point at a program. Waits until they did, or chose not to.
 pub fn choose_program(title: &str) -> Option<PathBuf> {
-    let ask = format!("POSIX path of (choose file with prompt \"{title}\")");
-    let said = Command::new("/usr/bin/osascript").args(["-e", &ask]).output().ok()?;
+    chosen(&format!("POSIX path of (choose file with prompt \"{title}\")"))
+}
+/// Where the person wants to keep a text, beginning with this name. Waits until they said so, or chose not to.
+pub fn choose_place(name: &str) -> Option<PathBuf> {
+    let name: String = name.chars().filter(|c| !matches!(c, '"' | '\\')).collect();
+    chosen(&format!("POSIX path of (choose file name default name \"{name}.txt\")"))
+}
+fn chosen(ask: &str) -> Option<PathBuf> {
+    let said = Command::new("/usr/bin/osascript").args(["-e", ask]).output().ok()?;
     let path = String::from_utf8_lossy(&said.stdout).trim().trim_end_matches('/').to_string();
     Some(path).filter(|p| !p.is_empty()).map(PathBuf::from)
 }
