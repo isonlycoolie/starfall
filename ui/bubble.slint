@@ -250,3 +250,74 @@ export component Bubble inherits Window {
         }
     }
 
+    // The words under it.
+    Rectangle {
+        property <float> open: root.unrolled ? 1 : 0;
+        animate open { duration: root.unrolled ? 380ms : 0ms; easing: Motion.ease; }
+        visible: self.open > 0;
+        clip: self.open < 1;
+        width: self.open < 1 ? pill.width * self.open : pill.width + 60px;
+        height: 98px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 102px;
+        pill := Rectangle {
+            property <bool> shown: root.told && !root.box;
+            y: 30px + (self.shown ? 0px : 6px);
+            width: root.wide;
+            height: root.high;
+            opacity: self.shown ? 1 : 0;
+            transform-scale: self.shown ? 1 : 0.965;
+            border-radius: root.high > 40px ? 24px : 19px;
+            background: root.yours ? Theme.hears : Theme.tells;
+            border-width: root.yours ? 1px : 0px;
+            border-color: Theme.hears-edge;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000030;
+            animate y, opacity, transform-scale { duration: root.grows ? 240ms : 320ms; easing: Motion.ease; }
+            animate width, height { duration: root.grows ? Motion.grow : 0ms; easing: Motion.flow; }
+            animate border-radius, background { duration: 320ms; easing: Motion.ease; }
+            Grip {
+                pressed-once => { if root.stance == Stance.resting { root.open(); } }
+                taken => { root.drag(); }
+            }
+            Rectangle {
+                border-radius: parent.border-radius;
+                clip: true;
+                for line in root.lines: Says {
+                    line: line;
+                    hearing: root.hearing;
+                    faced: root.look >= 0 && !root.yours;
+                    // What one says oneself keeps its beginning. When it gets long, its end is what counts.
+                    x: line.kind == Telling.hears ? min(0px, pill.width - self.wide) : (pill.width - self.width) / 2;
+                    answer(i) => { root.answer(i); }
+                    leave => { root.leave(); }
+                    function fits() {
+                        if !line.gone {
+                            root.grows = !line.first;
+                            root.wide = min(self.wide, 500px);
+                            root.high = self.height;
+                        }
+                    }
+                    init => { self.fits(); }
+                    changed wide => { self.fits(); root.grows = true; }
+                    changed height => { self.fits(); }
+                }
+                if root.look >= 0 && !root.yours: Head {
+                    x: 8px;
+                    look: root.look;
+                    ground: Theme.on-tells.with-alpha(0.17);
+                }
+            }
+        }
+    }
+
+    pod := Rectangle {
+        width: root.pod-width;
+        height: root.pod-height;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 77px - self.height;
+        opacity: root.there ? 1 : 0;
+        visible: self.opacity > 0;
+        transform-scale: root.there || root.box ? 1 : 0.6;
+        animate width, height, opacity, transform-scale { duration: Motion.smooth; easing: Motion.ease; }
