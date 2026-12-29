@@ -183,3 +183,70 @@ export component Bubble inherits Window {
     in property <bool> listening;
     in-out property <string> words <=> input.text;
 
+    // The parts that are there. Clicks go through everywhere else.
+    out property <length> pod-width: root.box ? 440px : 62px;
+    out property <length> pod-height: root.box ? inner.preferred-height : 62px;
+    out property <length> line-width: root.told && !root.box ? root.wide : 0px;
+    out property <length> line-height: root.high;
+
+    callback press;
+    callback answer(int);
+    callback leave;
+    callback send(string);
+    callback listen;
+    callback open;
+    callback shut;
+    callback drag;
+    callback shape-changed;
+    // Somebody writes without having pressed anything.
+    callback begins;
+    // Whether a key writes something.
+    callback writes(string) -> bool;
+
+    public function take-keyboard() { input.take-keyboard(); }
+    public function await-letters() { keys.focus(); }
+    // It is on its way from the send button, and is there in a moment.
+    public function fly() {
+        root.landed = false;
+        root.unrolled = false;
+    }
+
+    property <bool> landed: true;
+    property <bool> unrolled: true;
+    property <length> wide;
+    property <length> high: 38px;
+    property <bool> grows;
+    changed pod-width => { root.shape-changed(); }
+    changed pod-height => { root.shape-changed(); }
+    changed line-width => { root.shape-changed(); }
+    changed line-height => { root.shape-changed(); }
+    changed box => { if !root.box { keys.focus(); } }
+    Timer { interval: 350ms; running: !root.landed; triggered => { root.landed = true; root.unrolled = true; } }
+
+    title: "starfall bubble";
+    icon: @image-url("../assets/star.png");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    forward-focus: keys;
+    width: 560px;
+    height: 500px;
+
+    // Somebody who begins to write before the box is ready, or without pressing it, loses no letter.
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.modifiers.control && (e.text == "v" || e.text == "V")) || (e.modifiers.shift && e.text == Key.Insert) {
+                root.begins();
+                input.go-on();
+                input.paste();
+                return accept;
+            }
+            if e.modifiers.control || e.modifiers.meta || !root.writes(e.text) { return reject; }
+            root.begins();
+            root.words += e.text;
+            input.go-on();
+            accept
+        }
+    }
+
