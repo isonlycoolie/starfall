@@ -453,9 +453,102 @@ export component App inherits Window {
                     let-in(name) => { root.apart-let-in(name); }
                 }
             }
+
+            home := Rectangle {
+                property <bool> quiet: root.messages.length == 0;
+                visible: root.page == Page.home;
+                opacity: root.page == Page.home ? 1 : 0;
+                animate opacity { duration: Motion.smooth; easing: Motion.ease; }
+                y: 46px;
+                height: parent.height - 46px;
+                if home.quiet: Welcome {
+                    y: 0;
+                    height: composer.y - 122px;
+                    mood: root.listening ? Mood.listening : Mood.resting;
+                    voice: root.voice;
+                    who: root.unconnected ? "" : root.agent-name;
+                    look: root.agent-look;
+                    title: root.unconnected ? "Connect an AI to begin" : "What should we do?";
                 }
-                IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
-                IconButton { icon: Icons.close; label: "Close"; clicked => { root.leave(); } }
+                if home.quiet && root.unconnected && !root.calling: Connect {
+                    x: 40px;
+                    width: parent.width - 80px;
+                    y: composer.y - 122px;
+                    height: 108px;
+                    pick(i) => { root.go-connect(i == 0 ? 1 : i == 1 ? 0 : 2); }
+                }
+                // They make room for those who stand there now.
+                if home.quiet && !root.unconnected && !root.calling && root.agent-name == "": Examples {
+                    x: 40px;
+                    width: parent.width - 80px;
+                    y: composer.y - 122px;
+                    height: 108px;
+                    choose(words) => { root.words = words; composer.go-on(); }
+                }
+                if home.quiet && !root.unconnected && !root.calling && root.agent-name != "": Examples {
+                    x: 40px;
+                    width: parent.width - 80px;
+                    y: composer.y - 14px - self.height;
+                    height: 36px * root.ideas.length;
+                    examples: root.ideas;
+                    choose(words) => { root.words = words; composer.go-on(); }
+                }
+                if !home.quiet: Talk {
+                    y: 0;
+                    height: composer.y;
+                    messages: root.messages;
+                    busy: root.busy;
+                    stopped: root.stopped;
+                    step: root.step;
+                    step-time: root.step-time;
+                    who: root.run-who;
+                    look: root.run-look;
+                    help(i) => { root.help(i); }
+                    copy(i) => { root.copy-message(i); }
+                    share(i) => { root.share(i); }
+                    like(i, n) => { root.like(i, n); }
+                    better(i, words) => { root.better(i, words); }
+                    go-on => { root.go-on-job(); }
+                }
+                composer := Composer {
+                    x: 36px;
+                    width: parent.width - 72px;
+                    y: parent.height - self.height - 28px;
+                    height: self.preferred-height;
+                    hint: root.agent-name != "" ? (home.quiet ? "What should " + root.agent-name + " do?" : "Tell " + root.agent-name + " more") : home.quiet ? "Do anything, or type @ to call an agent" : "Tell it more";
+                    listening: root.listening;
+                    hearing: root.hearing;
+                    voice: root.voice;
+                    voice-note: root.voice-note;
+                    busy: root.busy;
+                    flies: root.flies || root.pressed;
+                    model-name: root.model-name;
+                    effort-name: root.effort == 0 ? "Quick" : root.effort == 1 ? "Careful" : "Deep";
+                    models: root.models;
+                    model: root.model;
+                    effort: root.effort;
+                    send(words) => { root.send(words); }
+                    listen => { root.listen(); }
+                    stop => { root.stop(); }
+                    leave => { root.leave(); }
+                    choose-model(i) => { root.choose-model(i); }
+                    choose-effort(i) => { root.choose-effort(i); }
+                    agents: root.agents;
+                    agent-name: root.agent-name;
+                    agent-look: root.agent-look;
+                    agent-stopped: home.quiet ? root.agent-stopped : "";
+                    agent-anew: root.agent-anew;
+                    calling: root.calling;
+                    written(words, at) => { root.written(words, at); }
+                    call => { root.call(); }
+                    call-move(by) => { root.call-move(by); }
+                    call-take => { root.call-take(); }
+                    call-drop => { root.call-drop(); }
+                    leave-agent => { root.choose-agent(0); }
+                    set-anew(on) => { root.set-agent-anew(on); }
+                }
+                if root.calling: Cast {
+                    x: composer.x;
             }
         }
 
