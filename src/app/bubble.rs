@@ -64,7 +64,7 @@ impl Home {
         b.set_lines(ModelRc::from(self.pod.lines.clone()));
         b.on_press(|| on_window(|h| h.press_bubble()));
         b.on_answer(|i| on_window(move |h| h.answer(i as usize)));
-        b.on_leave(|| on_window(|h| h.leave_job()));
+        b.on_leave(|| on_window(|h| if h.has_turn() { h.skip_turn(super::schedule::NOT_NOW) } else { h.leave_job() }));
         b.on_send(|words| on_window(move |h| h.send(&words)));
         b.on_listen(|| on_window(|h| h.listen()));
         b.on_open(|| on_window(|h| h.open()));
@@ -158,6 +158,11 @@ impl Home {
             _ if hears => Mood::Listening,
             _ => Mood::Resting,
         });
+        if let Some((name, look)) = self.turn_of() {
+            b.set_who(name.into());
+            b.set_look(look);
+            return self.refresh_box();
+        }
         let run = self.run.borrow();
         let someone = !run.name.is_empty() && self.has_job();
         b.set_who(if someone { run.name.as_str().into() } else { "".into() });
@@ -197,7 +202,9 @@ impl Home {
     }
 
     fn press_bubble(&self) {
-        if self.busy() {
+        if self.has_turn() {
+            self.offer_turn()
+        } else if self.busy() {
             self.stop()
         } else if self.is_listening() {
             self.stop_listening();
@@ -214,6 +221,9 @@ impl Home {
     }
     /// The answers beside the words, and those in the box.
     fn answer(&self, i: usize) {
+        if self.has_turn() {
+            return self.answer_turn(i);
+        }
         if self.paused.get() {
             return if i == 0 { self.open_box(true) } else { self.go_on() };
         }
@@ -255,7 +265,7 @@ impl Home {
 
     /// One line of words, from the start of a job to its end. It never closes in between: the old words melt into the
     /// new, and the line grows and shrinks with them.
-    fn tell(&self, line: Line) {
+    pub fn tell(&self, line: Line) {
         let (b, all) = (&self.bubble, &self.pod.lines);
         let first = !b.get_told();
         if first {
@@ -299,6 +309,10 @@ impl Home {
     pub fn tell_still(&self, words: &str) {
         self.be_quiet();
         self.tell(told(Telling::Still, words))
+    }
+    /// It has not said everything yet.
+    pub fn is_telling(&self) -> bool {
+        self.pod.next.running()
     }
     /// Something new, written a phrase at a time. What it is telling can be read first; of what comes meanwhile only
     /// the newest counts.

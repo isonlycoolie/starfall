@@ -9,6 +9,8 @@ pub mod history;
 mod locked;
 pub mod machine;
 mod net;
+pub mod schedule;
 pub mod sight;
+pub mod spending;
 pub mod update;
 pub mod voice;

@@ -44,6 +44,9 @@ Filename: "{app}\starfall.exe"; Description: "Open starfall"; Flags: nowait post
 ; Only this one: there may be another starfall elsewhere.
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Get-Process starfall | Where-Object Path -eq '{app}\starfall.exe' | Stop-Process -Force"""; Flags: runhidden; RunOnceId: "stop"
 
+; Nothing may start it any more.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN starfall /F"; Flags: runhidden; RunOnceId: "alarm"
+
 [UninstallDelete]
 Type: files; Name: "{app}\starfall-old*.exe"
 Type: filesandordirs; Name: "{userappdata}\starfall\update"

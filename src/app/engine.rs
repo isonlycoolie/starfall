@@ -4,6 +4,7 @@ use crate::brain::{Choice, Kind, Pool, Trouble};
 use crate::crew::{Event, Mail, Outcome, Report, Role, Session, RULES};
 use crate::hand::{person, Hand};
 use crate::machine::Point;
+use crate::schedule::When;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{mpsc, Arc};
@@ -32,6 +33,8 @@ pub enum News {
     Plan(usize, usize, usize, String),
     /// The agent keeps a line about the person; and all it knows now.
     Learned(usize, String, Vec<String>),
+    /// The person agreed that this is done at that time.
+    Scheduled(When, String),
     Ended(usize, Outcome, Report),
 }
 
@@ -131,6 +134,7 @@ fn journal_of(e: Event) -> Event {
             )
         }
         Event::Plan { worker, done, total, now } => format!("{worker} plan {done}/{total} {now}"),
+        Event::Scheduled { when, .. } => format!("1 set for {when}"),
         // What is known about the person stays out of the log.
         Event::Learned { notes, .. } => format!("1 keeps {} lines", notes.len()),
     });
@@ -155,6 +159,7 @@ impl Work {
             Event::Step { words, line, .. } if line.is_empty() => tell(News::Aside(asked.load(SeqCst), words)),
             Event::Step { words, .. } => tell(News::Step(asked.load(SeqCst), words)),
             Event::Plan { worker: 1, done, total, now } => tell(News::Plan(asked.load(SeqCst), done, total, now)),
+            Event::Scheduled { when, job } => tell(News::Scheduled(when, job)),
             Event::Learned { line, notes } => tell(News::Learned(asked.load(SeqCst), line, notes)),
             _ => {}
         };

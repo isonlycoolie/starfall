@@ -2,6 +2,12 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.3.0
+
+- Give an agent a time: it starts by itself, even if starfall was closed, and tells you first
+- Let it ask you before it starts, or say when you want it: "every weekday at 9"
+- Agents cannot spend until you turn it on, with a limit a day and one for each app or website
+
 ## 0.2.2
 
 - Opening history, settings and agents is smooth: on Windows it no longer stands still first

@@ -4,6 +4,7 @@ use super::worker::Worker;
 use crate::brain::{Kind, Pool, Trouble};
 use crate::hand::{person, Hand};
 use crate::machine::desktop::{Program, Window};
+use crate::schedule::When;
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -20,6 +21,8 @@ pub enum Event {
     Turn { worker: usize, told: String, thought: Duration, read: Duration },
     /// How far a long job is: steps done of all, and the one it is on.
     Plan { worker: usize, done: usize, total: usize, now: String },
+    /// The person agreed that this is done at that time.
+    Scheduled { when: When, job: String },
     /// An agent keeps, changes or forgets a line about the person; and all it knows now.
     Learned { line: String, notes: Vec<String> },
 }

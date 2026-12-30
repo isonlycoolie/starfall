@@ -1,4 +1,5 @@
 //! Windows.
+pub(crate) mod alarm;
 pub(crate) mod capture;
 pub(crate) mod clock;
 pub mod desktop;

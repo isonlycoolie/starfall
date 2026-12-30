@@ -1,4 +1,5 @@
 //! The words the AI acts with.
+use crate::schedule::When;
 use serde_json::Deserializer;
 
 #[derive(Debug, PartialEq, Clone)]
@@ -67,6 +68,10 @@ pub enum Action {
     Step(usize, Option<String>),
     /// A line an agent keeps about the person, or a new one for that number. Without words it is forgotten.
     Remember(Option<usize>, String),
+    /// What the next press will cost, for a limit of the person's.
+    Price(String),
+    /// To do this job at that time, without being asked again.
+    Schedule(When, String),
     Join,
     /// And the answers they may press.
     Ask(String, Vec<String>),
@@ -130,6 +135,8 @@ fn ask(s: &str) -> Action {
     }
     Action::Ask(whole(s), vec![])
 }
+const SCHEDULE: &str =
+    "schedule needs a time and a job, such as schedule \"weekdays 09:00\" \"Read the new orders and answer them\"";
 const MOST_ANSWERS: usize = 3;
 /// More is no button any more.
 const LONGEST_ANSWER: usize = 24;
@@ -309,6 +316,12 @@ impl Action {
                 Some(a) => a,
                 None => return Ok(None),
             },
+            "price" if rest.trim_start().starts_with('"') => Action::Price(text(rest)),
+            "schedule" if rest.trim_start().starts_with('"') => {
+                let all = all_quoted(rest);
+                let [when, job] = &all[..] else { return Err(SCHEDULE.into()) };
+                Action::Schedule(when.parse()?, job.trim().into())
+            }
             "join" => Action::Join,
             "ask" => ask(rest),
             "done" => Action::Done(whole(rest)),
@@ -342,6 +355,13 @@ mod tests {
     fn a_line_to_keep_is_in_quotes() {
         assert_eq!(read(r#"remember "Reply in Swahili""#), Remember(None, "Reply in Swahili".into()));
         assert_eq!(read(r#"remember 2 """#), Remember(Some(2), String::new()));
+        assert_eq!(read(r#"price "49.90 USD""#), Price("49.90 USD".into()));
+        assert_eq!(
+            read(r#"schedule "weekdays 09:00" "Read the orders""#),
+            Schedule("weekdays 09:00".parse().unwrap(), "Read the orders".into())
+        );
+        assert!(Action::read(r#"schedule "soon" "Read the orders""#).is_err());
+        assert_eq!(Action::read("schedule it for later"), Ok(None));
         assert_eq!(Action::read("remember to save it"), Ok(None));
     }
     #[test]

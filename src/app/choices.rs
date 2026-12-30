@@ -78,6 +78,7 @@ impl Home {
         app.set_sound(s.sound);
         app.set_keeps(s.keeps);
         self.show_apart();
+        self.show_spending();
         app.set_lifts(cfg!(windows));
         self.show_accounts(&choice);
         self.show_models(choice.usual_models());

@@ -11,6 +11,9 @@ pub use system::*;
 
 use std::time::{Duration, Instant};
 
+/// Said by the alarm of the system: there is something to do, but nobody opened a window.
+pub const WAKE: &str = "--wake";
+
 /// Something the person has to allow in the system's settings, or not.
 pub struct Permission {
     pub name: &'static str,
