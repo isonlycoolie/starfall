@@ -1,5 +1,6 @@
 //! macOS. Places are in the system's points from the top left corner of the main screen, for windows, controls and
 //! the pointer alike.
+pub(crate) mod alarm;
 mod ax;
 pub(crate) mod capture;
 pub(crate) mod clock;
