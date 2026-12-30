@@ -1,6 +1,6 @@
 [package]
 name = "starfall"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 rust-version = "1.95"
 description = "Gives the AI you already pay for a pointer and a keyboard"
@@ -13,6 +13,8 @@ name = "starfall-cli"
 path = "src/bin/cli.rs"
 
 [dependencies]
+starfall-answer = { path = "crates/answer" }
+starfall-marks = { path = "crates/marks" }
 starfall-schedule = { path = "crates/schedule" }
 starfall-spending = { path = "crates/spending" }
 starfall-watch = { path = "crates/watch" }
@@ -107,4 +109,4 @@ codegen-units = 1
 strip = true
 
 [workspace]
-members = ["crates/schedule", "crates/spending", "crates/watch"]
+members = ["crates/answer", "crates/marks", "crates/schedule", "crates/spending", "crates/watch"]

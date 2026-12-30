@@ -2,6 +2,13 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.3.1
+
+- Answers are short, warm and easy to read, with real bold words and clean lists
+- Set, see and cancel schedules by just saying so, and see who works when on one clean page
+- If the computer goes off in the middle of a job, it goes on where it stopped, and nothing is done twice
+- Say "teach me" or "show me": starfall marks things on your screen and waits while you try
+
 ## 0.3.0
 
 - Give an agent a time: it starts by itself, even if starfall was closed, and tells you first
