@@ -184,3 +184,41 @@ impl Reader {
     }
 }
 
+/// Some write points with the point itself.
+fn with_points(text: &str) -> String {
+    let line = |l: &str| {
+        let words = l.trim_start();
+        let point = words.strip_prefix(['•', '●', '▪', '◦']).filter(|_| !words.is_empty());
+        point.map_or(l.to_string(), |rest| format!("{}- {}", &l[..l.len() - words.len()], rest.trim_start()))
+    };
+    text.lines().map(line).collect::<Vec<_>>().join("\n")
+}
+
+pub fn parts(text: &str) -> Vec<Part> {
+    let text = with_points(text.trim());
+    let mut reader = Reader::default();
+    for event in TextMergeStream::new(Parser::new_ext(&text, Options::ENABLE_TABLES)) {
+        reader.hear(event)
+    }
+    reader.end();
+    reader.done
+}
+
+/// The words without any marks, for places that show one line or take plain text.
+pub fn plain(text: &str) -> String {
+    let mut all = String::new();
+    let mut last: Option<Part> = None;
+    for p in parts(text) {
+        // Points stand together, paragraphs apart.
+        let close = last.as_ref().is_some_and(|l| !l.mark.is_empty() && !p.mark.is_empty() || l.kind == Kind::Title);
+        all += match last {
+            None => "",
+            _ if close => "\n",
+            _ => "\n\n",
+        };
+        all += &"  ".repeat(p.depth);
+        all += &if p.mark.is_empty() { p.plain.clone() } else { format!("{} {}", p.mark, p.plain) };
+        last = Some(p)
+    }
+    all
+}
