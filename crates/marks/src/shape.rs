@@ -86,3 +86,28 @@ pub fn under(a: &Area, unit: f32) -> Line {
     by_hand(line.collect(), unit * 0.7, 1.4)
 }
 
+/// The shaft and the two sides of its point. From the left, or from the right where there is no room.
+pub fn arrow(a: &Area, unit: f32) -> Vec<Line> {
+    let far = 92.0 * unit;
+    let side = if a.left > far + 12.0 * unit { -1.0 } else { 1.0 };
+    let edge = if side < 0.0 { a.left } else { a.right };
+    let tip = (edge + side * 7.0 * unit, (a.top + a.bottom) / 2.0);
+    let from = (tip.0 + side * far, tip.1 + 46.0 * unit);
+    let bend = (tip.0 + side * far * 0.55, tip.1 - 4.0 * unit);
+    let steps = 26;
+    let shaft: Line = (0..=steps)
+        .map(|i| {
+            let u = i as f32 / steps as f32;
+            let v = 1.0 - u;
+            let at = |a: f32, b: f32, c: f32| v * v * a + 2.0 * v * u * b + u * u * c;
+            (at(from.0, bend.0, tip.0), at(from.1, bend.1, tip.1))
+        })
+        .collect();
+    let back = (bend.1 - tip.1).atan2(bend.0 - tip.0);
+    let wing = |turn: f32| {
+        let (mut line, a) = (vec![tip], back + turn);
+        straight(&mut line, (tip.0 + 17.0 * unit * a.cos(), tip.1 + 17.0 * unit * a.sin()), 5.0 * unit);
+        line
+    };
+    vec![by_hand(shaft, unit * 0.6, 0.3), wing(0.52), wing(-0.52)]
+}
