@@ -256,6 +256,63 @@ impl Home {
         }
         self.run_plan(t.due.id)
     }
+    /// It is written down before it begins. If that fails it does not work: it could do the same thing twice.
+    pub fn run_plan(&self, id: u64) {
+        let Some(plan) = self.plans().borrow().book.get(id).cloned() else { return };
+        self.start_over();
+        self.plans.running.set(id);
+        self.plans.alone.set(true);
+        if !self.save_plans() {
+            return self.plan_ended(How::Failed, "It could not be written down.");
+        }
+        alarm::stay_awake(true);
+        self.choose_agent(plan.agent);
+        *self.run.borrow_mut() = if plan.agent == 0 { Who::default() } else { self.face_of(plan.agent) };
+        self.said.push(Message { mine: true, text: plan.job.as_str().into(), ..Default::default() });
+        self.keep_past();
+        self.begin(&plan.job, "")
+    }
+    /// What it may do without a yes, if it works by itself now.
+    pub fn plan_may(&self) -> Option<May> {
+        if !self.plans.alone.get() {
+            return None;
+        }
+        self.plans().borrow().book.get(self.plans.running.get()).map(|p| p.may)
+    }
+    /// If it asked something, the answer still belongs to it.
+    pub fn plan_ended(&self, how: How, said: &str) {
+        let id = self.plans.running.get();
+        if id == 0 {
+            return;
+        }
+        // Whoever answers is there, and can be asked like always.
+        self.plans.alone.set(false);
+        if how != How::Asks {
+            self.plans.running.set(0)
+        }
+        alarm::stay_awake(false);
+        if let Some(p) = self.plans().borrow_mut().book.get_mut(id) {
+            p.ended(how, &cut(said, LETTERS));
+        }
+        self.save_plans();
+    }
+    /// Another conversation begins.
+    pub fn leave_plan_run(&self) {
+        self.plans.running.set(0);
+        self.plans.alone.set(false)
+    }
+    /// The person agreed to it in a conversation.
+    pub fn set_plan(&self, when: When, job: &str) {
+        let plan = Plan::new(self.working_agent(), job, when, schedule::now());
+        self.plans().borrow_mut().book.add(plan);
+        self.save_plans();
+    }
+    pub fn forget_plans_of(&self, agent: u64) {
+        if self.plans.kept.get().is_some() || Schedule::is_there() {
+            self.plans().borrow_mut().book.forget_agent(agent);
+            self.save_plans();
+        }
+    }
 }
 
 impl Turn {
