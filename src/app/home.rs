@@ -393,7 +393,9 @@ impl Home {
                 })
             });
         };
-        OURS[0].store(w, SeqCst);
+        if OURS[0].swap(w, SeqCst) != w {
+            window::show_icon(w)
+        }
         window::bring_forward(w);
         if self.app.get_page() != Page::Home {
             return;
