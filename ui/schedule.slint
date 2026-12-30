@@ -142,3 +142,57 @@ export component SchedulePage inherits Rectangle {
         }
     }
 }
+
+// A word that is on or off.
+component Toggle inherits Rectangle {
+    in property <Chosen> one;
+    callback clicked;
+    height: 34px;
+    border-radius: 10px;
+    border-width: root.one.on ? 0px : 1px;
+    border-color: touch.has-hover ? Theme.focus : Theme.edge;
+    background: root.one.on ? Theme.strong : transparent;
+    accessible-role: checkbox;
+    accessible-label: root.one.name;
+    accessible-checked: root.one.on;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        Words { text: root.one.name; color: root.one.on ? Theme.on-strong : Theme.ink; font-size: 13px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Toggles inherits HorizontalLayout {
+    in property <[Chosen]> all;
+    in property <length> room;
+    callback choose(int);
+    spacing: 6px;
+    for one[i] in root.all: Toggle {
+        width: (root.room - 6px * (root.all.length - 1)) / root.all.length;
+        one: one;
+        clicked => { root.choose(i); }
+    }
+}
+
+component Time inherits Frame {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <string> label;
+    callback written;
+    callback accepted;
+    width: 92px;
+    height: 41px;
+    has-focus: input.has-focus;
+    Words { x: 13px; visible: input.text == ""; text: root.hint; color: Theme.faint; }
+    input := OneLine {
+        x: 13px;
+        width: parent.width - 26px;
+        height: 100%;
+        accessible-label: root.label;
+        edited => { root.written(); }
+        accepted => { root.accepted(); }
+        changed has-focus => { if !self.has-focus { root.accepted(); } }
+    }
+}
