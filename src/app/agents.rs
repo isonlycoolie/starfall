@@ -235,13 +235,14 @@ impl Home {
     }
     pub fn agent_role(&self) -> Option<Role> {
         let (h, alone) = (&self.helpers, self.plan_may());
+        let (cut, looks) = if alone.is_some() { self.plan_state() } else { (false, false) };
         if h.working.get() == 0 {
             // starfall itself, at a set time.
-            return alone.map(|_| Role { alone, ..Role::default() });
+            return alone.map(|_| Role { alone, cut, looks, ..Role::default() });
         }
         let agents = self.agents().borrow();
         let role = agents.get(h.working.get()).map(|a| a.role(!h.anew.get() || h.begun.get()));
-        role.map(|r| Role { alone, ..r })
+        role.map(|r| Role { alone, cut, looks, ..r })
     }
     pub fn working_agent(&self) -> u64 {
         self.helpers.working.get()

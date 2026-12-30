@@ -53,7 +53,7 @@ impl Worker {
         c.el.select(from, to)
     }
     /// The text with these words: the one being written in before any other.
-    fn holding(&self, words: &str) -> Option<Control> {
+    pub(super) fn holding(&self, words: &str) -> Option<Control> {
         let r = self.eye.latest().filter(|r| r.window == self.window)?;
         let mut all: Vec<&Control> = r.controls.iter().filter(|c| matches!(c.kind, Kind::Doc | Kind::Field)).collect();
         all.sort_by_key(|c| (!c.focused, c.out_of_view));

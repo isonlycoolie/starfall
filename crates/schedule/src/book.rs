@@ -1,6 +1,10 @@
 //! All plans together: what is due, what was missed, and when the computer has to wake us next.
-use crate::plan::{How, Plan, Run};
+use crate::plan::{How, Plan};
 use crate::wall::{Wall, DAY};
+
+/// While one works, the system is to look after it this many minutes later: if everything went off meanwhile, that is
+/// what starts starfall again.
+pub const GUARD: i64 = 10;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Due {
@@ -39,7 +43,8 @@ impl Book {
     pub fn forget_agent(&mut self, agent: u64) {
         self.all.retain(|p| p.agent != agent)
     }
-    pub fn look(&mut self, now: Wall) -> Look {
+    /// `busy`: something else is being done right now, so whoever is due stands in line.
+    pub fn look(&mut self, now: Wall, busy: bool) -> Look {
         let mut found = Look::default();
         for p in &mut self.all {
             // The clock was wrong once and is right again: it must not sleep until then.
@@ -48,7 +53,11 @@ impl Book {
             }
             let Some(slot) = p.come(now) else { continue };
             let due = Due { id: p.id, slot };
-            if now.0 - slot.0 > p.when.patience() {
+            let late = p.late(slot, now) > p.when.patience();
+            if busy && !late {
+                p.waited = Some(now)
+            }
+            if late {
                 p.take(slot, How::Missed);
                 found.missed.push(due)
             } else {
@@ -77,11 +86,25 @@ impl Book {
             (p.again, p.on) = (Some(to), true)
         }
     }
-    /// The person wants it at once. Its times stay as they are.
-    pub fn begin(&mut self, id: u64, now: Wall) {
-        if let Some(p) = self.get_mut(id) {
-            p.runs.push(Run { slot: now, how: How::Begun, said: String::new() })
-        }
+    /// starfall has just started: whatever was at work then was cut off. True if there was something.
+    pub fn recover(&mut self, now: Wall) -> bool {
+        self.all.iter_mut().filter(|p| p.runs.last().is_some_and(|r| r.how == How::Begun)).fold(false, |any, p| {
+            let cut = p.cut_off(now);
+            any || cut
+        })
+    }
+    /// The step the one at work is on, so that it can go on from there. False if nothing changed.
+    pub fn reached(&mut self, id: u64, step: &str) -> bool {
+        let run = self.get_mut(id).and_then(|p| p.runs.last_mut()).filter(|r| r.how == How::Begun && r.said != step);
+        run.map(|r| r.said = step.into()).is_some()
+    }
+    /// An agent at work wants to look at the same thing again. False if it may not.
+    pub fn look_again(&mut self, id: u64, at: Wall) -> bool {
+        self.get_mut(id).is_some_and(|p| p.look_again(at))
+    }
+    /// What was for one time and went well does not stay in the list.
+    pub fn forget_what_is_over(&mut self) {
+        self.all.retain(|p| !p.is_over())
     }
     fn settle(&mut self, due: Due, how: How) -> bool {
         let Some(p) = self.get_mut(due.id) else { return false };
@@ -93,6 +116,8 @@ impl Book {
     }
     /// The one time the system has to wake us for. It is set anew after every change and every run.
     pub fn alarm(&self, now: Wall) -> Option<Wall> {
-        self.all.iter().filter_map(|p| p.next(now)).min()
+        let works = self.all.iter().any(|p| p.runs.last().is_some_and(|r| r.how == How::Begun));
+        let guard = works.then_some(Wall(now.0 + GUARD));
+        self.all.iter().filter_map(|p| p.next(now)).chain(guard).min()
     }
 }

@@ -29,7 +29,8 @@ starfall has not reached version 1.0. Fixes are made in the newest version only.
 ## How starfall protects its owner
 
 - **Consent is checked in code.** Immediately before a press, starfall looks at the name of the button. Agents cannot spend until the person turns it on. Then a payment needs a yes of its own, unless it is in a place the person added and within the limits set there. Sending and deleting need a yes unless the person's own words asked for it.
-- **Working alone gives no extra rights.** An agent that starts by itself may send or delete without a yes only if the person allowed it for that schedule. A schedule the AI proposes begins only after a yes.
+- **Working alone gives no extra rights.** An agent that starts by itself may send or delete without a yes only if the person allowed it for that agent. A schedule is set or cancelled without a question only if their own words asked for one. What the AI proposes needs a yes, and every change is named under the answer. Alone, an agent can change no schedule.
+- **A job that was cut off is careful.** What it is about to send, delete or pay may be done already, so it asks, whatever it was allowed.
 - **The AI is confined.** It receives starfall's actions and nothing else. The tools, plug-ins and web search of Claude Code and Codex are turned off.
 - **Passwords are not read.** The contents of password fields are left out of what is read.
 - **Keys are protected.** An API key is encrypted for the person's Windows account, or kept in the Mac's Keychain.

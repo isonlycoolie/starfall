@@ -66,7 +66,7 @@ jobs:
           security default-keychain -d user -s checks.keychain
       - run: cargo test --locked --lib
         timeout-minutes: 20
-      - run: cargo test --locked -p starfall-schedule -p starfall-spending
+      - run: cargo test --locked -p starfall-answer -p starfall-marks -p starfall-schedule -p starfall-spending
       - run: cargo check --locked --bins
 
   web:

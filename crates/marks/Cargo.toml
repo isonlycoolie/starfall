@@ -1,0 +1,7 @@
+[package]
+name = "starfall-marks"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Marks as a hand draws them, to show somebody something on their screen"
+license = "Apache-2.0"

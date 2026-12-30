@@ -276,6 +276,9 @@ component Offer inherits Rectangle {
 export struct Form {
     // It is there already, under this name.
     old: bool,
+    id: int,
+    // How many things it does by itself.
+    works: int,
     title: string,
     // What it starts from: 0 is empty, then ours in their order.
     from: int,
@@ -492,10 +495,10 @@ export component AgentForm inherits Rectangle {
                     note: "Every message, post or form waits for your yes";
                     Switch { on: root.form.asks; label: "Ask before sending"; flip => { root.set-asks(!root.form.asks); } }
                 }
-                if root.form.old: Rule { }
-                if root.form.old: Row {
+                if root.form.works > 0: Rule { }
+                if root.form.works > 0: Row {
                     name: "Schedule";
-                    note: "Let it start by itself";
+                    note: root.form.works == 1 ? "One thing it does by itself" : root.form.works + " things it does by itself";
                     leads: true;
                     last: true;
                     clicked => { root.open-schedule(); }

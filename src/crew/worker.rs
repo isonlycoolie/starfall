@@ -55,13 +55,15 @@ pub struct Worker {
     pub(super) meanwhile: String,
     /// A press waits for the person's yes. This is the question.
     pub(super) needs_yes: Option<Question>,
+    /// Something is marked on the screen.
+    pub(super) marked: bool,
     /// What the AI says the next press costs.
     pub(super) price: Option<String>,
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
     /// It has been told once that it can act.
-    tried: bool,
+    pub(super) tried: bool,
     /// What the person asked for, then what they answered along the way.
     pub(super) jobs: Vec<String>,
     pub(super) plan: Plan,
@@ -160,6 +162,7 @@ impl Worker {
             last: None,
             meanwhile: String::new(),
             needs_yes: None,
+            marked: false,
             price: None,
             helpers: 0,
             idle: 0,
@@ -250,7 +253,8 @@ impl Worker {
             return format!("{now}\nOPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
-        format!("{now}\nPROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{state}{done}JOB {job}")
+        let planned = self.planned();
+        format!("{now}\nPROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{planned}{state}{done}JOB {job}")
     }
 
     /// What changed in its window since it last looked costs a few words, and a whole turn if it has to ask.
@@ -289,7 +293,10 @@ impl Worker {
         let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x, _)) if !x.is_empty());
         let clarifies = matches!(&turn.end, Some(Action::Ask(..))) && self.may_clarify();
         // Keeping what they said may be all there was to do.
-        let kept = turn.acts.iter().any(|l| l.starts_with("remember ") || l.starts_with("schedule "));
+        let kept = turn
+            .acts
+            .iter()
+            .any(|l| ["remember ", "schedule ", "unschedule ", "again "].iter().any(|v| l.starts_with(v)));
         if gave_up && !clarifies && !kept && !self.tried && self.report.actions == 0 {
             self.tried = true;
             return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
@@ -315,6 +322,7 @@ impl Worker {
             }
         }
         let (mut join, mut find, mut read, mut see, mut watch) = (false, None, None, None, None);
+        let mut news = String::new();
         match turn.end {
             Some(Action::Ask(text, answers)) => {
                 self.team.consent.lock().unwrap().question(&text);
@@ -331,9 +339,11 @@ impl Worker {
             Some(Action::Read(t, from)) => read = Some((t, from)),
             Some(Action::See(part)) => see = Some(part),
             Some(Action::Watch(plan)) => watch = Some(plan),
+            Some(Action::Schedules) => news = self.schedules(),
+            Some(Action::Yours(what)) if turn.failed.is_none() => news = self.their_turn(&what),
             _ => {}
         }
-        let mut text = self.state(find.as_deref(), join);
+        let mut text = news + &*self.state(find.as_deref(), join);
         if let Some((t, from)) = read.filter(|_| turn.failed.is_none() && self.window != 0) {
             text += &self.read(t.as_ref(), &from)
         }
@@ -437,6 +447,12 @@ impl Worker {
         }
         if let Action::Schedule(when, job) = a {
             return self.schedule(when, job);
+        }
+        if let Action::Unschedule(id) = a {
+            return self.unschedule(*id);
+        }
+        if let Action::Again(when) = a {
+            return self.look_again(when);
         }
         if let Action::Also(job) = a {
             if self.id != 1 {

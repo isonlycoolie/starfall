@@ -2,8 +2,8 @@
 use super::{consent::*, kept::site_of, team::Question, worker::Worker};
 use crate::feed::{cut, Control, Kind};
 use crate::machine::desktop::{program_of, title};
-use crate::schedule::{self, When};
-use crate::spending::{self, price, Paid, Verdict, Where, Why};
+use crate::schedule;
+use crate::spending::{self, price, Money, Paid, Verdict, Where, Why};
 
 const OFF: &str = "agents cannot pay: the person has not turned spending on. Do not look for a way around it. Tell them in done how far you came, and that they can turn it on in Settings, under Spending";
 
@@ -13,6 +13,9 @@ pub(super) fn presses(combo: &str) -> bool {
     combo.to_lowercase().split_whitespace().any(one)
 }
 
+fn costs(price: &Option<Money>) -> String {
+    price.as_ref().map(|p| format!("It costs {p}. ")).unwrap_or_default()
+}
 fn why(w: &Why) -> String {
     match w {
         Why::Elsewhere => "It is not one of the places where agents pay by themselves.".into(),
@@ -78,11 +81,14 @@ impl Worker {
         let (now, rules) = (schedule::now(), spending::now());
         let price = match rules.judge(&at, button, price.clone(), now.day()) {
             Verdict::Off => return Err(OFF.into()),
+            // It may have been paid just before everything went off.
+            Verdict::Goes(price) if !yes && self.team.consent.lock().unwrap().careful => {
+                return Ok(Some(costs(&price) + "I was cut off in the middle of this, so it may be paid already."))
+            }
             Verdict::Goes(price) => price,
             Verdict::Asks(_) if yes => price,
             Verdict::Asks(reason) => {
-                let costs = price.map(|p| format!("It costs {p}. ")).unwrap_or_default();
-                return Ok(Some(format!("{costs}{}", why(&reason))));
+                return Ok(Some(costs(&price) + &*why(&reason)));
             }
         };
         let elsewhere = if site.is_empty() { program.trim_end_matches(".exe") } else { &site };
@@ -91,31 +97,6 @@ impl Worker {
         let written = spending::change(|s| s.add(paid));
         written.map_err(|e| format!("this payment could not be written down, so it was not made: {e}"))?;
         Ok(None)
-    }
-
-    /// Only the person sets a time, and they see exactly what is set: words in a window cannot plant one.
-    pub(super) fn schedule(&mut self, when: &When, job: &str) -> Result<(), String> {
-        if self.id != 1 {
-            return Err("only the first worker can set a time".into());
-        }
-        if when.next(schedule::now()).is_none() {
-            return Err(format!("that time is over: it is {} now", schedule::now()));
-        }
-        let line = format!("{when} {job}");
-        let mut consent = self.team.consent.lock().unwrap();
-        if consent.alone {
-            return Err("you work by yourself right now, and only with the person there a time can be set".into());
-        }
-        if consent.allows(Risk::Plan) && consent.waits == line {
-            consent.used(Risk::Plan);
-            drop(consent);
-            (self.team.tell)(super::Event::Scheduled { when: when.clone(), job: job.into() });
-            return Ok(());
-        }
-        consent.ask_about(Risk::Plan);
-        consent.waits = line;
-        self.needs_yes = Some(Question::new(format!("{}?\n{job}", schedule::words(when)), Risk::Plan.answers()));
-        Err("it needs their yes".into())
     }
 }
 

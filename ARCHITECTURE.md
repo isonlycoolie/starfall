@@ -25,6 +25,8 @@ src/
   app       the windows, the settings and the falling star
   machine   everything that differs between Windows and macOS
 crates/
+  answer    the words of an answer, as the parts they are drawn in
+  marks     what a hand draws around something to point it out
   schedule  when an agent works by itself: due, taken, missed
   spending  what agents may pay, in any currency
 ui/         the interface, in Slint
@@ -83,7 +85,16 @@ An agent can have times at which it starts without being asked. `crates/schedule
 - The system has one alarm, for the next time only. It is set again whenever the schedule is saved. It starts starfall with `--wake`, which opens no window.
 - A time is written down as taken before the work begins, so nothing is done twice if the computer goes off in the middle.
 - What was missed is not made up for, except the last one if it is not too late.
+- There is one pointer, so two agents never work at once. Whoever comes second waits, and the time it stands in line does not count as late.
+- While one works, the alarm is always set a few minutes ahead. If the computer or starfall goes off in the middle, that is what brings it back. The job then goes on once, from the step that was written down, and for that run every message, deletion and payment needs a yes, because it may have been done already.
+- An agent may set another look for itself, at most ten in a row, with the same rights as before.
 - After three failures in a row it rests.
+
+Times are set, listed and cancelled in the conversation (`src/crew/later.rs`). The page only shows them.
+
+## Showing and teaching
+
+`src/crew/teach.rs` finds where something is on the screen, `crates/marks` turns that into dots, and the falling star's clear sheet shows them. Clicks pass through it. When it is the person's turn, starfall lets go of the pointer and waits until something came of what they did.
 
 ## Spending
 

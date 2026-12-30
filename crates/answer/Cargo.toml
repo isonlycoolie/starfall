@@ -1,0 +1,10 @@
+[package]
+name = "starfall-answer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Turns what an AI writes into parts that are easy to read"
+license = "Apache-2.0"
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false }

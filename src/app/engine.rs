@@ -1,10 +1,10 @@
 //! The thread that does the work, so the window never waits.
 use super::journal;
 use crate::brain::{Choice, Kind, Pool, Trouble};
-use crate::crew::{Event, Mail, Outcome, Report, Role, Session, RULES};
+use crate::crew::{Event, Mail, Outcome, Report, Role, Session, Shown, RULES};
 use crate::hand::{person, Hand};
 use crate::machine::Point;
-use crate::schedule::When;
+use crate::schedule::{Wall, When};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{mpsc, Arc};
@@ -15,7 +15,7 @@ const GLIDE: Duration = Duration::from_millis(12);
 
 enum Order {
     /// Its number, the words, what else the AI must know about them, and which of their agents does it.
-    Ask(usize, String, &'static str, Option<Role>),
+    Ask(usize, String, String, Option<Role>),
     Ahead(String),
     /// Another conversation: what was asked and answered in it before.
     Turn(Vec<(String, String)>),
@@ -35,6 +35,11 @@ pub enum News {
     Learned(usize, String, Vec<String>),
     /// The person agreed that this is done at that time.
     Scheduled(When, String),
+    Unscheduled(u64),
+    /// The agent at work by itself looks again then.
+    Again(Wall),
+    /// A mark on the screen, or none any more.
+    Show(Option<Shown>),
     Ended(usize, Outcome, Report),
 }
 
@@ -58,9 +63,9 @@ impl Engine {
         std::thread::spawn(move || work(orders, choice, theirs, counts, tell, on_move));
         Engine { orders: send, mail, wanted }
     }
-    pub fn ask(&self, number: usize, words: String, about: &'static str, role: Option<Role>) {
+    pub fn ask(&self, number: usize, words: String, about: &str, role: Option<Role>) {
         self.wanted.store(number, SeqCst);
-        let _ = self.orders.send(Order::Ask(number, words, about, role));
+        let _ = self.orders.send(Order::Ask(number, words, about.into(), role));
     }
     /// They do not want it any more, also if it has not begun.
     pub fn forget(&self) {
@@ -135,6 +140,9 @@ fn journal_of(e: Event) -> Event {
         }
         Event::Plan { worker, done, total, now } => format!("{worker} plan {done}/{total} {now}"),
         Event::Scheduled { when, .. } => format!("1 set for {when}"),
+        Event::Unscheduled { id } => format!("1 cancelled {id}"),
+        Event::Again { at } => format!("1 looks again {at}"),
+        Event::Show(shown) => format!("1 shows {:?}", shown.as_ref().map(|s| s.how)),
         // What is known about the person stays out of the log.
         Event::Learned { notes, .. } => format!("1 keeps {} lines", notes.len()),
     });
@@ -160,6 +168,9 @@ impl Work {
             Event::Step { words, .. } => tell(News::Step(asked.load(SeqCst), words)),
             Event::Plan { worker: 1, done, total, now } => tell(News::Plan(asked.load(SeqCst), done, total, now)),
             Event::Scheduled { when, job } => tell(News::Scheduled(when, job)),
+            Event::Unscheduled { id } => tell(News::Unscheduled(id)),
+            Event::Again { at } => tell(News::Again(at)),
+            Event::Show(shown) => tell(News::Show(shown)),
             Event::Learned { line, notes } => tell(News::Learned(asked.load(SeqCst), line, notes)),
             _ => {}
         };
@@ -235,7 +246,7 @@ impl Work {
                 self.role = role;
                 self.asked.store(number, SeqCst);
                 (self.tell)(News::Begun(number));
-                let (outcome, report) = safely(|| self.answer(words, about)).unwrap_or_else(|t| {
+                let (outcome, report) = safely(|| self.answer(words, &about)).unwrap_or_else(|t| {
                     // Nothing of it is trusted any more. Dropping it lets go of the mouse.
                     let _ = safely(|| self.session = None);
                     person::acting(false);
