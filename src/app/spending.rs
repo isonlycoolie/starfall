@@ -33,6 +33,68 @@ fn paid(p: &Paid, now: Wall) -> PaidRow {
 }
 
 impl Home {
+    pub fn connect_spending(&self) {
+        let app = &self.app;
+        app.on_open_spending(|| {
+            on_window(|h| {
+                h.show_spending();
+                h.show_cap();
+                h.app.set_page(Page::Spending)
+            })
+        });
+        app.on_flip_spending(|| on_window(|h| h.change_spending(|s| s.on = !s.on)));
+        app.on_spend_limit(|words| {
+            on_window(move |h| {
+                if let Some(cap) = limit(&words) {
+                    h.change_spending(|s| s.cap = cap)
+                }
+            })
+        });
+        app.on_spend_limit_done(|| on_window(|h| h.show_cap()));
+        app.on_spend_currency(|i| {
+            on_window(move |h| {
+                h.change_spending(|s| s.count_in(CURRENCIES[i as usize % CURRENCIES.len()]));
+                h.show_cap()
+            })
+        });
+        app.on_spend_add(|| on_window(|h| h.find_app(true)));
+        app.on_spend_edit(|name| on_window(move |h| h.edit_spending(&name)));
+        app.on_spend_one_limit(|words| {
+            on_window(move |h| {
+                // Nothing written is the limit for all.
+                let cap = limit(&words);
+                if cap.is_some() || words.trim().is_empty() {
+                    h.change_one(|a| a.cap = cap)
+                }
+            })
+        });
+        app.on_spend_one_unseen(|i| on_window(move |h| h.change_one(|a| a.unseen = UNSEEN[i as usize % 3])));
+        app.on_spend_one_remove(|| {
+            on_window(|h| {
+                let name = h.app.get_spend_one().name;
+                h.app.set_spend_one(SpendApp::default());
+                h.change_spending(|s| s.apps.retain(|a| name != a.name.as_str()))
+            })
+        });
+        app.on_spend_one_done(|| on_window(|h| h.app.set_spend_one(SpendApp::default())));
+        let names = CURRENCIES.iter().map(|c| Item { name: (*c).into(), ..Item::default() });
+        app.set_currencies(ModelRc::new(VecModel::from(names.collect::<Vec<_>>())))
+    }
+    pub fn change_spending(&self, how: impl FnOnce(&mut Spending)) {
+        if let Err(e) = spending::change(how) {
+            self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
+        }
+        self.show_spending()
+    }
+    fn change_one(&self, how: impl FnOnce(&mut App)) {
+        let name = self.app.get_spend_one().name;
+        self.change_spending(|s| {
+            if let Some(a) = s.app_mut(&name) {
+                how(a)
+            }
+        });
+        self.show_one(&name)
+    }
     /// The page, and what the settings say about it.
     pub fn show_spending(&self) {
         let (s, now, app) = (spending::now(), schedule::now(), &self.app);
