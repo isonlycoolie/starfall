@@ -52,3 +52,64 @@ component Entry inherits Lit {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+export component SpendingPage inherits Rectangle {
+    in property <Purse> purse;
+    in-out property <string> most;
+    in property <[Item]> currencies;
+    in property <[SpendApp]> apps;
+    in property <[PaidRow]> paid;
+    callback flip;
+    callback set-most(string);
+    callback most-done;
+    callback set-currency(int);
+    callback add;
+    callback edit(string);
+
+    if !root.purse.on: Rectangle {
+        y: 0;
+        height: parent.height - 52px;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 86px;
+                    height: 134px;
+                    Doll { width: 86px; height: 134px; look: 1; asleep: true; still: false; }
+                    Rectangle {
+                        x: 59px;
+                        y: 92px;
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: @radial-gradient(circle 33px at 13px 9.4px, #7fa9ff 0%, #4a80ff 34%, #2b63f2 64%, #143db4 100%);
+                        drop-shadow-blur: 10px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: #2f6bff40;
+                        Rectangle {
+                            width: 42px;
+                            height: 42px;
+                            border-radius: 21px;
+                            border-width: 3px;
+                            border-color: Theme.canvas;
+                        }
+                        Icon { source: Icons.wallet; width: 18px; height: 18px; tint: white; }
+                    }
+                }
+            }
+            Rectangle { height: 18px; }
+            Words { text: "Agents can't spend"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; horizontal-alignment: center; }
+            Rectangle { height: 6px; }
+            Words {
+                text: "Turn it on to let them pay in the apps you choose,\nup to " + root.purse.most + " a day. You can change the limit.";
+                color: Theme.soft;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 20px; }
+            HorizontalLayout {
+                alignment: center;
+                TextButton { text: "Turn on spending"; strong: true; clicked => { root.flip(); } }
+            }
+        }
+    }
+}
