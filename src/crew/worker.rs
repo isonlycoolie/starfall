@@ -55,6 +55,8 @@ pub struct Worker {
     pub(super) meanwhile: String,
     /// A press waits for the person's yes. This is the question.
     pub(super) needs_yes: Option<Question>,
+    /// What the AI says the next press costs.
+    pub(super) price: Option<String>,
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
@@ -158,6 +160,7 @@ impl Worker {
             last: None,
             meanwhile: String::new(),
             needs_yes: None,
+            price: None,
             helpers: 0,
             idle: 0,
             sight: None,
@@ -238,14 +241,16 @@ impl Worker {
         let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
         let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
         let done = std::mem::take(&mut self.meanwhile);
+        let now = crate::schedule::now();
+        let now = format!("NOW {} {now}", now.name_of_day());
         // A program that was opened ahead of the AI. It is as new to the person.
         let opened = !done.is_empty() && !self.team.theirs.lock().unwrap().contains(&self.window);
         let state = self.news(opened);
         if !first {
-            return format!("OPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
+            return format!("{now}\nOPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
-        format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{state}{done}JOB {job}")
+        format!("{now}\nPROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{state}{done}JOB {job}")
     }
 
     /// What changed in its window since it last looked costs a few words, and a whole turn if it has to ask.
@@ -284,7 +289,7 @@ impl Worker {
         let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x, _)) if !x.is_empty());
         let clarifies = matches!(&turn.end, Some(Action::Ask(..))) && self.may_clarify();
         // Keeping what they said may be all there was to do.
-        let kept = turn.acts.iter().any(|l| l.starts_with("remember "));
+        let kept = turn.acts.iter().any(|l| l.starts_with("remember ") || l.starts_with("schedule "));
         if gave_up && !clarifies && !kept && !self.tried && self.report.actions == 0 {
             self.tried = true;
             return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
@@ -425,6 +430,13 @@ impl Worker {
         }
         if matches!(a, Action::Remember(..)) {
             return self.learn(a);
+        }
+        if let Action::Price(price) = a {
+            self.price = Some(price.clone());
+            return Ok(());
+        }
+        if let Action::Schedule(when, job) = a {
+            return self.schedule(when, job);
         }
         if let Action::Also(job) = a {
             if self.id != 1 {
