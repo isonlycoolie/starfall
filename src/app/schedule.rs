@@ -455,13 +455,49 @@ impl Home {
     /// Another conversation begins.
     pub fn leave_plan_run(&self) {
         self.plans.running.set(0);
-        self.plans.alone.set(false)
+        self.plans.alone.set(false);
+        self.plans.cut.set(false);
+        self.plans.changed.take();
+    }
+    /// starfall is being closed in the middle of it, by somebody who is there.
+    pub fn quit_plan(&self) {
+        if self.busy() {
+            self.plan_ended(How::Stopped, "")
+        }
+    }
+    /// What was set or cancelled, for the line under the answer.
+    pub fn plans_changed(&self) -> String {
+        self.plans.changed.take().join(" · ")
+    }
+    fn plan_changed(&self, how: String) {
+        self.plans.changed.borrow_mut().push(how)
     }
     /// The person agreed to it in a conversation.
     pub fn set_plan(&self, when: When, job: &str) {
-        let plan = Plan::new(self.working_agent(), job, when, schedule::now());
-        self.plans().borrow_mut().book.add(plan);
-        self.save_plans();
+        let words = schedule::words(&when);
+        let mut plan = Plan::new(self.working_agent(), job, when, schedule::now());
+        let mut plans = self.plans().borrow_mut();
+        // What it may do alone holds for all it does.
+        if let Some(p) = plans.book.all.iter().find(|p| p.agent == plan.agent) {
+            (plan.asks, plan.may) = (p.asks, p.may)
+        }
+        plans.book.add(plan);
+        drop(plans);
+        if self.save_plans() {
+            self.plan_changed(format!("Set: {words}"))
+        }
+    }
+    pub fn unset_plan(&self, id: u64) {
+        if let Some(when) = self.forget_plan(id) {
+            self.plan_changed(format!("Cancelled: {when}"))
+        }
+    }
+    /// The one at work wants to look at the same thing once more.
+    pub fn look_again(&self, at: Wall) {
+        let may = self.plans().borrow_mut().book.look_again(self.plans.running.get(), at);
+        if may && self.save_plans() {
+            self.plan_changed(format!("Looks again {}", at.near(schedule::now())))
+        }
     }
     pub fn forget_plans_of(&self, agent: u64) {
         if self.plans.kept.get().is_some() || Schedule::is_there() {
@@ -469,6 +505,12 @@ impl Home {
             self.save_plans();
         }
     }
+}
+
+/// What the AI is told when it takes up a job that was cut off.
+fn after_cut(step: &str) -> String {
+    let at = if step.is_empty() { String::new() } else { format!(" You were at: {step}.") };
+    format!("\nTHE COMPUTER WENT OFF in the middle of this very job.{at} Look first at what is there already, and go on from there: do nothing twice, above all nothing that is sent or paid.\n")
 }
 
 impl Turn {
@@ -488,13 +530,30 @@ mod tests {
         let mut book = Book::default();
         let id = book.add(Plan::new(0, "Read the orders", When::At(Days::ALL, vec![570]), Wall(day)));
         let now = Wall(day + 600);
-        let of = |b: &Book| note(b.get(id).unwrap(), now);
+        let of = |b: &Book| note(b.get(id).unwrap(), now, false);
         assert_eq!(of(&book), ("Every day at 09:30 · next tomorrow 09:30".into(), false));
         assert!(book.take(Due { id, slot: Wall(day + 570) }));
         book.get_mut(id).unwrap().ended(How::Asks, "Which sheet?");
-        assert_eq!(of(&book), ("Needs your answer, today 09:30".into(), true));
+        assert_eq!(of(&book), ("Needs your answer, today 09:30: Which sheet?".into(), true));
+        assert_eq!(sum(&[book.get(id).unwrap()], now), ("Needs your answer, today 09:30".into(), true));
         book.get_mut(id).unwrap().on = false;
         book.get_mut(id).unwrap().ended(How::Done, "");
         assert_eq!(of(&book), ("Every day at 09:30".into(), false));
+        assert_eq!(sum(&[book.get(id).unwrap()], now).0, "Switched off");
+    }
+    #[test]
+    fn a_job_that_was_cut_off_says_that_it_goes_on() {
+        let day = 24 * 60;
+        let mut book = Book::default();
+        let id = book.add(Plan::new(0, "Read the orders", When::At(Days::ALL, vec![570]), Wall(day)));
+        assert!(book.take(Due { id, slot: Wall(day + 570) }) && book.reached(id, "Filling in the sheet"));
+        let now = Wall(day + 580);
+        assert_eq!(sum(&[book.get(id).unwrap()], now).0, "Working now");
+        assert!(book.recover(now));
+        let (words, wrong) = note(book.get(id).unwrap(), now, false);
+        assert!(words.ends_with("next today 09:40") && !wrong, "{words}");
+        assert!(book.take(Due { id, slot: now }));
+        let told = after_cut(book.get(id).unwrap().after_cut().unwrap());
+        assert!(told.contains("You were at: Filling in the sheet."));
     }
 }
