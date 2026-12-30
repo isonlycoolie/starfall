@@ -7,7 +7,7 @@ mod read;
 mod wall;
 mod when;
 
-pub use book::{Book, Due, Look};
+pub use book::{Book, Due, Look, GUARD};
 pub use plan::{How, May, Plan, Run};
 pub use read::{clock, time_of_day};
 pub use wall::Wall;
