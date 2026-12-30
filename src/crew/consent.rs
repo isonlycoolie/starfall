@@ -29,7 +29,7 @@ impl Risk {
             Pay => &["pay", "pay it", "pay now", "buy it"],
             Delete => &["delete", "delete it", "delete them"],
             Send => &["send", "send it", "send them", "post it", "publish it"],
-            Plan => &["set it", "set it up"],
+            Plan => &["set it", "set it up", "cancel it"],
         }
     }
 }
@@ -88,7 +88,7 @@ fn means(risk: Risk) -> &'static [&'static str] {
         Pay => &["pay", "buy", "purchase", "order", "book", "subscribe", "donate", "transfer"],
         Delete => &["delete", "erase", "discard", "uninstall", "remove", "wipe", "trash", "empty"],
         Send => &["send", "post", "publish", "submit", "reply", "forward", "tweet"],
-        // Only a yes to exactly that.
+        // `means_a_time` looks closer.
         Plan => &[],
     }
 }
@@ -142,10 +142,65 @@ fn begins(said: &str, with: &str) -> bool {
     said.strip_prefix(with).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
 }
 
+/// They speak of something for later, or of what is set already.
+const TIMES: [&str; 14] = [
+    "schedule",
+    "schedules",
+    "scheduled",
+    "unschedule",
+    "cancel",
+    "remind",
+    "reminder",
+    "daily",
+    "hourly",
+    "weekly",
+    "weekdays",
+    "tomorrow",
+    "tonight",
+    "nightly",
+];
+/// After "every": "every weekday", "every 15 minutes". "Every mail" is no time.
+const OFTEN: [&str; 21] = [
+    "minute",
+    "minutes",
+    "hour",
+    "hours",
+    "day",
+    "days",
+    "morning",
+    "noon",
+    "afternoon",
+    "evening",
+    "night",
+    "weekday",
+    "week",
+    "month",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+/// Enough to cancel what is scheduled, but never to set something.
+const DROPS: [&str; 7] = ["drop", "forget", "remove", "delete", "stop", "skip", "end"];
+/// The same, and it is set anew at another time.
+const MOVES: [&str; 5] = ["move", "change", "shift", "postpone", "push"];
+fn means_a_time(said: &[String], i: usize) -> bool {
+    let often = || said.iter().skip(i + 1).take(2).any(|w| OFTEN.contains(&w.as_str()));
+    TIMES.contains(&said[i].as_str()) || (said[i] == "every" && often())
+}
+
 /// Did they say so, and nowhere that it should not be?
 fn asked_for(said: &[String], risk: Risk) -> bool {
-    let is_it = |w: &String| means(risk).contains(&w.as_str());
-    let places: Vec<usize> = (0..said.len()).filter(|i| is_it(&said[*i])).collect();
+    says(said, |i| match risk {
+        Plan => means_a_time(said, i),
+        _ => means(risk).contains(&said[i].as_str()),
+    })
+}
+fn says(said: &[String], is_it: impl Fn(usize) -> bool) -> bool {
+    let places: Vec<usize> = (0..said.len()).filter(|i| is_it(*i)).collect();
     let denied = |i: &usize| said[i.saturating_sub(4)..*i].iter().any(|w| NO.contains(&w.as_str()));
     !places.is_empty() && !places.iter().any(denied)
 }
@@ -169,8 +224,12 @@ pub(super) struct Consent {
     pub agent: Option<String>,
     /// It works at a set time, and nobody may be there.
     pub alone: bool,
+    /// It was cut off in the middle of this job, so what it is about to do may be done already.
+    pub careful: bool,
     /// What the person allowed for good, for this one plan.
     stands: Vec<Risk>,
+    /// They want it at another time, and the old one is cancelled already.
+    moving: bool,
     /// The time and the job they were asked about.
     pub waits: String,
 }
@@ -183,6 +242,7 @@ impl Consent {
     /// One of the person's agents does this job.
     pub fn works_as(&mut self, role: &Role) {
         self.agent = Some(role.called().into());
+        self.careful = role.cut;
         if let Some(may) = role.alone {
             // Then the switches of the plan count, and not how it was put.
             (self.alone, self.strict) = (true, true);
@@ -213,11 +273,25 @@ impl Consent {
     pub fn ask_about(&mut self, risk: Risk) {
         self.asked = vec![risk]
     }
+    /// Their own words ask for it, however careful the agent is.
+    pub fn wanted(&self, risk: Risk) -> bool {
+        asked_for(&self.said, risk)
+    }
+    /// Their words cancel something that is scheduled. If they move it, the new time is theirs too.
+    pub fn cancels(&mut self) -> bool {
+        let has = |list: &[&str]| says(&self.said, |i| list.contains(&self.said[i].as_str()));
+        let moving = has(&MOVES);
+        self.moving |= moving;
+        moving || has(&DROPS) || self.wanted(Plan)
+    }
+    pub fn moved(&mut self) -> bool {
+        std::mem::take(&mut self.moving)
+    }
     /// Money needs a yes of its own every time, however the job was put.
     pub fn allows(&self, risk: Risk) -> bool {
         self.stands.contains(&risk)
             || self.granted.contains(&risk)
-            || (risk != Pay && !self.strict && asked_for(&self.said, risk))
+            || (!matches!(risk, Pay | Plan) && !self.strict && self.wanted(risk))
     }
     pub fn used(&mut self, risk: Risk) {
         if matches!(risk, Pay | Plan) || self.strict {
@@ -300,6 +374,23 @@ mod tests {
         c.ask_about(Pay);
         c.answer("Delete it");
         assert!(!c.allows(Pay));
+    }
+    #[test]
+    fn a_time_they_asked_for_is_set_without_another_question() {
+        assert!(job("check the orders every weekday at nine").wanted(Plan));
+        assert!(job("look every 15 minutes").wanted(Plan) && job("cancel the one at nine").wanted(Plan));
+        assert!(!job("read every mail").wanted(Plan) && !job("don't schedule anything").wanted(Plan));
+        assert!(!job("check the orders every day").allows(Plan));
+    }
+    #[test]
+    fn plain_words_cancel_but_set_nothing() {
+        for said in ["ok drop the friday one", "forget it", "stop the weekly thing"] {
+            let mut c = job(said);
+            assert!(c.cancels() && !c.moved(), "{said}");
+        }
+        let mut c = job("move it to ten");
+        assert!(!c.moved() && c.cancels() && c.moved() && !c.moved());
+        assert!(!job("don't drop it").cancels() && !job("read my mail").cancels());
     }
     #[test]
     fn half_a_yes_is_none() {
