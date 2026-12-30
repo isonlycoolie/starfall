@@ -112,4 +112,80 @@ export component SpendingPage inherits Rectangle {
             }
         }
     }
+    if root.purse.on: Wide {
+        HorizontalLayout {
+            spacing: 14px;
+            padding-bottom: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Words { text: "Spending"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
+                Words { text: "What your agents may pay by themselves."; color: Theme.soft; font-size: 13px; }
+            }
+        }
+        Card {
+            Row {
+                icon: Icons.wallet;
+                name: "Agents may spend";
+                Switch { on: true; label: "Agents may spend"; flip => { root.flip(); } }
+            }
+            Rule { }
+            Row {
+                icon: Icons.shield;
+                name: "Limit a day";
+                note: "Over it, they ask you";
+                HorizontalLayout {
+                    spacing: 8px;
+                    most := Field {
+                        width: 104px;
+                        hint: "Amount";
+                        text <=> root.most;
+                        changed-by-hand(words) => { root.set-most(words); }
+                        accepted => { root.most-done(); }
+                    }
+                    Dropdown { width: 92px; label: "Currency"; options: root.currencies; chosen: root.purse.currency; choose(i) => { root.set-currency(i); } }
+                }
+            }
+            Rule { }
+            VerticalLayout {
+                padding-bottom: 16px;
+                Row { icon: Icons.clock; name: "Spent today"; Words { text: root.purse.today; font-size: 13px; color: Theme.soft; } }
+                HorizontalLayout {
+                    padding-left: 50px;
+                    padding-right: 16px;
+                    Rectangle {
+                        height: 5px;
+                        border-radius: 2.5px;
+                        background: Theme.pressed;
+                        Rectangle {
+                            x: 0;
+                            width: root.purse.share == 0 ? 0px : max(5px, parent.width * root.purse.share);
+                            border-radius: 2.5px;
+                            background: root.purse.share >= 1 ? Theme.wrong : Theme.ink;
+                            animate width { duration: Motion.smooth; easing: Motion.ease; }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-top: 8px;
+            Words { text: "Where they may pay"; color: Theme.soft; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+            TextButton { icon: Icons.plus; text: "Add"; clicked => { root.add(); } }
+        }
+        Card {
+            if root.apps.length == 0: Row { name: "No app or website yet"; note: "Until you add one, they ask you before every payment."; }
+            for a[i] in root.apps: VerticalLayout {
+                if i > 0: Rule { }
+                Entry { one: a; first: i == 0; last: i == root.apps.length - 1; clicked => { root.edit(a.name); } }
+            }
+        }
+        if root.paid.length > 0: Title { text: "Paid lately"; }
+        if root.paid.length > 0: Card {
+            for p[i] in root.paid: VerticalLayout {
+                if i > 0: Rule { }
+                Row { name: p.place; note: p.note; Words { text: p.price; font-size: 13.5px; } }
+            }
+        }
+    }
 }
