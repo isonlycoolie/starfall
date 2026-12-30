@@ -1,5 +1,6 @@
 //! Puts the parts together: what the person does, and what they see.
 use super::agents::Helpers;
+use super::answer::parts_of;
 use super::apart::Aparts;
 use super::bubble::Pod;
 use super::connect::{Connecting, Health};
@@ -15,10 +16,11 @@ use super::permissions::are_missing;
 use super::schedule::Plans;
 use super::settings::{Settings, PLANS};
 use super::shape::give_to;
+use super::showing::Showing;
 use super::star::Star;
 use super::telling::{time, took};
 use super::updating::Updating;
-use super::{words_of, App, Beat, Bubble, Message, Page, Still, Tray};
+use super::{App, Beat, Bubble, Message, Page, Still, Tray};
 use crate::brain::{program, Kind, Trouble};
 use crate::crew::{Outcome, Question, Report};
 use crate::hand::person;
@@ -26,6 +28,7 @@ use crate::machine::desktop::{use_real_pixels, Window};
 use crate::machine::{own_window as window, replace, shortcut, WAKE};
 use crate::schedule::How;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use starfall_answer::{plain, tidy};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
@@ -82,6 +85,7 @@ pub(super) struct Home {
     pub aparts: Aparts,
     pub draft: Draft,
     pub plans: Plans,
+    pub showing: Showing,
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
@@ -193,6 +197,7 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
         aparts: Default::default(),
         draft: Default::default(),
         plans: Default::default(),
+        showing: Default::default(),
         own_key: Default::default(),
         listening,
         updating: Default::default(),
@@ -272,6 +277,7 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
         home.keep_still()
     }
     let ended = slint::run_event_loop_until_quit();
+    home.quit_plan();
     home.end_past();
     // Last of all, so that only one of us is there.
     if let (true, Ok(program)) = (home.updating.again.get(), program) {
@@ -360,7 +366,7 @@ impl Home {
         match self.app.get_page() {
             Page::Agent => self.leave_form(|h| h.app.set_page(Page::Agents)),
             Page::Apart | Page::Spending => self.app.set_page(Page::Settings),
-            Page::Plan => self.leave_form(|h| h.app.set_page(Page::Schedule)),
+            Page::Works => self.app.set_page(self.plans.works_from.take().unwrap_or(Page::Schedule)),
             Page::Schedule => self.app.set_page(self.plans.from.take().unwrap_or(Page::Settings)),
             Page::Agents => self.app.set_page(self.agents_from.take().unwrap_or(Page::Home)),
             Page::Settings => self.app.invoke_leave_settings(),
@@ -373,10 +379,8 @@ impl Home {
     }
     /// It is not kept open behind the person's back: what was written there is saved or given up by now.
     fn leave_agent_page(&self) {
-        match self.app.get_page() {
-            Page::Agent => self.app.set_page(Page::Agents),
-            Page::Plan => self.app.set_page(Page::Schedule),
-            _ => {}
+        if self.app.get_page() == Page::Agent {
+            self.app.set_page(Page::Agents)
         }
     }
     /// The person may have asked their computer to keep still. Without a graphics card everything that moves costs a lot.
@@ -498,7 +502,7 @@ impl Home {
         self.ask(words, if self.paused.get() { INSTEAD } else { "" })
     }
     /// `about` is for the AI alone.
-    pub fn ask(&self, words: &str, about: &'static str) {
+    pub fn ask(&self, words: &str, about: &str) {
         let words = words.trim();
         if words.is_empty() {
             return;
@@ -521,7 +525,7 @@ impl Home {
         self.keep_past();
         self.begin(&job, about)
     }
-    pub fn begin(&self, words: &str, about: &'static str) {
+    pub fn begin(&self, words: &str, about: &str) {
         self.paused.set(false);
         self.asks.take();
         self.answered.take();
@@ -534,6 +538,7 @@ impl Home {
             self.engine.ask(self.asked.get(), words.into(), about, self.agent_begins());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
+            self.wipe_marks();
             self.taken.set(false);
             self.aside.set(false);
             self.how_far.take();
@@ -569,6 +574,7 @@ impl Home {
         // The step it was on is where the next time begins.
         self.agent_ended(&self.asking.borrow(), &format!("(stopped before the end) {}", self.aim.borrow()));
         self.plan_ended(How::Stopped, "");
+        self.wipe_marks();
         self.paused.set(true);
         self.set_step("");
         if self.window_open() {
@@ -608,7 +614,8 @@ impl Home {
             News::Plan(of, done, all, aim) if now == Some(of) => {
                 self.how_far.set((done, all));
                 if !aim.is_empty() {
-                    self.set_step(&aim)
+                    self.set_step(&aim);
+                    self.plan_reached(&aim)
                 }
                 *self.aim.borrow_mut() = aim
             }
@@ -628,7 +635,14 @@ impl Home {
                 self.set_step("It is set");
                 self.set_plan(when, &job)
             }
-            News::Aside(of, words) if now == Some(of) => self.set_step(&words),
+            News::Unscheduled(id) => {
+                self.set_step("It is cancelled");
+                self.unset_plan(id)
+            }
+            News::Again(at) => self.look_again(at),
+            News::Show(shown) if now.is_some() => self.show_mark(shown),
+            // Said twice, it would only blink.
+            News::Aside(of, words) if now == Some(of) && *self.step.borrow() != words => self.set_step(&words),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI");
                 if !self.is_looking() {
@@ -659,6 +673,7 @@ impl Home {
             self.learned(Health::Fine)
         }
         self.set_step("");
+        self.marks_end();
         let said = match &outcome {
             Outcome::Done(x) => x.clone(),
             Outcome::Asks(q) => q.text.clone(),
@@ -672,7 +687,7 @@ impl Home {
             Outcome::Stopped => self.plan_ended(How::Stopped, ""),
         }
         let (text, asks) = match outcome {
-            Outcome::Done(x) => (x, None),
+            Outcome::Done(x) => (tidy(&x), None),
             Outcome::Asks(q) => (q.text.clone(), Some(q)),
             Outcome::Stopped => return,
             Outcome::Failed(t) => return self.failed(t),
@@ -686,7 +701,8 @@ impl Home {
             };
         }
         let took = if asks.is_some() { String::new() } else { took(time) };
-        let note = [took, kept].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let note =
+            [took, kept, self.plans_changed()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
         *self.asks.borrow_mut() = asks;
         self.answer_with(&text, note);
         self.tuck_away(text.chars().count());
@@ -694,18 +710,17 @@ impl Home {
         if self.window_open() {
             self.refresh_bubble()
         } else {
-            self.tell_end(&text)
+            self.tell_end(&plain(&text))
         }
     }
     /// It joins the conversation, and its words come up softly where it is read first.
     fn answer_with(&self, text: &str, note: String) {
-        let (softly, count) = words_of(text);
         let run = self.run.borrow();
         let answers = self.asks.borrow().as_ref().map(|q| super::agents::strings(&q.answers)).unwrap_or_default();
         self.said.push(Message {
             text: text.into(),
-            softly,
-            count,
+            parts: parts_of(text),
+            fresh: true,
             note: note.into(),
             fixes: answers,
             who: run.name.as_str().into(),
@@ -787,6 +802,7 @@ impl Home {
             self.fit(false)
         }
         self.watch_clock();
+        self.watch_marks();
         self.look_from_time_to_time();
         self.refresh_permissions();
         self.follow_drag()

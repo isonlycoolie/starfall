@@ -1,11 +1,12 @@
 //! The bubble that stays on the screen while starfall works or listens: where it stands, what is told under it, when
 //! it opens into its small box, and when it can be clicked.
+use super::answer::parts_of;
 use super::home::{on_window, Home, Spot, OURS};
 use super::telling::{fits, fits_with, phrases, time, writes};
-use super::{words_of, Line, Mood, Stance, Telling};
+use super::{Line, Mood, Stance, Telling};
 use crate::crew::Question;
 use crate::hand::person;
-use crate::machine::{own_window as window, Rect};
+use crate::machine::{own_window as window, run::show_page, Rect};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
@@ -67,6 +68,7 @@ impl Home {
         b.on_leave(|| on_window(|h| if h.has_turn() { h.skip_turn(super::schedule::NOT_NOW) } else { h.leave_job() }));
         b.on_send(|words| on_window(move |h| h.send(&words)));
         b.on_listen(|| on_window(|h| h.listen()));
+        b.on_open_page(|page| show_page(&page));
         b.on_open(|| on_window(|h| h.open()));
         b.on_shut(|| on_window(|h| h.shut_box()));
         b.on_drag(|| on_window(|h| h.drag(Spot::Bubble)));
@@ -182,9 +184,7 @@ impl Home {
             None => (answered.as_str(), ""),
         };
         if b.get_said() != said {
-            let (lines, count) = if asks.is_none() { words_of(said) } else { Default::default() };
-            b.set_said_softly(lines);
-            b.set_said_count(count);
+            b.set_said_parts(parts_of(said));
             b.set_said(said.into())
         }
         b.set_quote(quote.trim().into());

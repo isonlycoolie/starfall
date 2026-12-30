@@ -235,6 +235,8 @@ impl Home {
         };
         self.app.set_form(Form {
             old,
+            id: was.id as i32,
+            works: if old { self.works_of(was.id) as i32 } else { 0 },
             title: was.name.into(),
             from: READY.iter().position(|r| r.key == a.ready).map_or(0, |i| i as i32 + 1),
             look: a.look as i32,
@@ -316,9 +318,6 @@ impl Home {
     }
     /// Goes on to something else, once it is clear what becomes of the draft.
     pub fn leave_form(&self, then: impl FnOnce(&Home) + Clone + 'static) {
-        if self.app.get_page() == Page::Plan {
-            return self.leave_plan(then);
-        }
         if self.app.get_page() != Page::Agent || !self.is_changed() {
             return then(self);
         }
