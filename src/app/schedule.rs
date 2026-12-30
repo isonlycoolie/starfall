@@ -76,6 +76,77 @@ fn note(p: &Plan, now: Wall) -> (String, bool) {
     (format!("{when} · {more}"), false)
 }
 
+impl Home {
+    pub fn plans(&self) -> &RefCell<Schedule> {
+        self.plans.kept.get_or_init(|| RefCell::new(Schedule::load()))
+    }
+    pub fn save_plans(&self) -> bool {
+        let saved = self.plans().borrow().save();
+        self.show_plans();
+        if let Err(e) = &saved {
+            self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
+        }
+        saved.is_ok()
+    }
+    pub fn connect_schedule(&self) {
+        let app = &self.app;
+        app.on_open_schedule(|| on_window(|h| h.open_schedule()));
+        app.on_flip_plan(|id| {
+            on_window(move |h| {
+                let now = schedule::now();
+                if let Some(p) = h.plans().borrow_mut().book.get_mut(id as u64) {
+                    p.on = !p.on;
+                    // What passed while it rested is not made up for.
+                    p.until = p.until.max(now);
+                    p.again = None;
+                }
+                h.save_plans();
+            })
+        });
+        self.connect_plan();
+        // Another copy of starfall may have been put in the place of the one the alarm knows.
+        if Schedule::is_there() {
+            self.save_plans();
+        }
+    }
+    pub fn open_schedule(&self) {
+        let from = self.app.get_page();
+        self.leave_form(move |h| {
+            h.plans.from.set(Some(if from == Page::Agent { Page::Agents } else { from }));
+            h.show_plans();
+            h.app.set_page(Page::Schedule)
+        })
+    }
+    pub fn face_of(&self, agent: u64) -> Who {
+        let found = if agent == 0 { None } else { self.agents().borrow().get(agent).cloned() };
+        found.map_or(Who { name: "starfall".into(), look: 0 }, |a| Who { name: a.name, look: a.look })
+    }
+    pub fn show_plans(&self) {
+        let now = schedule::now();
+        let one = |p: &Plan| {
+            let (who, (note, wrong)) = (self.face_of(p.agent), note(p, now));
+            let look = if p.agent == 0 { -1 } else { who.look as i32 };
+            let (who, job) = (who.name.into(), title(&p.job).into());
+            PlanRow { id: p.id as i32, who, look, job, note: note.into(), wrong, on: p.on }
+        };
+        let rows: Vec<PlanRow> = self.plans().borrow().book.all.iter().map(one).collect();
+        let on = rows.iter().filter(|r| r.on).count();
+        self.app.set_plans(ModelRc::new(VecModel::from(rows)));
+        self.app.set_plans_on(on as i32)
+    }
+
+    /// Nothing of theirs is in the way.
+    fn is_free(&self) -> bool {
+        let page = self.app.get_page();
+        let fills_in = self.window_open()
+            && person::active_within(20_000)
+            && (matches!(page, Page::Agent | Page::Plan) || !self.app.get_words().is_empty());
+        let goes_on = (self.paused.get() || self.asks.borrow().is_some()) && person::active_within(STAYS);
+        let in_use = self.busy() || self.is_listening() || self.is_writing() || fills_in || goes_on;
+        !in_use && page != Page::Hello
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
