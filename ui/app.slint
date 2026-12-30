@@ -9,12 +9,13 @@ import { Item } from "dropdown.slint";
 import { News, NewVersion } from "update.slint";
 import { AgentForm, AgentRow, AgentsPage, Cast, Form } from "agents.slint";
 import { AddApart, Apart, ApartPage } from "apart.slint";
+import { Chosen, PlanForm, PlanPage, PlanRow, RunRow, SchedulePage } from "schedule.slint";
 import { History, Past } from "history.slint";
 import { Ask, Note, Question, Toast } from "over.slint";
 
-export { AgentRow, Apart, Beat, Bubble, Connection, Example, Form, Item, Line, Message, Mood, Still, News, Note, Past, Question, Shape, Stance, Telling, Theme, Wanted }
+export { AgentRow, Apart, Beat, Bubble, Chosen, Connection, Example, Form, Item, Line, Message, Mood, Still, News, Note, Past, PlanForm, PlanRow, Question, RunRow, Shape, Stance, Telling, Theme, Wanted }
 
-export enum Page { home, settings, hello, agents, agent, apart }
+export enum Page { home, settings, hello, agents, agent, apart, schedule, plan }
 
 export component App inherits Window {
     in-out property <Page> page: Page.home;
@@ -149,6 +150,41 @@ export component App inherits Window {
     callback apart-to-own;
     callback apart-file;
     callback apart-let-in(string);
+
+    // What agents do by themselves, and the one whose page is open.
+    in property <[PlanRow]> plans;
+    in property <int> plans-on;
+    // The system starts us when it is time.
+    in property <bool> plans-wake: true;
+    in property <PlanForm> plan-form;
+    in property <[AgentRow]> plan-agents;
+    in-out property <string> plan-job;
+    in-out property <string> plan-once;
+    in-out property <string> plan-time;
+    in-out property <string> plan-from;
+    in-out property <string> plan-to;
+    in property <[Chosen]> plan-days;
+    in property <[Chosen]> plan-every;
+    in property <[string]> plan-times;
+    in property <[RunRow]> plan-runs;
+    callback open-schedule;
+    callback new-plan;
+    callback open-plan(int);
+    callback flip-plan(int);
+    callback plan-written;
+    callback plan-agent(int);
+    callback plan-kind(int);
+    callback plan-day(int);
+    callback plan-each(int);
+    callback plan-add-time(string);
+    callback plan-remove-time(int);
+    callback plan-asks(bool);
+    callback plan-send(bool);
+    callback plan-delete-may(bool);
+    callback plan-run;
+    callback plan-delete;
+    callback plan-cancel;
+    callback plan-save;
 
     // What was asked before.
     in-out property <bool> history;
@@ -400,7 +436,8 @@ export component App inherits Window {
                     look-for-update => { root.look-for-update(); }
                     agents: root.agents;
                     open-agents => { root.show-agents(); }
-                    open-apart => { root.page = Page.apart; }
+                    plans: root.plans-on;
+                    open-schedule => { root.open-schedule(); }
                 }
             }
             if root.page == Page.agents: Arrive {
@@ -439,6 +476,7 @@ export component App inherits Window {
                     delete => { root.form-delete(); }
                     cancel => { root.form-cancel(); }
                     save => { root.form-save(); }
+                    open-schedule => { root.open-schedule(); }
                 }
             }
             if root.page == Page.apart: Arrive {
@@ -454,6 +492,48 @@ export component App inherits Window {
                 }
             }
 
+            if root.page == Page.schedule: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                SchedulePage {
+                    plans: root.plans;
+                    wakes: root.plans-wake;
+                    add => { root.new-plan(); }
+                    open(id) => { root.open-plan(id); }
+                    flip(id) => { root.flip-plan(id); }
+                }
+            }
+            if root.page == Page.plan: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                PlanPage {
+                    form: root.plan-form;
+                    agents: root.plan-agents;
+                    job <=> root.plan-job;
+                    once <=> root.plan-once;
+                    time <=> root.plan-time;
+                    from <=> root.plan-from;
+                    to <=> root.plan-to;
+                    days: root.plan-days;
+                    every: root.plan-every;
+                    times: root.plan-times;
+                    runs: root.plan-runs;
+                    written => { root.plan-written(); }
+                    set-agent(id) => { root.plan-agent(id); }
+                    set-kind(i) => { root.plan-kind(i); }
+                    set-day(i) => { root.plan-day(i); }
+                    set-every(i) => { root.plan-each(i); }
+                    add-time(words) => { root.plan-add-time(words); }
+                    remove-time(i) => { root.plan-remove-time(i); }
+                    set-asks(on) => { root.plan-asks(on); }
+                    set-send(on) => { root.plan-send(on); }
+                    set-erase(on) => { root.plan-delete-may(on); }
+                    run => { root.plan-run(); }
+                    delete => { root.plan-delete(); }
+                    cancel => { root.plan-cancel(); }
+                    save => { root.plan-save(); }
+                }
+            }
             home := Rectangle {
                 property <bool> quiet: root.messages.length == 0;
                 visible: root.page == Page.home;
