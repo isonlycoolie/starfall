@@ -91,6 +91,13 @@ fn rect(place: &CFType, size: &CFType) -> Option<Rect> {
     got.then(|| CGRect { origin, size: extent }.into())
 }
 
+/// A place and a size in one.
+pub fn area(v: &CFType) -> Option<Rect> {
+    let mut found = CGRect::default();
+    let v = v.downcast_ref::<AXValue>()?;
+    unsafe { v.value(AXValueType::CGRect, NonNull::from(&mut found).cast()) }.then(|| found.into())
+}
+
 /// The elements in a list of them.
 pub fn elements(v: &CFType) -> Vec<Ax> {
     let Some(list) = v.downcast_ref::<CFArray>() else { return vec![] };
