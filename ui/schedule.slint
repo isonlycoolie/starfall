@@ -285,6 +285,97 @@ export component PlanPage inherits Rectangle {
                     }
                 }
             }
+            VerticalLayout {
+                spacing: 10px;
+                Label { text: "When"; }
+                HorizontalLayout {
+                    alignment: start;
+                    Choice { options: ["Once", "At set times", "Repeats"]; chosen: root.form.kind; choose(i) => { root.set-kind(i); } }
+                }
+                Toggles { all: root.days; room: page.inner; choose(i) => { root.set-day(i); } }
+                if root.form.kind == 0: HorizontalLayout {
+                    alignment: start;
+                    Time { hint: "9:30"; label: "Time"; text <=> root.once; written => { root.written(); } }
+                }
+                if root.form.kind == 1: HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    for t[i] in root.times: VerticalLayout { alignment: center; Place { name: t; remove => { root.remove-time(i); } } }
+                    Time { hint: "9:30"; label: "Add a time"; text <=> root.time; written => { root.written(); } accepted => { root.add-time(self.text); } }
+                    VerticalLayout { alignment: center; TextButton { text: "Add"; enabled: root.time != ""; clicked => { root.add-time(root.time); } } }
+                }
+                if root.form.kind == 2: Toggles { all: root.every; room: page.inner; choose(i) => { root.set-every(i); } }
+                if root.form.kind == 2: HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    Words { text: "From"; color: Theme.soft; font-size: 13px; vertical-alignment: center; }
+                    Time { hint: "9:00"; label: "From"; text <=> root.from; written => { root.written(); } }
+                    Words { text: "to"; color: Theme.soft; font-size: 13px; vertical-alignment: center; }
+                    Time { hint: "17:00"; label: "To"; text <=> root.to; written => { root.written(); } }
+                }
+                Words { text: "Your computer has to be on, and signed in."; color: Theme.faint; font-size: Theme.small; }
+            }
+            Card {
+                Row {
+                    name: "Ask me first";
+                    note: root.form.asks ? "It waits for your yes each time" : "It tells you, then starts";
+                    Switch { on: root.form.asks; label: "Ask me first"; flip => { root.set-asks(!root.form.asks); } }
+                }
+                Rule { }
+                Row {
+                    name: "Send without asking";
+                    note: "Messages, posts and forms";
+                    Switch { on: root.form.send; label: "Send without asking"; flip => { root.set-send(!root.form.send); } }
+                }
+                Rule { }
+                Row {
+                    name: "Delete without asking";
+                    note: "Files, messages and the like";
+                    Switch { on: root.form.erase; label: "Delete without asking"; flip => { root.set-erase(!root.form.erase); } }
+                }
+            }
+            if root.runs.length > 0: VerticalLayout {
+                spacing: 10px;
+                Label { text: "How it went"; }
+                Card {
+                    for r[i] in root.runs: VerticalLayout {
+                        if i > 0: Rule { }
+                        HorizontalLayout {
+                            padding: 10px;
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            VerticalLayout {
+                                spacing: 2px;
+                                Words { text: r.words; font-size: 13.5px; overflow: elide; }
+                                Words { text: r.note; color: r.wrong ? Theme.wrong : Theme.faint; font-size: Theme.small; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.form.old: HorizontalLayout {
+                alignment: start;
+                Link { text: "Delete this schedule"; font-size: 13px; color: Theme.wrong; clicked => { root.delete(); } }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 57px;
+        height: 57px;
+        background: Theme.canvas;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding: 11px;
+            padding-top: 12px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 8px;
+            Words { text: root.form.says; color: root.form.wrong ? Theme.wrong : Theme.soft; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            TextButton { text: "Cancel"; clicked => { root.cancel(); } }
+            TextButton { text: "Save"; strong: true; enabled: !root.form.old || root.form.changed; clicked => { root.save(); } }
         }
     }
 }
