@@ -1,6 +1,7 @@
 import { Beat, Motion, Still, Theme } from "theme.slint";
 import { Mood, Shape } from "logo.slint";
 import { Arrive, IconButton, Icons, Notice } from "parts.slint";
+import { Part } from "answer.slint";
 import { Composer } from "composer.slint";
 import { Connect, Example, Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
@@ -9,14 +10,14 @@ import { Item } from "dropdown.slint";
 import { News, NewVersion } from "update.slint";
 import { AgentForm, AgentRow, AgentsPage, Cast, Form } from "agents.slint";
 import { AddApart, Apart, ApartPage } from "apart.slint";
-import { Chosen, PlanForm, PlanPage, PlanRow, RunRow, SchedulePage } from "schedule.slint";
+import { Hand, PlanRow, Rights, SchedulePage, WorksPage } from "schedule.slint";
 import { PaidRow, Purse, SpendApp, SpendingPage, SpendOne } from "spending.slint";
 import { History, Past } from "history.slint";
 import { Ask, Note, Question, Toast } from "over.slint";
 
-export { AgentRow, Apart, Beat, Bubble, Chosen, Connection, Example, Form, Item, Line, Message, Mood, Still, News, Note, PaidRow, Past, PlanForm, PlanRow, Purse, Question, RunRow, Shape, SpendApp, Stance, Telling, Theme, Wanted }
+export { AgentRow, Apart, Beat, Bubble, Connection, Example, Form, Hand, Item, Line, Message, Mood, Still, News, Note, PaidRow, Part, Past, PlanRow, Purse, Question, Rights, Shape, SpendApp, Stance, Telling, Theme, Wanted }
 
-export enum Page { home, settings, hello, agents, agent, apart, schedule, plan, spending }
+export enum Page { home, settings, hello, agents, agent, apart, schedule, works, spending }
 
 export component App inherits Window {
     in-out property <Page> page: Page.home;
@@ -157,35 +158,17 @@ export component App inherits Window {
     in property <int> plans-on;
     // The system starts us when it is time.
     in property <bool> plans-wake: true;
-    in property <PlanForm> plan-form;
-    in property <[AgentRow]> plan-agents;
-    in-out property <string> plan-job;
-    in-out property <string> plan-once;
-    in-out property <string> plan-time;
-    in-out property <string> plan-from;
-    in-out property <string> plan-to;
-    in property <[Chosen]> plan-days;
-    in property <[Chosen]> plan-every;
-    in property <[string]> plan-times;
-    in property <[RunRow]> plan-runs;
+    in property <[Hand]> hands;
+    // The one whose works are open.
+    in property <Hand> hand;
+    in property <Rights> rights;
     callback open-schedule;
-    callback new-plan;
-    callback open-plan(int);
+    callback open-works(int);
     callback flip-plan(int);
-    callback plan-written;
-    callback plan-agent(int);
-    callback plan-kind(int);
-    callback plan-day(int);
-    callback plan-each(int);
-    callback plan-add-time(string);
-    callback plan-remove-time(int);
-    callback plan-asks(bool);
-    callback plan-send(bool);
-    callback plan-delete-may(bool);
-    callback plan-run;
-    callback plan-delete;
-    callback plan-cancel;
-    callback plan-save;
+    callback forget-plan(int);
+    callback allow-works(Rights);
+    // The chat with the one whose works are open, or with starfall.
+    callback tell-hand;
 
     // What they may pay, and the app whose rules are open.
     in property <Purse> purse;
@@ -228,6 +211,7 @@ export component App inherits Window {
 
     callback copy-message(int);
     callback share(int);
+    callback open-page(string);
     callback like(int, int);
     callback better(int, string);
     callback go-on-job;
@@ -500,7 +484,7 @@ export component App inherits Window {
                     delete => { root.form-delete(); }
                     cancel => { root.form-cancel(); }
                     save => { root.form-save(); }
-                    open-schedule => { root.open-schedule(); }
+                    open-schedule => { root.open-works(root.form.id); }
                 }
             }
             if root.page == Page.apart: Arrive {
@@ -520,42 +504,23 @@ export component App inherits Window {
                 y: 46px;
                 height: parent.height - 46px;
                 SchedulePage {
-                    plans: root.plans;
+                    hands: root.hands;
                     wakes: root.plans-wake;
-                    add => { root.new-plan(); }
-                    open(id) => { root.open-plan(id); }
-                    flip(id) => { root.flip-plan(id); }
+                    open(id) => { root.open-works(id); }
+                    tell => { root.tell-hand(); }
                 }
             }
-            if root.page == Page.plan: Arrive {
+            if root.page == Page.works: Arrive {
                 y: 46px;
                 height: parent.height - 46px;
-                PlanPage {
-                    form: root.plan-form;
-                    agents: root.plan-agents;
-                    job <=> root.plan-job;
-                    once <=> root.plan-once;
-                    time <=> root.plan-time;
-                    from <=> root.plan-from;
-                    to <=> root.plan-to;
-                    days: root.plan-days;
-                    every: root.plan-every;
-                    times: root.plan-times;
-                    runs: root.plan-runs;
-                    written => { root.plan-written(); }
-                    set-agent(id) => { root.plan-agent(id); }
-                    set-kind(i) => { root.plan-kind(i); }
-                    set-day(i) => { root.plan-day(i); }
-                    set-every(i) => { root.plan-each(i); }
-                    add-time(words) => { root.plan-add-time(words); }
-                    remove-time(i) => { root.plan-remove-time(i); }
-                    set-asks(on) => { root.plan-asks(on); }
-                    set-send(on) => { root.plan-send(on); }
-                    set-erase(on) => { root.plan-delete-may(on); }
-                    run => { root.plan-run(); }
-                    delete => { root.plan-delete(); }
-                    cancel => { root.plan-cancel(); }
-                    save => { root.plan-save(); }
+                WorksPage {
+                    hand: root.hand;
+                    plans: root.plans;
+                    rights: root.rights;
+                    tell => { root.tell-hand(); }
+                    flip(id) => { root.flip-plan(id); }
+                    forget(id) => { root.forget-plan(id); }
+                    allow(rights) => { root.allow-works(rights); }
                 }
             }
             if root.page == Page.spending: Arrive {
@@ -628,6 +593,7 @@ export component App inherits Window {
                     help(i) => { root.help(i); }
                     copy(i) => { root.copy-message(i); }
                     share(i) => { root.share(i); }
+                    open(page) => { root.open-page(page); }
                     like(i, n) => { root.like(i, n); }
                     better(i, words) => { root.better(i, words); }
                     go-on => { root.go-on-job(); }
