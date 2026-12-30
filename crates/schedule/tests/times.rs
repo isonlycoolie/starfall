@@ -41,6 +41,9 @@ fn it_is_written_as_it_was_read_and_said_in_words() {
         ("weekdays 09:00,17:00", "Weekdays at 09:00, 17:00"),
         ("mon,wed 08:15", "Monday, Wednesday at 08:15"),
         ("weekdays every 15m 09:30-16:00", "Weekdays, every 15 minutes, 09:30 to 16:00"),
+        ("mon,tue,wed,thu,fri,sat 09:30", "Monday to Saturday at 09:30"),
+        ("sun,fri,sat 09:30", "Friday to Sunday at 09:30"),
+        ("sun,mon,wed 09:30", "Mon, Wed, Sun at 09:30"),
         ("daily every 120m 00:00-23:59", "Every day, every 2 hours"),
     ] {
         assert_eq!((when(short).to_string().as_str(), when(short).words().as_str()), (short, words));

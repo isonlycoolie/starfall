@@ -123,12 +123,23 @@ impl Wall {
     }
 }
 
+/// "Monday to Saturday" where they follow each other. The week begins on Monday here, and Sunday is its end.
+fn some_days(d: &Days) -> String {
+    let all: Vec<usize> = (1..8).filter(|i| d.has(i % 7)).collect();
+    let (count, first, last) = (all.len(), all.first().unwrap_or(&0), all.last().unwrap_or(&0));
+    if count > 2 && last - first == count - 1 {
+        return format!("{} to {}", LONG[first % 7], LONG[last % 7]);
+    }
+    let name = |i: &usize| if count > 2 { &LONG[i % 7][..3] } else { LONG[i % 7] };
+    all.iter().map(name).collect::<Vec<_>>().join(", ")
+}
+
 impl When {
     /// For the person.
     pub fn words(&self) -> String {
         let days = |d: &Days| match SETS.iter().find(|s| s.2 == *d) {
             Some(set) => set.1.to_string(),
-            None => (0..7).filter(|i| d.has(*i)).map(|i| LONG[i]).collect::<Vec<_>>().join(", "),
+            None => some_days(d),
         };
         match self {
             When::Once(at) => at.to_string(),
