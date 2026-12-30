@@ -86,3 +86,45 @@ pub struct Dot {
 const MARKED: f32 = 500_000.0;
 const TINTED: f32 = 120_000.0;
 
+/// `areas`: the thing, or each line of a text. `unit`: so many pixels are one of the interface.
+pub fn draw(areas: &[Area], how: How, colour: Colour, unit: f32) -> Vec<Dot> {
+    let Some(all) = areas.iter().copied().reduce(Area::with) else { return vec![] };
+    let (rgb, large) = (colour.rgb(), all.wide() * all.high() / (unit * unit));
+    match how {
+        // Nobody drags a marker over half a screen.
+        How::Highlight if large > MARKED => draw(areas, How::Box, colour, unit),
+        How::Highlight => areas.iter().enumerate().flat_map(|(i, a)| ink::over(a, i, areas.len(), rgb, unit)).collect(),
+        How::Underline => {
+            let line = |(i, a): (usize, &Area)| ink::along(&[shape::under(a, unit)], (i, areas.len()), rgb, unit);
+            areas.iter().enumerate().flat_map(line).collect()
+        }
+        How::Box => {
+            let around = all.wider(5.0 * unit);
+            let mut dots = if large < TINTED { ink::inside(&around, rgb, 9.0 * unit) } else { vec![] };
+            dots.extend(ink::along(&[shape::around(&around, unit)], (0, 1), rgb, unit));
+            dots
+        }
+        How::Circle => ink::along(&[shape::circle(&all, unit)], (0, 1), rgb, unit),
+        How::Arrow => ink::along(&shape::arrow(&all, unit), (0, 1), rgb, unit),
+    }
+}
+
+impl Area {
+    fn with(self, o: Area) -> Area {
+        Area {
+            left: self.left.min(o.left),
+            top: self.top.min(o.top),
+            right: self.right.max(o.right),
+            bottom: self.bottom.max(o.bottom),
+        }
+    }
+    fn wider(self, by: f32) -> Area {
+        Area { left: self.left - by, top: self.top - by, right: self.right + by, bottom: self.bottom + by }
+    }
+    fn wide(&self) -> f32 {
+        self.right - self.left
+    }
+    fn high(&self) -> f32 {
+        self.bottom - self.top
+    }
+}
