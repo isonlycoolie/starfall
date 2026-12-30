@@ -83,3 +83,68 @@ impl FromStr for When {
         read(s).ok_or(format!("\"{s}\" is no time I know: {FORM}"))
     }
 }
+
+impl fmt::Display for When {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let days = |d: &Days| match SETS.iter().find(|s| s.2 == *d) {
+            Some(set) => set.0.to_string(),
+            None => (0..7).filter(|i| d.has(*i)).map(|i| NAMES[i]).collect::<Vec<_>>().join(","),
+        };
+        match self {
+            When::Once(at) => write!(f, "{at}"),
+            When::At(d, times) => {
+                write!(f, "{} {}", days(d), times.iter().map(|t| clock(*t)).collect::<Vec<_>>().join(","))
+            }
+            When::Every { days: d, minutes, from, to } => {
+                write!(f, "{} every {minutes}m {}-{}", days(d), clock(*from), clock(*to))
+            }
+        }
+    }
+}
+
+impl Wall {
+    /// "today 09:30", "Friday 09:30", or the date if it is further away.
+    pub fn near(self, now: Wall) -> String {
+        let at = clock(self.minute());
+        match self.day() - now.day() {
+            0 => format!("today {at}"),
+            1 => format!("tomorrow {at}"),
+            -1 => format!("yesterday {at}"),
+            2..=6 => format!("{} {at}", LONG[self.weekday()]),
+            _ => {
+                let (year, month, day) = self.date();
+                let year = if year == now.date().0 { String::new() } else { format!(" {year}") };
+                format!("{day} {}{year} {at}", MONTHS[month as usize - 1])
+            }
+        }
+    }
+    pub fn name_of_day(self) -> &'static str {
+        LONG[self.weekday()]
+    }
+}
+
+impl When {
+    /// For the person.
+    pub fn words(&self) -> String {
+        let days = |d: &Days| match SETS.iter().find(|s| s.2 == *d) {
+            Some(set) => set.1.to_string(),
+            None => (0..7).filter(|i| d.has(*i)).map(|i| LONG[i]).collect::<Vec<_>>().join(", "),
+        };
+        match self {
+            When::Once(at) => at.to_string(),
+            When::At(d, times) => {
+                format!("{} at {}", days(d), times.iter().map(|t| clock(*t)).collect::<Vec<_>>().join(", "))
+            }
+            When::Every { days: d, minutes, from, to } => {
+                let each = match minutes {
+                    60 => "every hour".into(),
+                    m if m % 60 == 0 => format!("every {} hours", m / 60),
+                    m => format!("every {m} minutes"),
+                };
+                let all_day = (*from, *to) == (0, DAY - 1);
+                let hours = if all_day { String::new() } else { format!(", {} to {}", clock(*from), clock(*to)) };
+                format!("{}, {each}{hours}", days(d))
+            }
+        }
+    }
+}
