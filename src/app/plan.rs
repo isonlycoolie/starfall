@@ -172,4 +172,95 @@ impl Home {
         })
     }
 
+    fn new_plan(&self) {
+        let first = self.agents().borrow().all.first().map_or(0, |a| a.id);
+        let when = When::At(Days::WORK, vec![]);
+        self.open_plan(Plan::new(first, "", when, schedule::now()))
+    }
+    fn open_plan(&self, plan: Plan) {
+        let (d, app, now) = (&self.plans.draft, &self.app, schedule::now());
+        let mut t = Times { kind: 1, day: now.day(), days: Days::WORK, at: vec![], each: 15 };
+        let (mut once, mut hours) = (String::new(), ("9:00".to_string(), "17:00".to_string()));
+        match &plan.when {
+            When::Once(at) => (t.kind, t.day, once) = (0, at.day(), clock(at.minute())),
+            When::At(days, at) => (t.days, t.at) = (*days, at.clone()),
+            When::Every { days, minutes, from, to } => {
+                (t.kind, t.days, t.each, hours) = (2, *days, *minutes, (clock(*from), clock(*to)))
+            }
+        }
+        d.agent.set(plan.agent);
+        d.asks.set(plan.asks);
+        d.may.set(plan.may);
+        d.tried.set(false);
+        *d.times.borrow_mut() = Some(t);
+        app.set_plan_job(plan.job.as_str().into());
+        app.set_plan_once(once.into());
+        app.set_plan_time("".into());
+        app.set_plan_from(hours.0.into());
+        app.set_plan_to(hours.1.into());
+        app.set_plan_runs(model(plan.runs.iter().rev().take(RUNS).map(|r| told(r, now)).collect()));
+        let mut all: Vec<AgentRow> = self.agents().borrow().all.iter().map(super::agents::row).collect();
+        if plan.agent == 0 {
+            all.insert(0, AgentRow { name: "starfall".into(), look: -1, ..AgentRow::default() })
+        }
+        app.set_plan_agents(model(all));
+        *d.was.borrow_mut() = Some(plan);
+        self.refresh_plan();
+        app.set_page(Page::Plan)
+    }
+    fn change_plan(&self, how: impl FnOnce(&PlanDraft)) {
+        how(&self.plans.draft);
+        self.refresh_plan()
+    }
+    fn change_times(&self, how: impl FnOnce(&mut Times)) {
+        if let Some(t) = &mut *self.plans.draft.times.borrow_mut() {
+            how(t)
+        }
+        self.refresh_plan()
+    }
+    /// The draft as a plan, or what is missing.
+    fn plan_draft(&self) -> Result<Plan, String> {
+        let (d, app) = (&self.plans.draft, &self.app);
+        let (was, times) = (d.was.borrow().clone(), d.times.borrow().clone());
+        let (Some(was), Some(t)) = (was, times) else { return Err(String::new()) };
+        let job = app.get_plan_job().trim().to_string();
+        if job.is_empty() {
+            return Err("Say what it should do.".into());
+        }
+        let when = when(&t, &app.get_plan_once(), &app.get_plan_from(), &app.get_plan_to())?;
+        Ok(Plan { agent: d.agent.get(), job, when, asks: d.asks.get(), may: d.may.get(), ..was })
+    }
+    fn plan_changed(&self) -> bool {
+        let was = self.plans.draft.was.borrow().clone();
+        match (self.plan_draft(), was) {
+            (Ok(new), Some(was)) => new != was,
+            // Not whole yet. A new one with nothing in it is nothing to lose.
+            (Err(_), Some(was)) => was.id != 0 || !self.app.get_plan_job().trim().is_empty(),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_missing_is_said() {
+        let t = Times { kind: 1, day: 1, days: Days::WORK, at: vec![], each: 15 };
+        let is = |t: &Times, once: &str| when(t, once, "9", "17:00").map(|w| w.to_string());
+        assert!(is(&t, "").unwrap_err().starts_with("Add a time"));
+        assert_eq!(is(&Times { at: vec![570], ..t.clone() }, "").unwrap(), "weekdays 09:30");
+        assert_eq!(is(&Times { kind: 2, ..t.clone() }, "").unwrap(), "weekdays every 15m 09:00-17:00");
+        assert_eq!(is(&Times { kind: 0, ..t.clone() }, "9:30").unwrap(), "1970-01-02 09:30");
+        assert!(is(&Times { kind: 0, ..t.clone() }, "soon").unwrap_err().starts_with("Write"));
+        assert_eq!(is(&Times { days: Days(0), ..t }, "").unwrap_err(), "Choose a day.");
+    }
+    #[test]
+    fn a_run_is_told_by_what_it_said() {
+        let run = |how, said: &str| told(&Run { slot: Wall(570), how, said: said.into() }, Wall(600));
+        let done = run(How::Done, "Two new orders.\nBoth answered.");
+        assert_eq!((done.words.as_str(), done.note.as_str()), ("Two new orders.", "Today 09:30 · Done"));
+        assert_eq!(run(How::Skipped, "Nobody answered").note, "Today 09:30 · Not started");
+    }
 }
