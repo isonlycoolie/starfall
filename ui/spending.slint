@@ -1,0 +1,54 @@
+import { Motion, Theme } from "theme.slint";
+import { Choice, Field, Icon, IconButton, Icons, Switch, TextButton, Words } from "parts.slint";
+import { Card, Lit, Row, Rule, Tile, Title, Wide } from "cards.slint";
+import { Dropdown, Item } from "dropdown.slint";
+import { Kinds } from "apart.slint";
+import { Doll } from "doll.slint";
+
+// What agents may pay in a day, and what they did.
+export struct Purse {
+    on: bool,
+    currency: int,
+    most: string,
+    today: string,
+    // From 0 to 1.
+    share: float,
+}
+
+// An app or a website they may pay in.
+export struct SpendApp {
+    name: string,
+    // A place in Kinds.icons.
+    kind: int,
+    note: string,
+    // Where no price can be seen: 0 asks, then ever more times a day.
+    unseen: int,
+}
+
+export struct PaidRow { place: string, note: string, price: string }
+
+component Entry inherits Lit {
+    in property <SpendApp> one;
+    callback clicked;
+    height: 60px;
+    lit: touch.has-hover;
+    accessible-role: button;
+    accessible-label: root.one.name;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Tile { icon: Kinds.icons[root.one.kind]; over: touch.has-hover; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Words { text: root.one.name; overflow: elide; }
+            Words { text: root.one.note; color: Theme.faint; font-size: Theme.small; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.next; width: 16px; height: 16px; tint: Theme.faint; } }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
