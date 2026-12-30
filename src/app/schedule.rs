@@ -145,6 +145,60 @@ impl Home {
         let in_use = self.busy() || self.is_listening() || self.is_writing() || fills_in || goes_on;
         !in_use && page != Page::Hello
     }
+    pub fn watch_clock(&self) {
+        let p = &self.plans;
+        if p.looked.get().is_some_and(|t| t.elapsed() < LOOK) {
+            return;
+        }
+        p.looked.set(Some(Instant::now()));
+        self.app.set_plans_wake(schedule::wakes());
+        if p.kept.get().is_none() && !Schedule::is_there() {
+            return;
+        }
+        if p.turn.borrow().is_some() {
+            return self.watch_turn();
+        }
+        let look = self.plans().borrow_mut().book.look(schedule::now());
+        if !look.missed.is_empty() {
+            self.save_plans();
+        }
+        if let Some(due) = look.due.first().filter(|_| self.is_free() && !alarm::is_locked()) {
+            self.announce(*due)
+        }
+    }
+    fn watch_turn(&self) {
+        if !self.is_free() || alarm::is_locked() {
+            // It is still due, and is said again when there is time.
+            return self.end_turn();
+        }
+        let state = self.plans.turn.borrow().as_ref().map(|t| (t.asks, t.since));
+        match state {
+            Some((_, None)) if !self.is_telling() => self.offer_turn(),
+            Some((true, Some(since))) if since.elapsed() > ASKED => self.skip_turn("Nobody answered"),
+            Some((false, Some(since))) if since.elapsed() > SAID => self.begin_turn(),
+            _ => {}
+        }
+    }
+    /// Who is about to begin, for the bubble.
+    pub fn turn_of(&self) -> Option<(String, i32)> {
+        let turn = self.plans.turn.borrow();
+        turn.as_ref().map(|t| (t.who.name.clone(), if t.due_to_agent(self) { t.who.look as i32 } else { -1 }))
+    }
+    pub fn has_turn(&self) -> bool {
+        self.plans.turn.borrow().is_some()
+    }
+
+    /// First it says who and what, then come the answers.
+    fn announce(&self, due: Due) {
+        let Some(plan) = self.plans().borrow().book.get(due.id).cloned() else { return };
+        let who = self.face_of(plan.agent);
+        let words = format!("{} is about to start. {}", who.name, title(&plan.job));
+        *self.plans.turn.borrow_mut() = Some(Turn { due, asks: plan.asks, who, since: None });
+        self.bubble.set_box(false);
+        self.refresh_bubble();
+        self.appear();
+        self.tell_step(&words)
+    }
 }
 
 #[cfg(test)]
