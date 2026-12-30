@@ -24,6 +24,9 @@ src/
   voice     listens, finds speech and turns it into words, on the computer
   app       the windows, the settings and the falling star
   machine   everything that differs between Windows and macOS
+crates/
+  schedule  when an agent works by itself: due, taken, missed
+  spending  what agents may pay, in any currency
 ui/         the interface, in Slint
 scripts/    building, packaging, the voice download and trial runs
 ```
@@ -72,6 +75,19 @@ With Head start turned on in Settings, opening and scrolling may begin before th
 ## Parallel work
 
 The AI can start another worker for a separate job with `also`. Each worker has its own window and its own conversation. They share one pointer, so they take turns using it.
+
+## By itself
+
+An agent can have times at which it starts without being asked. `crates/schedule` decides what is due and knows nothing of windows, systems or the AI. `src/app/schedule.rs` looks at it once a second, tells the person who is about to begin, and hands over the job.
+
+- The system has one alarm, for the next time only. It is set again whenever the schedule is saved. It starts starfall with `--wake`, which opens no window.
+- A time is written down as taken before the work begins, so nothing is done twice if the computer goes off in the middle.
+- What was missed is not made up for, except the last one if it is not too late.
+- After three failures in a row it rests.
+
+## Spending
+
+`crates/spending` has one question to answer: may this button be pressed, here, at this price? Agents cannot spend until the person turns it on. Then there is a limit for each day, apps and websites with limits of their own, and rough rates to count other currencies, always a little against the agent. A payment is written down before the press.
 
 ## Consent
 
