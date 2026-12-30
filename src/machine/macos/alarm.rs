@@ -7,8 +7,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
 const NAME: &str = "app.starfall.alarm";
-/// The one that runs looks at the clock itself.
-const START: &str = r#"/usr/bin/pgrep -xq starfall || /usr/bin/open -g "$0" --args "$1""#;
+/// The one that runs looks at the clock itself. When the person signs in it is asked too, for a Mac that was off when
+/// the time came, and does nothing while that time is still ahead.
+const START: &str =
+    r#"[ "$(/bin/date +%Y%m%d%H%M)" -lt "$2" ] || /usr/bin/pgrep -xq starfall || /usr/bin/open -g "$0" --args "$1""#;
 
 extern "C" {
     fn getuid() -> u32;
@@ -20,15 +22,18 @@ fn launchctl(words: &[&str]) -> Result<()> {
     said.status.success().then_some(()).ok_or_else(why)
 }
 
-fn agent(app: &str, [_, month, day, hour, minute]: [i64; 5]) -> String {
+fn agent(app: &str, [year, month, day, hour, minute]: [i64; 5]) -> String {
     let plain = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let words = ["/bin/sh", "-c", START, app, crate::machine::WAKE].map(|w| format!("<string>{}</string>", plain(w)));
+    let due = format!("{year:04}{month:02}{day:02}{hour:02}{minute:02}");
+    let words =
+        ["/bin/sh", "-c", START, app, crate::machine::WAKE, &due].map(|w| format!("<string>{}</string>", plain(w)));
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>{NAME}</string>
 <key>ProgramArguments</key><array>{}</array>
+<key>RunAtLoad</key><true/>
 <key>StartCalendarInterval</key><dict>
 <key>Month</key><integer>{month}</integer><key>Day</key><integer>{day}</integer>
 <key>Hour</key><integer>{hour}</integer><key>Minute</key><integer>{minute}</integer>
