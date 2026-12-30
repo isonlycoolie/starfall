@@ -1,8 +1,9 @@
 //! What agents may pay: the page with the limits, and the small window for one app.
-use super::apart::kind;
+use super::apart::{kind, WEB};
 use super::home::{on_window, Home};
 use super::{Item, Page, PaidRow, Purse, SpendApp};
 use crate::brain::{Kind, Trouble};
+use crate::crew::site_of;
 use crate::schedule::{self, Wall};
 use crate::spending::{self, limit, App, Money, Paid, Spending, CURRENCIES};
 use slint::{ModelRc, VecModel};
@@ -13,6 +14,14 @@ const UNSEEN: [u32; 3] = [0, 5, 20];
 const LATELY: usize = 8;
 const DAY: i64 = 24 * 60;
 
+/// A place in Kinds.icons. A website is one, whatever its name.
+fn icon(name: &str) -> i32 {
+    if site_of(name) == name {
+        WEB
+    } else {
+        kind(name)
+    }
+}
 fn plain(cents: u64) -> String {
     Money::new(cents, "").to_string().trim().into()
 }
@@ -112,7 +121,7 @@ impl Home {
         });
         let one = |a: &App| SpendApp {
             name: a.name.as_str().into(),
-            kind: kind(&a.name),
+            kind: icon(&a.name),
             note: note(&s, a, now.day()).into(),
             ..SpendApp::default()
         };
@@ -129,7 +138,7 @@ impl Home {
         let Some(a) = s.apps.iter().find(|a| a.name == name) else { return };
         self.app.set_spend_one(SpendApp {
             name: name.into(),
-            kind: kind(name),
+            kind: icon(name),
             unseen: UNSEEN.iter().rposition(|n| *n <= a.unseen).unwrap_or(0) as i32,
             note: format!("Same as for all, {}", Money::new(s.cap, &s.currency)).into(),
         })
@@ -156,6 +165,7 @@ mod tests {
         assert_eq!(note(&s, &a, 1), "Up to $5 a day · $2.50 today");
         let row = paid(&s.paid[0], Wall(DAY + 600));
         assert_eq!((row.note.as_str(), row.price.as_str()), ("Buyer · today 09:30", "$2.50"));
+        assert!(icon("shop.com") == WEB && icon("Steam") != WEB);
         assert_eq!(plain(123_456), "1,234.56");
     }
 }

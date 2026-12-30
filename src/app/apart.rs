@@ -14,7 +14,7 @@ const OFTEN: [&str; 3] = ["1Password", "Banking", "Photos"];
 
 /// How it is drawn: a place in `Kinds.icons` of apart.slint, and words that names of the kind have in them.
 const APP: i32 = 0;
-const WEB: i32 = 1;
+pub const WEB: i32 = 1;
 const KINDS: [(i32, &[&str]); 8] = [
     (2, &["password", "bitwarden", "lastpass", "keepass", "keychain", "authenticator"]),
     (3, &["bank", "pay", "wallet", "money"]),
