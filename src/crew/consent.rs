@@ -1,5 +1,6 @@
 //! What sends, pays or deletes waits for the person's yes, unless they asked for exactly that. The AI is told to ask by
 //! itself; this holds even when it does not.
+use super::role::Role;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -7,6 +8,8 @@ pub(super) enum Risk {
     Pay,
     Delete,
     Send,
+    /// Working at a set time, without the person.
+    Plan,
 }
 use Risk::*;
 
@@ -17,6 +20,7 @@ impl Risk {
             Pay => &["Don't pay", "Pay"],
             Delete => &["Keep it", "Delete it"],
             Send => &["Don't send", "Send it"],
+            Plan => &["Not now", "Set it"],
         }
     }
     /// A reply that is nothing but this agrees to exactly that.
@@ -25,6 +29,7 @@ impl Risk {
             Pay => &["pay", "pay it", "pay now", "buy it"],
             Delete => &["delete", "delete it", "delete them"],
             Send => &["send", "send it", "send them", "post it", "publish it"],
+            Plan => &["set it", "set it up"],
         }
     }
 }
@@ -83,6 +88,8 @@ fn means(risk: Risk) -> &'static [&'static str] {
         Pay => &["pay", "buy", "purchase", "order", "book", "subscribe", "donate", "transfer"],
         Delete => &["delete", "erase", "discard", "uninstall", "remove", "wipe", "trash", "empty"],
         Send => &["send", "post", "publish", "submit", "reply", "forward", "tweet"],
+        // Only a yes to exactly that.
+        Plan => &[],
     }
 }
 
@@ -158,12 +165,29 @@ pub(super) struct Consent {
     asked: Vec<Risk>,
     /// Every single thing that goes out or away needs a yes of its own.
     strict: bool,
+    /// The agent whose job it is, also for its helpers. It has a limit for what it pays.
+    pub agent: Option<String>,
+    /// It works at a set time, and nobody may be there.
+    pub alone: bool,
+    /// What the person allowed for good, for this one plan.
+    stands: Vec<Risk>,
+    /// The time and the job they were asked about.
+    pub waits: String,
 }
 
 impl Consent {
     /// A new job: what was agreed to before counts no more.
     pub fn begin(&mut self, job: &str, strict: bool) {
         *self = Consent { said: words(job), strict, ..Default::default() }
+    }
+    /// One of the person's agents does this job.
+    pub fn works_as(&mut self, role: &Role) {
+        self.agent = Some(role.called().into());
+        if let Some(may) = role.alone {
+            // Then the switches of the plan count, and not how it was put.
+            (self.alone, self.strict) = (true, true);
+            self.stands = [(Send, may.send), (Delete, may.delete)].iter().filter(|r| r.1).map(|r| r.0).collect()
+        }
     }
     /// They said more.
     pub fn hear(&mut self, more: &str) {
@@ -191,10 +215,12 @@ impl Consent {
     }
     /// Money needs a yes of its own every time, however the job was put.
     pub fn allows(&self, risk: Risk) -> bool {
-        self.granted.contains(&risk) || (risk != Pay && !self.strict && asked_for(&self.said, risk))
+        self.stands.contains(&risk)
+            || self.granted.contains(&risk)
+            || (risk != Pay && !self.strict && asked_for(&self.said, risk))
     }
     pub fn used(&mut self, risk: Risk) {
-        if risk == Pay || self.strict {
+        if matches!(risk, Pay | Plan) || self.strict {
             self.granted.remove(&risk);
         }
     }
@@ -261,7 +287,7 @@ mod tests {
     }
     #[test]
     fn the_buttons_say_yes_or_no_to_exactly_that() {
-        for risk in [Pay, Delete, Send] {
+        for risk in [Pay, Delete, Send, Plan] {
             for (yes, answer) in risk.answers().iter().enumerate() {
                 let mut c = Consent::default();
                 c.begin("look after my things", true);
@@ -289,6 +315,17 @@ mod tests {
         let mut c = job("send it");
         c.begin("write another one", false);
         assert!(!c.allows(Send));
+    }
+    #[test]
+    fn alone_it_may_only_what_its_plan_allows() {
+        let mut c = job("send the report and delete the old one");
+        let alone = Some(crate::schedule::May { send: true, delete: false });
+        c.works_as(&Role { alone, ..Role::default() });
+        assert!(c.allows(Send) && !c.allows(Delete) && !c.allows(Pay) && !c.allows(Plan));
+        c.used(Send);
+        assert!(c.allows(Send));
+        c.begin("the next job", false);
+        assert!(!c.allows(Send) && !c.alone);
     }
     #[test]
     fn a_strict_agent_asks_before_each_one() {

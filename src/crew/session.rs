@@ -66,7 +66,10 @@ impl Session {
             self.worker.reply(text);
             None
         } else {
-            self.team.consent.lock().unwrap().begin(text, role.is_some_and(|r| r.asks));
+            let mut consent = self.team.consent.lock().unwrap();
+            consent.begin(text, role.is_some_and(|r| r.asks));
+            role.into_iter().for_each(|r| consent.works_as(r));
+            drop(consent);
             self.worker.new_job(text);
             self.worker.directly(text)
         };

@@ -1,5 +1,7 @@
 //! One of the person's own agents at work: how it works, what it learned about them, and where it stopped last time.
 use super::{action::Action, team::Event, worker::Worker};
+use crate::schedule::May;
+use crate::spending;
 
 /// So many lines are kept. Every job pays for them.
 const MOST: usize = 20;
@@ -13,8 +15,14 @@ const CLEAR: &str = "If they could mean two things that lead to different work, 
 const SHOW: &str =
     "Before anything goes out to other people, also with Enter in a chat, ask them, with the words that will go out.\n";
 
+const PRICE: &str =
+    "Right before a press that pays, write price \"49.90 USD\" with all it will cost, as the window shows it.\n";
+const UNPAID: &str = "You cannot pay for anything: the person has not turned that on. If the job needs it, get everything ready up to there and say so in done.\n";
+const ALONE: &str = "It is the time the person set for this job, and nobody may be there. Go by what they wrote. Ask only if it cannot go on without them.\n";
+
 #[derive(Clone, Default, Debug)]
 pub struct Role {
+    /// Empty for starfall itself, when it works at a set time.
     pub name: String,
     /// How it works, in a few lines.
     pub how: String,
@@ -26,6 +34,8 @@ pub struct Role {
     pub notes: Vec<String>,
     /// Where it stopped last time. Empty to begin anew.
     pub last: String,
+    /// It works at a set time, and may do this without a yes.
+    pub alone: Option<May>,
 }
 
 /// Nothing of this kind is ever kept, whatever the AI thinks of it.
@@ -42,17 +52,29 @@ fn is_private(line: &str) -> bool {
 }
 
 impl Role {
+    pub fn called(&self) -> &str {
+        if self.name.is_empty() {
+            "starfall"
+        } else {
+            &self.name
+        }
+    }
     pub fn kept(&self) -> Vec<String> {
         self.notes.iter().filter(|n| !n.is_empty()).cloned().collect()
     }
     /// Where it stopped is no part of who it is.
     fn is(&self, other: &Role) -> bool {
-        let who = |r: &Role| (r.name.clone(), r.how.clone(), r.places.clone(), r.asks, r.kept());
+        let who = |r: &Role| (r.name.clone(), r.how.clone(), r.places.clone(), r.asks, r.alone, r.kept());
         who(self) == who(other)
     }
     pub(super) fn told(&self) -> String {
-        let mut text =
-            format!("\nYOU WORK AS {}, one of the person's own agents. All the rules still hold.\n", self.name);
+        let itself = self.name.is_empty();
+        let mut text = match itself {
+            true => "\n".into(),
+            false => {
+                format!("\nYOU WORK AS {}, one of the person's own agents. All the rules still hold.\n", self.name)
+            }
+        };
         let mut part = |title: &str, body: &str| {
             if !body.trim().is_empty() {
                 text += &format!("{title}{}\n", body.trim())
@@ -60,13 +82,14 @@ impl Role {
         };
         part("HOW YOU WORK\n", &self.how);
         part("You work in these, and elsewhere only if the job needs it: ", &self.places);
-        part("", CLEAR);
-        part("", if self.asks { SHOW } else { "" });
+        part("", if self.alone.is_some() { ALONE } else { CLEAR });
+        part("", if self.alone.map_or(self.asks, |may| !may.send) { SHOW } else { "" });
+        part("", if spending::now().on { PRICE } else { UNPAID });
         let notes = self.notes.iter().enumerate().filter(|(_, n)| !n.is_empty());
         let notes: Vec<String> = notes.map(|(i, n)| format!("{}. {n}", i + 1)).collect();
         part("WHAT YOU LEARNED ABOUT THEM\n", &notes.join("\n"));
         part("LAST TIME. Go on from there if this belongs to it\n", &self.last);
-        text + LEARN
+        text + if itself { "" } else { LEARN }
     }
     /// Keeps a line, or changes the one with this number; without words it is forgotten.
     pub(super) fn learn(&mut self, at: Option<usize>, line: &str) -> Result<(), String> {
