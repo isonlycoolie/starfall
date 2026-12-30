@@ -86,3 +86,45 @@ impl Worker {
         (self.team.tell)(Event::Step { worker: self.id, line: String::new(), words: words.into() })
     }
 
+    /// Where it is on the screen, and whether it is words in a text.
+    fn areas(&mut self, on: &Part) -> Result<(Vec<Rect>, bool), String> {
+        let t = match on {
+            Part::Whole => return Ok((vec![frame(self.window)], false)),
+            Part::Box(a, b) => {
+                let (a, b) = (self.place(a)?, self.place(b)?);
+                let r = Rect { left: a.x.min(b.x), top: a.y.min(b.y), right: a.x.max(b.x), bottom: a.y.max(b.y) };
+                return Ok((vec![r], false));
+            }
+            Part::Of(t) => t,
+        };
+        // Words that no control is called by stand in a text, or are one.
+        if let Target::Name(words) = t {
+            // It may have come to this window a moment ago, and not have read it yet.
+            if self.eye.latest().is_none_or(|r| r.window != self.window) {
+                self.eye.since(self.window, self.acted);
+            }
+            if !self.shows(words) {
+                let lines = self.holding(words).map(|c| c.el.place_of(words)).unwrap_or_default();
+                if !lines.is_empty() {
+                    return Ok((lines, true));
+                }
+                let r = self.eye.latest().filter(|r| r.window == self.window);
+                let found = r.and_then(|r| r.controls.iter().find(|c| c.name.contains(words)).cloned());
+                if let Some(r) = found.and_then(|c| c.rect_now()) {
+                    return Ok((vec![r], true));
+                }
+            }
+        }
+        match self.aim(t)? {
+            Aim::Point(p) => {
+                let (left, top) = (p.x - SPOT, p.y - SPOT);
+                Ok((vec![Rect { left, top, right: p.x + SPOT, bottom: p.y + SPOT }], false))
+            }
+            Aim::Control(c) => {
+                // It may have to be scrolled to first.
+                let _ = c.place();
+                Ok((vec![c.rect_now().ok_or("it has no place on the screen")?], false))
+            }
+        }
+    }
+
