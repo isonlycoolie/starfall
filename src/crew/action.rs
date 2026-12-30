@@ -1,6 +1,7 @@
 //! The words the AI acts with.
 use crate::schedule::When;
 use serde_json::Deserializer;
+use starfall_marks::{Colour, How};
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Target {
@@ -19,6 +20,16 @@ pub enum Part {
     Of(Target),
     /// Two corners.
     Box(Target, Target),
+}
+
+/// Something pointed out to the person, on their screen.
+#[derive(Debug, PartialEq, Clone)]
+pub struct Mark {
+    pub on: Part,
+    pub how: Option<How>,
+    pub colour: Option<Colour>,
+    /// What they are told about it.
+    pub words: String,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -72,6 +83,16 @@ pub enum Action {
     Price(String),
     /// To do this job at that time, without being asked again.
     Schedule(When, String),
+    /// All that is scheduled, for the AI to read.
+    Schedules,
+    /// The one with this number is not wanted any more.
+    Unschedule(u64),
+    /// An agent at work by itself looks at the same thing once more then.
+    Again(When),
+    /// None takes all marks away.
+    Show(Option<Mark>),
+    /// The person does the next step, and this is what it is.
+    Yours(String),
     Join,
     /// And the answers they may press.
     Ask(String, Vec<String>),
@@ -135,6 +156,31 @@ fn ask(s: &str) -> Action {
     }
     Action::Ask(whole(s), vec![])
 }
+
+/// T or two corners, then in any order how, which colour and "words".
+fn show(rest: &str) -> Result<Action, String> {
+    let (first, mut more) = target(rest)?;
+    let mut on = Part::Of(first);
+    if let Part::Of(corner @ (Target::At(..) | Target::Seen(..))) = &on {
+        let (next, after) = more.split_once(' ').unwrap_or((more, ""));
+        if let Ok(other) = point(next) {
+            (on, more) = (Part::Box(corner.clone(), other), after)
+        }
+    }
+    let mut mark = Mark { on, how: None, colour: None, words: String::new() };
+    while !more.trim().is_empty() {
+        if let Some((words, after)) = quoted(more) {
+            (mark.words, more) = (words, after);
+            continue;
+        }
+        let (word, after) = more.trim().split_once(' ').unwrap_or((more.trim(), ""));
+        mark.how = word.parse().ok().or(mark.how);
+        mark.colour = word.parse().ok().or(mark.colour);
+        more = after
+    }
+    Ok(Action::Show(Some(mark)))
+}
+
 const SCHEDULE: &str =
     "schedule needs a time and a job, such as schedule \"weekdays 09:00\" \"Read the new orders and answer them\"";
 const MOST_ANSWERS: usize = 3;
@@ -322,6 +368,22 @@ impl Action {
                 let [when, job] = &all[..] else { return Err(SCHEDULE.into()) };
                 Action::Schedule(when.parse()?, job.trim().into())
             }
+            "schedules" if rest.trim().is_empty() => Action::Schedules,
+            "unschedule" => {
+                let id = rest.trim().trim_matches(['"', '#']).parse();
+                Action::Unschedule(
+                    id.map_err(|_| "unschedule needs the number that schedules gave, such as unschedule 3")?,
+                )
+            }
+            "again" if rest.trim_start().starts_with('"') => Action::Again(text(rest).parse()?),
+            "show" if rest.trim() == "off" => Action::Show(None),
+            "show" if rest.trim_start().starts_with(|c: char| c == '"' || c == '@' || c.is_ascii_digit()) => {
+                show(rest)?
+            }
+            "your" if rest.trim_start().starts_with("turn") => {
+                let words = quoted(&rest.trim_start()[4..]).ok_or("your turn needs what they are to do, in quotes")?.0;
+                Action::Yours(words)
+            }
             "join" => Action::Join,
             "ask" => ask(rest),
             "done" => Action::Done(whole(rest)),
@@ -331,7 +393,7 @@ impl Action {
     /// Does it end the AI's turn?
     pub fn ends_turn(&self) -> bool {
         use Action::*;
-        matches!(self, Find(_) | Read(..) | Look | See(_) | Watch(_) | Join | Ask(..) | Done(_))
+        matches!(self, Find(_) | Read(..) | Look | See(_) | Watch(_) | Join | Schedules | Yours(_) | Ask(..) | Done(_))
     }
 }
 
@@ -363,6 +425,29 @@ mod tests {
         assert!(Action::read(r#"schedule "soon" "Read the orders""#).is_err());
         assert_eq!(Action::read("schedule it for later"), Ok(None));
         assert_eq!(Action::read("remember to save it"), Ok(None));
+    }
+    #[test]
+    fn schedules_are_read_and_cancelled_by_number() {
+        assert_eq!(read("schedules"), Schedules);
+        assert_eq!(read("unschedule 3"), Unschedule(3));
+        assert!(Action::read("unschedule the first").is_err());
+        assert_eq!(read(r#"again "2026-12-31 14:30""#), Again("2026-12-31 14:30".parse().unwrap()));
+        assert_eq!(Action::read("again and again"), Ok(None));
+    }
+    #[test]
+    fn a_mark_is_on_something_and_may_say_more() {
+        let mark = |on, how, colour, words: &str| Show(Some(Mark { on, how, colour, words: words.into() }));
+        let save = Part::Of(Name("Save".into()));
+        assert_eq!(read(r#"show "Save""#), mark(save.clone(), None, None, ""));
+        assert_eq!(
+            read(r#"show "Save" circle red "This keeps it""#),
+            mark(save, Some(How::Circle), Some(Colour::Red), "This keeps it")
+        );
+        assert_eq!(read("show 10,20 90,60 arrow"), mark(Part::Box(At(10, 20), At(90, 60)), Some(How::Arrow), None, ""));
+        assert_eq!(read(r#"show 7 "Here""#), mark(Part::Of(Id(7)), None, None, "Here"));
+        assert_eq!(read("show off"), Show(None));
+        assert_eq!(read(r#"your turn "Press Save""#), Yours("Press Save".into()));
+        assert_eq!(Action::read("show them how it goes"), Ok(None));
     }
     #[test]
     fn seeing_takes_a_part_a_box_or_nothing() {
