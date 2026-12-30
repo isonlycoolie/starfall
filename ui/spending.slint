@@ -189,3 +189,68 @@ export component SpendingPage inherits Rectangle {
         }
     }
 }
+
+// The rules of one app, in a small window over the page.
+export component SpendOne inherits Rectangle {
+    in property <SpendApp> one;
+    in property <string> currency;
+    in-out property <string> most;
+    callback set-most(string);
+    callback set-unseen(int);
+    callback remove;
+    callback done;
+    property <bool> here;
+    background: root.here ? Theme.veil : transparent;
+    animate background { duration: Motion.quick; }
+    Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    TouchArea { clicked => { root.done(); } }
+    Rectangle {
+        width: 400px;
+        height: inner.preferred-height;
+        y: (parent.height - self.height) / 2 + (root.here ? 0px : 8px);
+        opacity: root.here ? 1 : 0;
+        animate y, opacity { duration: Motion.smooth; easing: Motion.ease; }
+        background: Theme.menu;
+        border-radius: 18px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: Theme.shade;
+        TouchArea { }
+        inner := VerticalLayout {
+            padding: 18px;
+            padding-bottom: 14px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { alignment: center; Tile { icon: Kinds.icons[root.one.kind]; } }
+                Words { text: root.one.name; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.close; label: "Close"; clicked => { root.done(); } } }
+            }
+            Rectangle { height: 18px; }
+            Words { text: "Limit a day, in " + root.currency; font-size: 13px; font-weight: 500; }
+            Rectangle { height: 6px; }
+            Field {
+                hint: root.one.note;
+                text <=> root.most;
+                changed-by-hand(words) => { root.set-most(words); }
+                accepted => { root.done(); }
+            }
+            Rectangle { height: 18px; }
+            Words { text: "When no price is shown"; font-size: 13px; font-weight: 500; }
+            Rectangle { height: 6px; }
+            HorizontalLayout {
+                alignment: start;
+                Choice { options: ["Ask me", "5 a day", "20 a day"]; chosen: root.one.unseen; choose(i) => { root.set-unseen(i); } }
+            }
+            Rectangle { height: 7px; }
+            Words { text: root.one.unseen == 0 ? "They wait for your yes." : "They go on by themselves that often. It is not in your limit."; color: Theme.faint; font-size: Theme.small; wrap: word-wrap; }
+            Rectangle { height: 18px; }
+            HorizontalLayout {
+                TextButton { text: "Remove"; clicked => { root.remove(); } }
+                Rectangle { horizontal-stretch: 1; }
+                TextButton { text: "Done"; strong: true; clicked => { root.done(); } }
+            }
+        }
+    }
+}
