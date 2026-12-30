@@ -12,6 +12,7 @@ use super::over::Over;
 use super::own_key::OwnKey;
 use super::past::Before;
 use super::permissions::are_missing;
+use super::schedule::Plans;
 use super::settings::{Settings, PLANS};
 use super::shape::give_to;
 use super::star::Star;
@@ -22,7 +23,8 @@ use crate::brain::{program, Kind, Trouble};
 use crate::crew::{Outcome, Question, Report};
 use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
-use crate::machine::{own_window as window, replace, shortcut};
+use crate::machine::{own_window as window, replace, shortcut, WAKE};
+use crate::schedule::How;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -79,6 +81,7 @@ pub(super) struct Home {
     pub before: Before,
     pub aparts: Aparts,
     pub draft: Draft,
+    pub plans: Plans,
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
@@ -137,11 +140,13 @@ pub(super) fn on_window(act: impl FnOnce(&Rc<Home>) + Send + 'static) {
 
 /// One starfall at a time, and with a window on every computer.
 pub fn start() {
-    if window::is_open_already(std::env::args().any(|a| a == replace::AGAIN)) {
+    let told = |word: &str| std::env::args().any(|a| a == word);
+    // The one that runs looks at the clock itself, and nobody asked for its window.
+    if told(WAKE) && window::is_running() || window::is_open_already(told(replace::AGAIN)) {
         return;
     }
     drawing::prepare();
-    match run() {
+    match run(!told(WAKE)) {
         Ok(()) => drawing::works(),
         Err(e) => {
             eprintln!("starfall could not open its window: {e}");
@@ -152,7 +157,8 @@ pub fn start() {
     }
 }
 
-fn run() -> Result<(), slint::PlatformError> {
+/// `shown`: somebody wants to see it.
+fn run(shown: bool) -> Result<(), slint::PlatformError> {
     use_real_pixels();
     let program = std::env::current_exe();
     let (app, bubble, tray, settings) = (App::new()?, Bubble::new()?, Tray::new()?, Settings::load());
@@ -186,6 +192,7 @@ fn run() -> Result<(), slint::PlatformError> {
         before: Default::default(),
         aparts: Default::default(),
         draft: Default::default(),
+        plans: Default::default(),
         own_key: Default::default(),
         listening,
         updating: Default::default(),
@@ -226,6 +233,8 @@ fn run() -> Result<(), slint::PlatformError> {
     home.connect_updates();
     home.connect_helping();
     home.connect_agents();
+    home.connect_schedule();
+    home.connect_spending();
     home.connect_listening();
     home.refresh_settings();
     home.show_faces();
@@ -257,7 +266,11 @@ fn run() -> Result<(), slint::PlatformError> {
             window::answer_opened()
         })
     });
-    home.open();
+    if shown {
+        home.open()
+    } else {
+        home.keep_still()
+    }
     let ended = slint::run_event_loop_until_quit();
     home.end_past();
     // Last of all, so that only one of us is there.
@@ -327,6 +340,7 @@ impl Home {
     pub fn begin_anew(&self) {
         self.said.clear();
         self.before.open.set(0);
+        self.leave_plan_run();
         self.paused.set(false);
         self.asks.take();
         self.answered.take();
@@ -345,7 +359,9 @@ impl Home {
     fn back(&self) {
         match self.app.get_page() {
             Page::Agent => self.leave_form(|h| h.app.set_page(Page::Agents)),
-            Page::Apart => self.app.set_page(Page::Settings),
+            Page::Apart | Page::Spending => self.app.set_page(Page::Settings),
+            Page::Plan => self.leave_form(|h| h.app.set_page(Page::Schedule)),
+            Page::Schedule => self.app.set_page(self.plans.from.take().unwrap_or(Page::Settings)),
             Page::Agents => self.app.set_page(self.agents_from.take().unwrap_or(Page::Home)),
             Page::Settings => self.app.invoke_leave_settings(),
             _ => self.app.set_page(Page::Home),
@@ -357,8 +373,10 @@ impl Home {
     }
     /// It is not kept open behind the person's back: what was written there is saved or given up by now.
     fn leave_agent_page(&self) {
-        if self.app.get_page() == Page::Agent {
-            self.app.set_page(Page::Agents)
+        match self.app.get_page() {
+            Page::Agent => self.app.set_page(Page::Agents),
+            Page::Plan => self.app.set_page(Page::Schedule),
+            _ => {}
         }
     }
     /// The person may have asked their computer to keep still. Without a graphics card everything that moves costs a lot.
@@ -550,6 +568,7 @@ impl Home {
         self.forget_early();
         // The step it was on is where the next time begins.
         self.agent_ended(&self.asking.borrow(), &format!("(stopped before the end) {}", self.aim.borrow()));
+        self.plan_ended(How::Stopped, "");
         self.paused.set(true);
         self.set_step("");
         if self.window_open() {
@@ -605,6 +624,10 @@ impl Home {
                 self.set_step("I'll remember that");
                 self.agent_learned(line, notes)
             }
+            News::Scheduled(when, job) => {
+                self.set_step("It is set");
+                self.set_plan(when, &job)
+            }
             News::Aside(of, words) if now == Some(of) => self.set_step(&words),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI");
@@ -642,6 +665,12 @@ impl Home {
             Outcome::Stopped | Outcome::Failed(_) => format!("(stopped before the end) {}", self.aim.borrow()),
         };
         let kept = self.agent_ended(&self.asking.borrow(), &said);
+        match &outcome {
+            Outcome::Done(x) => self.plan_ended(How::Done, x),
+            Outcome::Asks(q) => self.plan_ended(How::Asks, &q.text),
+            Outcome::Failed(t) => self.plan_ended(How::Failed, &t.sentence()),
+            Outcome::Stopped => self.plan_ended(How::Stopped, ""),
+        }
         let (text, asks) = match outcome {
             Outcome::Done(x) => (x, None),
             Outcome::Asks(q) => (q.text.clone(), Some(q)),
@@ -750,13 +779,14 @@ impl Home {
         self.make_bubble();
         self.keep_beating();
         // They took the window up again from the taskbar.
-        if self.pod.there.get() && self.window_open() {
+        if self.pod.there.get() && self.window_open() && !self.has_turn() {
             self.put_away()
         }
         let w = self.app.window();
         if w.is_visible() && w.scale_factor() != self.scale.get() && self.pod.dragged.get().is_none() {
             self.fit(false)
         }
+        self.watch_clock();
         self.look_from_time_to_time();
         self.refresh_permissions();
         self.follow_drag()
