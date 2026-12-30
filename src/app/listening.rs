@@ -206,7 +206,7 @@ impl Home {
         }
     }
     /// They have begun to write in the small box.
-    fn is_writing(&self) -> bool {
+    pub fn is_writing(&self) -> bool {
         self.bubble.get_box() && !self.bubble.get_words().is_empty()
     }
 
