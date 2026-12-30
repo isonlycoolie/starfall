@@ -29,6 +29,10 @@ fn voice() -> HSTRING {
     HSTRING::from(format!("{} answers", bell()))
 }
 
+/// One of us runs, and looks at the clock itself.
+pub fn is_running() -> bool {
+    unsafe { OpenEventW(EVENT_MODIFY_STATE, false, &bell()).map(|bell| CloseHandle(bell)).is_ok() }
+}
 /// Is it open already? Then that one comes forward, and this one is not needed. `follows`: the one before is ending.
 pub fn is_open_already(follows: bool) -> bool {
     unsafe {
