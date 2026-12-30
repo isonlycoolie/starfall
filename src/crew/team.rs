@@ -1,10 +1,11 @@
 //! What the workers of one conversation share.
 use super::consent::Consent;
+use super::teach::Shown;
 use super::worker::Worker;
 use crate::brain::{Kind, Pool, Trouble};
 use crate::hand::{person, Hand};
 use crate::machine::desktop::{Program, Window};
-use crate::schedule::When;
+use crate::schedule::{Wall, When};
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -23,6 +24,12 @@ pub enum Event {
     Plan { worker: usize, done: usize, total: usize, now: String },
     /// The person agreed that this is done at that time.
     Scheduled { when: When, job: String },
+    /// And that this one is not done any more.
+    Unscheduled { id: u64 },
+    /// An agent at work by itself wants to look again then.
+    Again { at: Wall },
+    /// A mark on the screen, or none any more.
+    Show(Option<Shown>),
     /// An agent keeps, changes or forgets a line about the person; and all it knows now.
     Learned { line: String, notes: Vec<String> },
 }
