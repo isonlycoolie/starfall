@@ -128,3 +128,62 @@ impl Worker {
         }
     }
 
+    /// They do the next step themselves. Ends when something came of it, and says what the AI has to know.
+    pub(super) fn their_turn(&mut self, what: &str) -> String {
+        // Taking the hand once is what makes starfall notice theirs.
+        let _ = self.hand();
+        self.release();
+        self.say(what);
+        let look = |w: &mut Worker| w.eye.since(w.window, Instant::now()).map(|r| seen(&r)).unwrap_or_default();
+        let (before, was, start, mut acted) = (look(self), front(), Instant::now(), false);
+        let did = loop {
+            if person::stopped() || start.elapsed() > PATIENCE {
+                break false;
+            }
+            acted |= person::pressed_within(200);
+            nap(80);
+            if person::active_within(RESTS) {
+                continue;
+            }
+            // An aid such as voice control presses without their hand, so what is new counts as well as a press.
+            let now = if acted { look(self) } else { self.eye.latest().map_or(before, |r| seen(&r)) };
+            let wrote = acted && now.1 != before.1 && !person::active_within(WRITTEN);
+            let f = front();
+            if (f != 0 && f != was) || !exists(self.window) || now.0 != before.0 || wrote {
+                break true;
+            }
+            // Nothing yet: the program may take its time.
+            nap(320)
+        };
+        self.unmark();
+        let f = front();
+        if did && f != 0 && f != self.window && !self.team.theirs.lock().unwrap().contains(&f) {
+            self.window = f;
+            self.team.claim(f, self.id)
+        }
+        match did {
+            true => "THEY DID SOMETHING. See below if it was right: go on, or show it again in other words.\n".into(),
+            false if person::stopped() => String::new(),
+            false => "THEY DID NOTHING for 3 minutes. Ask if they want to go on.\n".into(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn there_is_time_to_read_but_never_too_long() {
+        assert_eq!(reading("Here"), 1800);
+        assert!(reading("This is where you choose the paper") > 2500);
+        assert_eq!(reading(&"word ".repeat(200)), 9000);
+    }
+    #[test]
+    fn what_is_out_of_the_window_is_not_marked() {
+        let rect = |left, top, right, bottom| Rect { left, top, right, bottom };
+        let window = rect(0, 0, 100, 100);
+        assert_eq!(common(&rect(50, 50, 150, 80), &window), Some(rect(50, 50, 100, 80)));
+        assert_eq!(common(&rect(120, 50, 150, 80), &window), None);
+    }
+}
