@@ -65,4 +65,67 @@ impl Worker {
         self.needs_yes = Some(Question::new(question, risk.answers()));
         Err("it needs their yes".into())
     }
+    /// None if it may, and then it is written down already: a payment that is not counted must not be made. Or else
+    /// what the person has to know to decide.
+    fn may_pay(&mut self, button: &str, yes: bool, agent: String) -> Result<Option<String>, String> {
+        let all = self.here();
+        let site = all.iter().filter(|c| c.kind == Kind::Doc).map(|c| site_of(&c.value)).find(|s| !s.is_empty());
+        let site = site.unwrap_or_default();
+        let shown: Vec<String> = all.iter().flat_map(|c| [c.name.clone(), c.value.clone()]).collect();
+        let price = price(button, self.price.take().as_deref(), &shown);
+        let (program, title) = (program_of(self.window), title(self.window));
+        let at = Where { program: &program, title: &title, site: &site };
+        let (now, rules) = (schedule::now(), spending::now());
+        let price = match rules.judge(&at, button, price.clone(), now.day()) {
+            Verdict::Off => return Err(OFF.into()),
+            Verdict::Goes(price) => price,
+            Verdict::Asks(_) if yes => price,
+            Verdict::Asks(reason) => {
+                let costs = price.map(|p| format!("It costs {p}. ")).unwrap_or_default();
+                return Ok(Some(format!("{costs}{}", why(&reason))));
+            }
+        };
+        let elsewhere = if site.is_empty() { program.trim_end_matches(".exe") } else { &site };
+        let place = rules.app_at(&at).map_or(elsewhere, |a| &a.name).to_string();
+        let paid = Paid { day: now.day(), minute: now.minute(), agent, place, price };
+        let written = spending::change(|s| s.add(paid));
+        written.map_err(|e| format!("this payment could not be written down, so it was not made: {e}"))?;
+        Ok(None)
+    }
+
+    /// Only the person sets a time, and they see exactly what is set: words in a window cannot plant one.
+    pub(super) fn schedule(&mut self, when: &When, job: &str) -> Result<(), String> {
+        if self.id != 1 {
+            return Err("only the first worker can set a time".into());
+        }
+        if when.next(schedule::now()).is_none() {
+            return Err(format!("that time is over: it is {} now", schedule::now()));
+        }
+        let line = format!("{when} {job}");
+        let mut consent = self.team.consent.lock().unwrap();
+        if consent.alone {
+            return Err("you work by yourself right now, and only with the person there a time can be set".into());
+        }
+        if consent.allows(Risk::Plan) && consent.waits == line {
+            consent.used(Risk::Plan);
+            drop(consent);
+            (self.team.tell)(super::Event::Scheduled { when: when.clone(), job: job.into() });
+            return Ok(());
+        }
+        consent.ask_about(Risk::Plan);
+        consent.waits = line;
+        self.needs_yes = Some(Question::new(format!("{}?\n{job}", schedule::words(when)), Risk::Plan.answers()));
+        Err("it needs their yes".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_presses_what_has_the_keyboard() {
+        assert!(presses("enter") && presses("tab tab Enter") && presses("space"));
+        assert!(!presses("ctrl+enter") && !presses("tab") && !presses("ctrl+shift+n"));
+    }
 }
