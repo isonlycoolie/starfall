@@ -96,3 +96,91 @@ impl Reader {
             _ => {}
         }
     }
+    fn start(&mut self, tag: Tag) {
+        match tag {
+            Tag::Paragraph => self.paragraph(),
+            Tag::Heading { .. } => {
+                self.end();
+                self.now.kind = Kind::Title;
+                self.now.styled = "**".into()
+            }
+            Tag::CodeBlock(_) => {
+                self.end();
+                self.now.kind = Kind::Code
+            }
+            Tag::List(first) => {
+                self.paragraph();
+                self.lists.push(first)
+            }
+            Tag::Item => {
+                self.end();
+                self.now.mark = match self.lists.last_mut() {
+                    Some(Some(n)) => {
+                        *n += 1;
+                        format!("{}.", *n - 1)
+                    }
+                    _ => "•".into(),
+                }
+            }
+            Tag::Strong => self.mark("**"),
+            Tag::Emphasis => self.mark("*"),
+            Tag::Link { dest_url, .. } => {
+                self.address = dest_url.to_string();
+                if self.is_link() {
+                    self.mark("[")
+                }
+            }
+            Tag::Table(_) => self.head.clear(),
+            Tag::TableHead => self.in_head = true,
+            Tag::TableRow => {
+                self.end();
+                (self.now.mark, self.cell) = ("•".into(), 0)
+            }
+            Tag::TableCell if self.in_head => self.head.push(String::new()),
+            // "EURUSD: Price 1.0608, Score 6"
+            Tag::TableCell if self.cell == 0 => self.mark("**"),
+            Tag::TableCell => {
+                let name = self.head.get(self.cell).filter(|n| !n.trim().is_empty()).cloned();
+                let first = if self.cell == 1 { ": " } else { ", " };
+                self.say(first);
+                if let Some(name) = name {
+                    self.say(&format!("{} ", name.trim()))
+                }
+            }
+            _ => {}
+        }
+    }
+    fn stop(&mut self, tag: TagEnd) {
+        match tag {
+            TagEnd::Paragraph | TagEnd::Item | TagEnd::CodeBlock | TagEnd::TableRow => self.end(),
+            TagEnd::Heading(_) => {
+                self.now.styled = format!("{}**", self.now.styled.trim_end());
+                self.end()
+            }
+            TagEnd::List(_) => {
+                self.lists.pop();
+                self.end()
+            }
+            TagEnd::Strong => self.mark("**"),
+            TagEnd::Emphasis => self.mark("*"),
+            TagEnd::Link if self.is_link() => {
+                let end = format!("](<{}>)", self.address);
+                self.mark(&end)
+            }
+            TagEnd::TableHead => self.in_head = false,
+            TagEnd::TableCell => {
+                if !self.in_head && self.cell == 0 {
+                    self.mark("**")
+                }
+                self.cell += 1
+            }
+            _ => {}
+        }
+    }
+    /// Only pages are opened from an answer, never files or programs.
+    fn is_link(&self) -> bool {
+        let a = &self.address;
+        (a.starts_with("https://") || a.starts_with("http://")) && !a.contains(['<', '>', '\n', ' '])
+    }
+}
+
