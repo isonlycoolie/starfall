@@ -239,6 +239,83 @@ impl Home {
             _ => false,
         }
     }
+    fn refresh_plan(&self) {
+        let (d, app, now) = (&self.plans.draft, &self.app, schedule::now());
+        let Some(t) = d.times.borrow().clone() else { return };
+        let chosen = |name: String, on: bool| Chosen { name: name.into(), on };
+        let days = if t.kind == 0 {
+            let today = now.day();
+            let mut all: Vec<Chosen> =
+                (today..today + AHEAD).map(|day| chosen(day_name(day, today), day == t.day)).collect();
+            if !(today..today + AHEAD).contains(&t.day) {
+                let at = Wall(t.day * DAY).near(now);
+                all.push(chosen(at.rsplit_once(' ').map_or(at.clone(), |a| schedule::capital(a.0)), true))
+            }
+            all
+        } else {
+            WEEK.iter().map(|(i, name)| chosen(name.to_string(), t.days.has(*i))).collect()
+        };
+        app.set_plan_days(model(days));
+        app.set_plan_times(model(t.at.iter().map(|m| SharedString::from(clock(*m))).collect()));
+        app.set_plan_every(model(EACH.iter().map(|(m, n)| chosen(n.to_string(), *m == t.each)).collect()));
+        let old = d.was.borrow().as_ref().is_some_and(|p| p.id != 0);
+        let changed = self.plan_changed();
+        let (says, wrong) = match self.plan_draft() {
+            Err(why) if d.tried.get() => (why, true),
+            Err(_) => (String::new(), false),
+            Ok(p) => match p.when.next(now) {
+                Some(next) => (format!("Starts {}", next.near(now)), false),
+                None => ("That time is over.".into(), true),
+            },
+        };
+        let may = d.may.get();
+        app.set_plan_form(PlanForm {
+            old,
+            agent: d.agent.get() as i32,
+            kind: t.kind,
+            asks: d.asks.get(),
+            send: may.send,
+            erase: may.delete,
+            says: says.into(),
+            wrong,
+            changed,
+        })
+    }
+    /// False if something is missing. Then they are told what.
+    fn save_plan(&self) -> bool {
+        self.plans.draft.tried.set(true);
+        self.refresh_plan();
+        let now = schedule::now();
+        let Ok(mut plan) = self.plan_draft() else { return false };
+        if plan.when.next(now).is_none() {
+            return false;
+        }
+        let mut plans = self.plans().borrow_mut();
+        // It may have worked meanwhile, and its new times begin now.
+        (plan.until, plan.on, plan.again) = (now, true, None);
+        match plans.book.get_mut(plan.id) {
+            Some(there) => *there = Plan { runs: std::mem::take(&mut there.runs), ..plan },
+            None => {
+                plans.book.add(plan);
+            }
+        }
+        drop(plans);
+        self.save_plans()
+    }
+    /// Goes on to something else, once it is clear what becomes of the draft.
+    pub fn leave_plan(&self, then: impl FnOnce(&Home) + Clone + 'static) {
+        if self.app.get_page() != Page::Plan || !self.plan_changed() {
+            return then(self);
+        }
+        let also = then.clone();
+        let keep: Act = Box::new(move |h| {
+            if h.save_plan() {
+                also(h)
+            }
+        });
+        let answers = [("Don't save", Box::new(move |h: &std::rc::Rc<Home>| then(h)) as Act), ("Save", keep)];
+        self.question("Save this schedule?", "Otherwise it stays as it was.", answers)
+    }
 }
 
 #[cfg(test)]
