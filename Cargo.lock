@@ -4538,9 +4538,25 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "starfall-schedule",
+ "starfall-spending",
  "starfall-watch",
  "ureq",
  "windows",
+]
+
+[[package]]
+name = "starfall-schedule"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "starfall-spending"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
