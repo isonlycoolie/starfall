@@ -11,6 +11,7 @@ mod gone;
 mod high;
 mod hold;
 mod kept;
+mod later;
 mod long;
 mod pace;
 mod pay;
@@ -19,6 +20,7 @@ mod prove;
 mod role;
 mod see;
 mod session;
+mod teach;
 mod team;
 mod track;
 mod wait;
@@ -33,6 +35,7 @@ pub use high::allow_admin;
 pub use kept::{keep_out, site_of};
 pub use role::Role;
 pub use session::Session;
+pub use teach::Shown;
 pub use team::{Event, Mail, Outcome, Question, Report};
 
 /// What the AI is told about the bridge. No program is named in it.

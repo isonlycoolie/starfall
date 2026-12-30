@@ -10,7 +10,12 @@ use std::time::{Duration, Instant};
 
 impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
+        if !matches!(a, Action::Show(Some(_)) | Action::Pause(_) | Action::Wait(..) | Action::Expect(..)) {
+            // What it was about may not be there any more.
+            self.unmark()
+        }
         match a {
+            Action::Show(None) => return Ok(()),
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
             Action::Wait(words, _) | Action::Gone(words, _) if !worth_waiting_for(words) => {
                 return Err(
@@ -129,6 +134,7 @@ impl Worker {
                 }
                 risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
             }
+            Action::Show(Some(mark)) => self.show(mark)?,
             Action::Set(t, text) => {
                 let c = self.control(t)?;
                 self.typed.last = text.trim().to_lowercase();
