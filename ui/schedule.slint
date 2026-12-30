@@ -196,3 +196,95 @@ component Time inherits Frame {
         changed has-focus => { if !self.has-focus { root.accepted(); } }
     }
 }
+
+export component PlanPage inherits Rectangle {
+    in property <PlanForm> form;
+    in property <[AgentRow]> agents;
+    in-out property <string> job;
+    in-out property <string> once;
+    in-out property <string> time;
+    in-out property <string> from;
+    in-out property <string> to;
+    in property <[Chosen]> days;
+    in property <[Chosen]> every;
+    in property <[string]> times;
+    in property <[RunRow]> runs;
+    callback written;
+    callback set-agent(int);
+    callback set-kind(int);
+    callback set-day(int);
+    callback set-every(int);
+    callback add-time(string);
+    callback remove-time(int);
+    callback set-asks(bool);
+    callback set-send(bool);
+    callback set-erase(bool);
+    callback run;
+    callback delete;
+    callback cancel;
+    callback save;
+
+    page := Wide {
+        y: 0;
+        height: parent.height - 57px;
+        HorizontalLayout {
+            spacing: 14px;
+            Words { text: root.form.old ? "Schedule" : "New schedule"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; horizontal-stretch: 1; vertical-alignment: center; }
+            if root.form.old: VerticalLayout { alignment: center; TextButton { icon: Icons.play; text: "Run now"; clicked => { root.run(); } } }
+            if !root.form.old: Rectangle { width: 0px; height: 34px; }
+        }
+        VerticalLayout {
+            spacing: 18px;
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: "Who"; }
+                FlexboxLayout {
+                    spacing: 6px;
+                    flex-wrap: wrap;
+                    alignment: start;
+                    for a in root.agents: Option {
+                        height: 42px;
+                        border-radius: 21px;
+                        background: self.has-hover ? Theme.card : transparent;
+                        chosen: root.form.agent == a.id;
+                        label: a.name;
+                        clicked => { root.set-agent(a.id); }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 15px;
+                            spacing: 9px;
+                            VerticalLayout {
+                                alignment: center;
+                                if a.look >= 0: Head { look: a.look; still: root.form.agent != a.id; }
+                                if a.look < 0: Orb { width: 26px; height: 26px; mark: 12px; }
+                            }
+                            Words { text: a.name; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: "What to do"; }
+                Frame {
+                    height: max(84px, job.wanted + 20px);
+                    has-focus: job.has-focus;
+                    job := Field {
+                        x: 13px;
+                        y: 10px;
+                        width: parent.width - 18px;
+                        height: parent.height - 20px;
+                        lines: 10;
+                        airy: 1.24;
+                        breaks: true;
+                        font-size: 14px;
+                        label: "What to do";
+                        hint: "Read the new orders on WhatsApp and put them in my sheet.";
+                        text <=> root.job;
+                        written => { if self.has-focus { root.written(); } }
+                    }
+                }
+            }
+        }
+    }
+}
