@@ -1,4 +1,5 @@
 //! What was asked before, in the window: by day, searched, opened again, deleted with a way back.
+use super::answer::parts_of;
 use super::home::{on_window, Home};
 use super::over::Act;
 use super::{Message, Page, Past as Row};
@@ -157,6 +158,7 @@ impl Home {
         let line = |s: &Said| Message {
             mine: s.mine,
             text: s.text.as_str().into(),
+            parts: if s.mine { Default::default() } else { parts_of(&s.text) },
             note: s.note.as_str().into(),
             who: s.who.as_str().into(),
             look: s.look as i32,

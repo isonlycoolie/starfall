@@ -2,7 +2,10 @@
 use super::{Element, Reader};
 use crate::feed::{middle, span, Control};
 use crate::machine::desktop::{frame, pid, Window};
-use crate::machine::system::ax::Ax;
+use crate::machine::system::{
+    ax::{area, Ax},
+    Rect,
+};
 use crate::machine::until;
 use objc2_application_services::{AXValue, AXValueType};
 use objc2_core_foundation::{CFNumber, CFRange};
@@ -38,6 +41,15 @@ impl Reader {
 }
 
 impl Element {
+    /// Where these words stand on the screen. Empty if nobody can say.
+    pub fn place_of(&self, words: &str) -> Vec<Rect> {
+        let text = self.0.text("AXValue");
+        let Ok(part) = span(&text, words, None) else { return vec![] };
+        let mut range = CFRange { location: part.start as isize, length: part.len() as isize };
+        let range = unsafe { AXValue::new(AXValueType::CFRange, NonNull::from(&mut range).cast()) };
+        let shown = range.and_then(|r| self.0.ask_about("AXBoundsForRange", &r)).and_then(|v| area(&v));
+        shown.filter(|r| !r.is_empty()).into_iter().collect()
+    }
     /// Marks these words, or all from the first to the last.
     pub fn select(&self, from: &str, to: Option<&str>) -> Result<(), String> {
         // Counted in the text as the program holds it, whatever its line ends are.

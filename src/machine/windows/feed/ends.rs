@@ -2,12 +2,15 @@
 use super::{element::plain, Element, Reader};
 use crate::feed::{middle, span, Control};
 use crate::machine::desktop::{frame, hwnd, Window};
-use crate::machine::{high, until};
+use crate::machine::{high, until, Rect};
 use windows::core::BSTR;
+use windows::Win32::System::Ole::{SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetUBound};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 
 const MOST_STEPS: usize = 40;
+/// So many lines of a text are marked at most, four numbers each.
+const LINES: i32 = 40;
 
 /// How a thing scrolls up and down, if it does.
 fn scrolls(el: &IUIAutomationElement) -> Option<IUIAutomationScrollPattern> {
@@ -101,7 +104,44 @@ unsafe fn exactly(all: &IUIAutomationTextRange, words: &str) -> windows::core::R
     Err(windows::Win32::Foundation::E_FAIL.into())
 }
 
+/// A part for every line of it that can be seen now.
+unsafe fn lines(part: &IUIAutomationTextRange) -> windows::core::Result<Vec<Rect>> {
+    let array = part.GetBoundingRectangles()?;
+    if array.is_null() {
+        return Ok(vec![]);
+    }
+    let one = |i: i32| {
+        let mut x = 0f64;
+        let _ = SafeArrayGetElement(array, &i, &mut x as *mut _ as *mut _);
+        x.round() as i32
+    };
+    let last = SafeArrayGetUBound(array, 1).unwrap_or(-1).min(LINES * 4 - 1);
+    let all: Vec<i32> = (0..=last).map(one).collect();
+    let _ = SafeArrayDestroy(array);
+    let rect = |r: &[i32]| Rect { left: r[0], top: r[1], right: r[0] + r[2], bottom: r[1] + r[3] };
+    Ok(all.chunks_exact(4).filter(|r| r[2] > 0 && r[3] > 0).map(rect).collect())
+}
+
 impl Element {
+    /// Where these words stand on the screen, line by line, after bringing them into view. Empty if nobody can say.
+    pub fn place_of(&self, words: &str) -> Vec<Rect> {
+        if matches!(self, Element::Far(_)) {
+            return vec![];
+        }
+        let found = self.whole().and_then(|all| unsafe {
+            let part = exactly(&all, words)?;
+            let mut shown = lines(&part)?;
+            if shown.is_empty() {
+                part.ScrollIntoView(true)?;
+                until(800, || {
+                    shown = lines(&part).unwrap_or_default();
+                    !shown.is_empty()
+                });
+            }
+            Ok(shown)
+        });
+        found.unwrap_or_default()
+    }
     /// Marks these words, or all from the first to the last.
     pub fn select(&self, from: &str, to: Option<&str>) -> Result<(), String> {
         let el = match self {
@@ -174,12 +214,14 @@ mod tests {
             c.is_some()
         });
         let el = &c.as_ref().expect("the text is a control").el;
+        let shown = el.place_of("line 3.");
         let marked = el.select("line 7.", Some("line 9."));
         let twice = el.select("This is", None);
         let none = el.select("line 99", None);
         let down = reader.scroll_to(w, c.as_ref(), 100.0);
         let up = reader.scroll_to(w, c.as_ref(), 0.0);
         close();
+        assert!(shown.len() == 1 && shown[0].left >= 40 && shown[0].right <= 360, "{shown:?}");
         assert_eq!(marked, Ok(()));
         assert!(twice.unwrap_err().contains("more than once") && none.unwrap_err().contains("not in the text"));
         assert!(down && up, "down {down}, up {up}");

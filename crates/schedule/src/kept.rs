@@ -4,8 +4,9 @@ use crate::plan::{How, May, Plan, Run};
 use crate::wall::Wall;
 use serde_json::{json, Value};
 
-const HOW: [(How, &str); 7] = [
+const HOW: [(How, &str); 8] = [
     (How::Begun, "begun"),
+    (How::Cut, "cut"),
     (How::Done, "done"),
     (How::Asks, "asks"),
     (How::Failed, "failed"),
@@ -21,7 +22,7 @@ impl Book {
             json!({
                 "id": p.id, "agent": p.agent, "job": p.job, "when": p.when.to_string(), "on": p.on, "asks": p.asks,
                 "send": p.may.send, "delete": p.may.delete, "until": p.until.0,
-                "again": p.again.map(|t| t.0), "runs": p.runs.iter().map(run).collect::<Vec<_>>(),
+                "again": p.again.map(|t| t.0), "looks": p.looks, "runs": p.runs.iter().map(run).collect::<Vec<_>>(),
             })
         };
         self.all.iter().map(one).collect()
@@ -45,6 +46,8 @@ fn plan(v: &Value) -> Option<Plan> {
         may: May { send: v["send"] == true, delete: v["delete"] == true },
         until: Wall(v["until"].as_i64()?),
         again: v["again"].as_i64().map(Wall),
+        looks: v["looks"].as_u64().map_or(0, |n| n.min(u8::MAX.into()) as u8),
+        waited: None,
         runs: v["runs"].as_array().into_iter().flatten().filter_map(run).collect(),
     })
 }
