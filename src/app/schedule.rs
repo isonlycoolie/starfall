@@ -1,14 +1,15 @@
 //! Agents that begin by themselves: a look at the clock, a word to the person, and then the work.
 use super::home::{on_window, Home, Run as Who};
-use super::plan::PlanDraft;
-use super::{Line, Message, Page, PlanRow, Telling};
+use super::over::Act;
+use super::{Hand, Line, Message, Page, PlanRow, Rights, Telling};
 use crate::brain::{Kind, Trouble};
 use crate::feed::cut;
 use crate::hand::person;
 use crate::history::title;
 use crate::machine::alarm;
-use crate::schedule::{self, Due, How, May, Plan, Schedule, Wall, When};
+use crate::schedule::{self, Due, How, May, Plan, Schedule, Wall, When, GUARD};
 use slint::{ModelRc, VecModel};
+use starfall_answer::plain;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
@@ -24,8 +25,11 @@ const LATER: i64 = 30;
 pub const NOT_NOW: &str = "You said not now";
 /// More of a name does not fit beside the answers.
 const NAME: usize = 14;
-/// What is kept of an answer.
+/// What is kept of an answer, and what a row shows of it.
 const LETTERS: usize = 300;
+const SHOWN: usize = 140;
+/// While one works, the system is asked again and again to look after it a little later.
+const AFTER_IT: Duration = Duration::from_secs(GUARD as u64 * 60 / 2);
 
 /// One that is about to begin. The person sees it and can say no.
 struct Turn {
@@ -46,34 +50,67 @@ pub struct Plans {
     running: Cell<u64>,
     /// Nobody has said anything to it since it began.
     alone: Cell<bool>,
-    pub draft: PlanDraft,
+    /// It goes on after everything went off, so it may have done some of it already.
+    cut: Cell<bool>,
+    guarded: Cell<Option<Instant>>,
+    /// Those whose time has come while something else is being done.
+    waiting: RefCell<Vec<u64>>,
+    /// What was set or cancelled in this job, for the person to read.
+    changed: RefCell<Vec<String>>,
+    /// Whose works are open.
+    shown: Cell<u64>,
     /// Where one came from.
     pub from: Cell<Option<Page>>,
+    pub works_from: Cell<Option<Page>>,
 }
 
 /// How the last run went, if that is worth a word. True if it needs the person.
-pub fn went(p: &Plan, now: Wall) -> Option<(String, bool)> {
+fn went(p: &Plan, now: Wall) -> Option<(String, bool)> {
     let last = p.runs.last()?;
     let at = last.slot.near(now);
+    let with = |how: String| if last.said.is_empty() { how } else { format!("{how}: {}", cut(&last.said, SHOWN)) };
     Some(match last.how {
         _ if p.only_fails() && !p.on => ("Rests, it failed 3 times".into(), true),
-        How::Asks => (format!("Needs your answer, {at}"), true),
-        How::Failed => (format!("Failed {at}"), true),
+        How::Asks => (with(format!("Needs your answer, {at}")), true),
+        How::Failed => (with(format!("Failed {at}")), true),
         How::Missed => (format!("Missed {at}"), false),
+        How::Cut if p.again.is_some() => ("Goes on in a moment".into(), false),
+        How::Cut => (format!("Did not finish {at}, the computer went off"), !matches!(p.when, When::Every { .. })),
+        How::Begun => ("Working now".into(), false),
         _ => return None,
     })
 }
-/// What needs the person stands alone: beside the times it would be cut off.
-fn note(p: &Plan, now: Wall) -> (String, bool) {
+/// What needs the person stands alone: beside the times it would be too long.
+fn note(p: &Plan, now: Wall, waits: bool) -> (String, bool) {
+    if waits {
+        return ("Starts when the work before it is finished".into(), false);
+    }
     let when = schedule::words(&p.when);
-    let next = p.next(now).filter(|_| p.on && !matches!(p.when, When::Once(_)));
+    let next = p.next(now).filter(|n| p.on && p.when != When::Once(*n));
     let more = match (went(p, now), next) {
         (Some((went, true)), _) => return (went, true),
+        (Some((went, _)), _) if p.runs.last().is_some_and(|r| r.how == How::Begun) => went,
         (_, Some(next)) => format!("next {}", next.near(now)),
         (Some((went, _)), _) => went,
         _ => return (when, false),
     };
     (format!("{when} · {more}"), false)
+}
+/// One line for all that somebody does: what needs the person, or else when they work next.
+fn sum(plans: &[&Plan], now: Wall) -> (String, bool) {
+    let state = |how: How| plans.iter().any(|p| p.runs.last().is_some_and(|r| r.how == how));
+    if state(How::Begun) {
+        return ("Working now".into(), false);
+    }
+    let bad = plans.iter().filter_map(|p| went(p, now)).find(|w| w.1);
+    if let Some((words, _)) = bad {
+        return (words.split(": ").next().unwrap_or_default().into(), true);
+    }
+    match plans.iter().filter_map(|p| p.next(now)).min() {
+        Some(next) => (format!("Next {}", next.near(now)), false),
+        None if plans.iter().any(|p| p.on) => ("Nothing ahead".into(), false),
+        None => ("Switched off".into(), false),
+    }
 }
 
 impl Home {
@@ -81,7 +118,9 @@ impl Home {
         self.plans.kept.get_or_init(|| RefCell::new(Schedule::load()))
     }
     pub fn save_plans(&self) -> bool {
+        self.plans().borrow_mut().book.forget_what_is_over();
         let saved = self.plans().borrow().save();
+        self.plans.guarded.set(Some(Instant::now()));
         self.show_plans();
         if let Err(e) = &saved {
             self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
@@ -103,19 +142,59 @@ impl Home {
                 h.save_plans();
             })
         });
-        self.connect_plan();
-        // Another copy of starfall may have been put in the place of the one the alarm knows.
+        app.on_open_works(|id| on_window(move |h| h.open_works(id as u64)));
+        app.on_tell_hand(|| on_window(|h| h.tell_hand()));
+        app.on_forget_plan(|id| {
+            on_window(move |h| {
+                let job = h.plans().borrow().book.get(id as u64).map(|p| title(&p.job));
+                let Some(job) = job else { return };
+                let gone: Act = Box::new(move |h| {
+                    h.forget_plan(id as u64);
+                });
+                h.question("Delete this schedule?", &job, [("Keep it", Box::new(|_| {})), ("Delete", gone)])
+            })
+        });
+        app.on_allow_works(|r: Rights| {
+            on_window(move |h| {
+                let (whose, may) = (h.plans.shown.get(), May { send: r.send, delete: r.erase });
+                for p in h.plans().borrow_mut().book.all.iter_mut().filter(|p| p.agent == whose) {
+                    (p.asks, p.may) = (r.asks, may)
+                }
+                h.save_plans();
+            })
+        });
+        // Another copy of starfall may have been put in the place of the one the alarm knows. And whatever was at work
+        // when everything went off goes on.
         if Schedule::is_there() {
+            self.plans().borrow_mut().book.recover(schedule::now());
             self.save_plans();
         }
     }
     pub fn open_schedule(&self) {
         let from = self.app.get_page();
         self.leave_form(move |h| {
-            h.plans.from.set(Some(if from == Page::Agent { Page::Agents } else { from }));
+            h.plans.from.set(Some(from));
             h.show_plans();
             h.app.set_page(Page::Schedule)
         })
+    }
+    /// All that one of them does by itself.
+    fn open_works(&self, agent: u64) {
+        let from = self.app.get_page();
+        self.leave_form(move |h| {
+            h.plans.works_from.set(Some(if from == Page::Agent { Page::Agents } else { Page::Schedule }));
+            h.plans.shown.set(agent);
+            h.show_plans();
+            h.app.set_page(Page::Works)
+        })
+    }
+    /// Times are set and changed in the conversation.
+    fn tell_hand(&self) {
+        let whose = self.app.get_page() == Page::Works;
+        if whose && !self.busy() {
+            self.start_over();
+            self.choose_agent(self.plans.shown.get())
+        }
     }
     pub fn face_of(&self, agent: u64) -> Who {
         let found = if agent == 0 { None } else { self.agents().borrow().get(agent).cloned() };
