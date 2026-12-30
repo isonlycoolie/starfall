@@ -199,6 +199,69 @@ impl Home {
         self.appear();
         self.tell_step(&words)
     }
+    pub fn offer_turn(&self) {
+        let mut turn = self.plans.turn.borrow_mut();
+        let Some(t) = turn.as_mut() else { return };
+        t.since.get_or_insert_with(Instant::now);
+        let name = cut(&t.who.name, NAME);
+        let (text, answers) = if t.asks {
+            (format!("Shall {name} start?"), ["Not now", "Start"])
+        } else {
+            (format!("{name} starts in a moment"), ["Later", "Start now"])
+        };
+        drop(turn);
+        let answers = super::agents::strings(&answers.map(String::from));
+        self.tell(Line { kind: Telling::Asks, text: text.into(), answers, leaves: true, ..Line::default() })
+    }
+    pub fn answer_turn(&self, i: usize) {
+        let asks = self.plans.turn.borrow().as_ref().is_some_and(|t| t.asks);
+        match (i, asks) {
+            (0, true) => self.skip_turn(NOT_NOW),
+            (0, false) => {
+                if let Some(t) = self.plans.turn.take() {
+                    let to = Wall(schedule::now().0 + LATER);
+                    self.plans().borrow_mut().book.later(t.due, to);
+                    self.save_plans();
+                }
+                self.end_turn()
+            }
+            _ => self.begin_turn(),
+        }
+    }
+    pub fn skip_turn(&self, why: &str) {
+        if let Some(t) = self.plans.turn.take() {
+            let mut plans = self.plans().borrow_mut();
+            plans.book.skip(t.due);
+            if let Some(p) = plans.book.get_mut(t.due.id) {
+                p.ended(How::Skipped, why);
+            }
+            drop(plans);
+            self.save_plans();
+        }
+        self.end_turn()
+    }
+    /// The bubble goes back to what it was.
+    fn end_turn(&self) {
+        self.plans.turn.take();
+        if self.busy() || self.paused.get() || self.is_listening() || self.asks.borrow().is_some() {
+            self.show_bubble()
+        } else if !self.is_writing() {
+            self.put_away()
+        }
+    }
+    fn begin_turn(&self) {
+        let Some(t) = self.plans.turn.take() else { return };
+        if !self.plans().borrow_mut().book.take(t.due) {
+            return self.end_turn();
+        }
+        self.run_plan(t.due.id)
+    }
+}
+
+impl Turn {
+    fn due_to_agent(&self, h: &Home) -> bool {
+        h.plans().borrow().book.get(self.due.id).is_some_and(|p| p.agent != 0)
+    }
 }
 
 #[cfg(test)]
