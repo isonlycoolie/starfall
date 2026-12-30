@@ -48,11 +48,48 @@ impl Schedule {
     }
     /// Written down, and the alarm set for what comes next.
     pub fn save(&self) -> Result<()> {
-        let file = FILE.file().filter(|_| !self.closed).ok_or(ErrorKind::PermissionDenied)?;
-        FILE.write(&file, &self.book.to_json())?;
+        self.write_down()?;
         wake_at(self.book.alarm(now()));
         Ok(())
     }
+    /// Only written down: nothing about the times changed.
+    pub fn write_down(&self) -> Result<()> {
+        let file = FILE.file().filter(|_| !self.closed).ok_or(ErrorKind::PermissionDenied)?;
+        FILE.write(&file, &self.book.to_json())
+    }
+}
+
+/// What the AI reads when it asks for the schedules: one line each, with the number it takes to cancel it.
+static LISTED: Mutex<Vec<(u64, String)>> = Mutex::new(vec![]);
+
+pub fn listed() -> Vec<(u64, String)> {
+    LISTED.lock().unwrap().clone()
+}
+/// `who`: the name of the agent of each.
+pub fn list(book: &Book, now: Wall, who: impl Fn(u64) -> String) {
+    *LISTED.lock().unwrap() = book.all.iter().map(|p| (p.id, line(p, now, &who(p.agent)))).collect()
+}
+fn line(p: &Plan, now: Wall, who: &str) -> String {
+    let next = match p.next(now) {
+        Some(at) => format!("next {}", at.near(now)),
+        None if p.on => "over".into(),
+        None => "switched off".into(),
+    };
+    let last = p.runs.last().map(|r| {
+        let how = match r.how {
+            How::Begun => "at work now",
+            How::Cut => "cut off when the computer went off",
+            How::Done => "done",
+            How::Asks => "waits for their answer",
+            How::Failed => "failed",
+            How::Skipped => "they said not now",
+            How::Stopped => "they stopped it",
+            How::Missed => "missed, the computer was off or locked",
+        };
+        let said = if r.said.is_empty() { String::new() } else { format!(": {}", r.said) };
+        format!("; last {} {how}{said}", r.slot.near(now))
+    });
+    format!("{who}, {}, {next}, {:?}{}", p.when.words(), p.job, last.unwrap_or_default())
 }
 
 /// False if the system did not take the alarm: then starfall has to stay open.
@@ -83,4 +120,19 @@ fn wake_at(at: Option<Wall>) {
             Err(e) => eprintln!("starfall could not set its alarm: {e}"),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ai_reads_a_line_for_each() {
+        let now = Wall::new(2027, 1, 1, 600).unwrap();
+        let mut plan = Plan::new(2, "Read the orders", "daily 09:00".parse().unwrap(), now);
+        assert_eq!(line(&plan, now, "Nia"), "Nia, Every day at 09:00, next tomorrow 09:00, \"Read the orders\"");
+        plan.runs.push(Run { slot: Wall(now.0 - 60), how: How::Asks, said: "Which sheet?".into() });
+        plan.on = false;
+        assert!(line(&plan, now, "Nia").ends_with("; last today 09:00 waits for their answer: Which sheet?"));
+    }
 }
