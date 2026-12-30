@@ -28,7 +28,8 @@ starfall has not reached version 1.0. Fixes are made in the newest version only.
 
 ## How starfall protects its owner
 
-- **Consent is checked in code.** Immediately before a press, starfall looks at the name of the button. A payment always needs a yes of its own. Sending and deleting need a yes unless the person's own words asked for it.
+- **Consent is checked in code.** Immediately before a press, starfall looks at the name of the button. Agents cannot spend until the person turns it on. Then a payment needs a yes of its own, unless it is in a place the person added and within the limits set there. Sending and deleting need a yes unless the person's own words asked for it.
+- **Working alone gives no extra rights.** An agent that starts by itself may send or delete without a yes only if the person allowed it for that schedule. A schedule the AI proposes begins only after a yes.
 - **The AI is confined.** It receives starfall's actions and nothing else. The tools, plug-ins and web search of Claude Code and Codex are turned off.
 - **Passwords are not read.** The contents of password fields are left out of what is read.
 - **Keys are protected.** An API key is encrypted for the person's Windows account, or kept in the Mac's Keychain.
@@ -41,6 +42,7 @@ starfall has not reached version 1.0. Fixes are made in the newest version only.
 We would rather state these than let you discover them:
 
 - The consent check recognizes buttons by the beginning of their names, in English. It does not cover buttons in other languages, buttons without a name, or pressing Enter to send a chat message. In those cases only the instruction given to the AI applies.
+- The price of a payment is what the AI read in the window. starfall checks that this price is really shown there and counts it, but a window can show a wrong price. Other currencies are counted with rough rates, not those of today.
 - Asking before overwriting a file or signing in is an instruction to the AI, not a check in code.
 - The AI is told to treat words inside windows as information. No AI follows such an instruction perfectly. Watch the work when the content comes from people you do not trust.
 - The names of your installed apps, the titles of your open windows, and the text and pictures of the windows starfall works in are sent to the AI you choose. Use a local model if that is not acceptable.

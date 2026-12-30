@@ -4,8 +4,9 @@ use super::{Apart, Page};
 use crate::crew::site_of;
 use crate::machine::desktop::programs;
 use crate::machine::run::choose_program;
+use crate::spending;
 use slint::{ModelRc, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// More than one looks through. The rest is found by writing.
 const MOST: usize = 120;
@@ -13,7 +14,7 @@ const OFTEN: [&str; 3] = ["1Password", "Banking", "Photos"];
 
 /// How it is drawn: a place in `Kinds.icons` of apart.slint, and words that names of the kind have in them.
 const APP: i32 = 0;
-const WEB: i32 = 1;
+pub const WEB: i32 = 1;
 const KINDS: [(i32, &[&str]); 8] = [
     (2, &["password", "bitwarden", "lastpass", "keepass", "keychain", "authenticator"]),
     (3, &["bank", "pay", "wallet", "money"]),
@@ -30,9 +31,11 @@ pub struct Aparts {
     /// What is installed here, once it was looked for.
     programs: RefCell<Vec<String>>,
     written: RefCell<String>,
+    /// The small window adds to the places agents may pay in, and not to those it stays out of.
+    pays: Cell<bool>,
 }
 
-fn kind(name: &str) -> i32 {
+pub fn kind(name: &str) -> i32 {
     let name = name.to_lowercase();
     KINDS.iter().find(|(_, words)| words.iter().any(|w| name.contains(w))).map_or(APP, |(k, _)| *k)
 }
@@ -66,7 +69,7 @@ fn found(words: &str, programs: &[String], out: &[String], sites: &[String]) -> 
 impl Home {
     pub fn connect_apart(&self) {
         let app = &self.app;
-        app.on_apart_add(|| on_window(|h| h.add_apart()));
+        app.on_apart_add(|| on_window(|h| h.find_app(false)));
         app.on_apart_find(|words| {
             on_window(move |h| {
                 *h.aparts.written.borrow_mut() = words.into();
@@ -132,7 +135,9 @@ impl Home {
             self.show_found()
         }
     }
-    fn add_apart(&self) {
+    /// `pays`: for the places agents may pay in.
+    pub fn find_app(&self, pays: bool) {
+        self.aparts.pays.set(pays);
         self.aparts.written.take();
         self.app.set_apart_own(false);
         self.app.set_adding(true);
@@ -148,8 +153,16 @@ impl Home {
         });
     }
     fn found(&self, words: &str) -> Vec<Apart> {
+        let programs = self.aparts.programs.borrow();
+        if self.aparts.pays.get() {
+            // What one pays in a browser belongs to the website.
+            let programs: Vec<String> = programs.iter().filter(|n| kind(n) != WEB).cloned().collect();
+            let names: Vec<String> = spending::now().apps.into_iter().map(|a| a.name).collect();
+            let (sites, own): (Vec<_>, Vec<_>) = names.into_iter().partition(|n| site_of(n) == *n);
+            return found(words, &programs, &own, &sites);
+        }
         let s = self.settings.borrow();
-        found(words, &self.aparts.programs.borrow(), &s.kept_out, &s.sites)
+        found(words, &programs, &s.kept_out, &s.sites)
     }
     fn show_found(&self) {
         let words = self.aparts.written.borrow().clone();
@@ -161,6 +174,16 @@ impl Home {
         let name = name.trim().to_string();
         // On its own page it is the name of a program, whatever it looks like.
         let site = if self.app.get_apart_own() { String::new() } else { site_of(&name) };
+        if self.aparts.pays.get() {
+            let name = if site.is_empty() { name } else { site };
+            if !name.is_empty() {
+                self.change_spending(|s| match s.apps.iter().position(|a| a.name.eq_ignore_ascii_case(&name)) {
+                    Some(at) => drop(s.apps.remove(at)),
+                    None => s.apps.push(spending::App { name, ..Default::default() }),
+                })
+            }
+            return self.show_found();
+        }
         self.change(|s| {
             let (list, name) = if site.is_empty() { (&mut s.kept_out, name) } else { (&mut s.sites, site) };
             if has(list, &name) {

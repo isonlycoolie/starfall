@@ -1,0 +1,344 @@
+//! Agents that begin by themselves: a look at the clock, a word to the person, and then the work.
+use super::home::{on_window, Home, Run as Who};
+use super::plan::PlanDraft;
+use super::{Line, Message, Page, PlanRow, Telling};
+use crate::brain::{Kind, Trouble};
+use crate::feed::cut;
+use crate::hand::person;
+use crate::history::title;
+use crate::machine::alarm;
+use crate::schedule::{self, Due, How, May, Plan, Schedule, Wall, When};
+use slint::{ModelRc, VecModel};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::time::{Duration, Instant};
+
+const LOOK: Duration = Duration::from_secs(1);
+/// Time to say no, before it begins.
+const SAID: Duration = Duration::from_secs(10);
+/// Nobody is there to say yes.
+const ASKED: Duration = Duration::from_secs(300);
+/// Someone at the computer still means to go on with what they stopped.
+const STAYS: u64 = 10 * 60 * 1000;
+/// In minutes.
+const LATER: i64 = 30;
+pub const NOT_NOW: &str = "You said not now";
+/// More of a name does not fit beside the answers.
+const NAME: usize = 14;
+/// What is kept of an answer.
+const LETTERS: usize = 300;
+
+/// One that is about to begin. The person sees it and can say no.
+struct Turn {
+    due: Due,
+    asks: bool,
+    who: Who,
+    /// Since the answers are there to press.
+    since: Option<Instant>,
+}
+
+#[derive(Default)]
+pub struct Plans {
+    /// Opened only once there is something in it.
+    kept: OnceCell<RefCell<Schedule>>,
+    looked: Cell<Option<Instant>>,
+    turn: RefCell<Option<Turn>>,
+    /// The one that works now, or 0.
+    running: Cell<u64>,
+    /// Nobody has said anything to it since it began.
+    alone: Cell<bool>,
+    pub draft: PlanDraft,
+    /// Where one came from.
+    pub from: Cell<Option<Page>>,
+}
+
+/// How the last run went, if that is worth a word. True if it needs the person.
+pub fn went(p: &Plan, now: Wall) -> Option<(String, bool)> {
+    let last = p.runs.last()?;
+    let at = last.slot.near(now);
+    Some(match last.how {
+        _ if p.only_fails() && !p.on => ("Rests, it failed 3 times".into(), true),
+        How::Asks => (format!("Needs your answer, {at}"), true),
+        How::Failed => (format!("Failed {at}"), true),
+        How::Missed => (format!("Missed {at}"), false),
+        _ => return None,
+    })
+}
+/// What needs the person stands alone: beside the times it would be cut off.
+fn note(p: &Plan, now: Wall) -> (String, bool) {
+    let when = schedule::words(&p.when);
+    let next = p.next(now).filter(|_| p.on && !matches!(p.when, When::Once(_)));
+    let more = match (went(p, now), next) {
+        (Some((went, true)), _) => return (went, true),
+        (_, Some(next)) => format!("next {}", next.near(now)),
+        (Some((went, _)), _) => went,
+        _ => return (when, false),
+    };
+    (format!("{when} · {more}"), false)
+}
+
+impl Home {
+    pub fn plans(&self) -> &RefCell<Schedule> {
+        self.plans.kept.get_or_init(|| RefCell::new(Schedule::load()))
+    }
+    pub fn save_plans(&self) -> bool {
+        let saved = self.plans().borrow().save();
+        self.show_plans();
+        if let Err(e) = &saved {
+            self.notice(Trouble::new(Kind::Unsaved, e.to_string()))
+        }
+        saved.is_ok()
+    }
+    pub fn connect_schedule(&self) {
+        let app = &self.app;
+        app.on_open_schedule(|| on_window(|h| h.open_schedule()));
+        app.on_flip_plan(|id| {
+            on_window(move |h| {
+                let now = schedule::now();
+                if let Some(p) = h.plans().borrow_mut().book.get_mut(id as u64) {
+                    p.on = !p.on;
+                    // What passed while it rested is not made up for.
+                    p.until = p.until.max(now);
+                    p.again = None;
+                }
+                h.save_plans();
+            })
+        });
+        self.connect_plan();
+        // Another copy of starfall may have been put in the place of the one the alarm knows.
+        if Schedule::is_there() {
+            self.save_plans();
+        }
+    }
+    pub fn open_schedule(&self) {
+        let from = self.app.get_page();
+        self.leave_form(move |h| {
+            h.plans.from.set(Some(if from == Page::Agent { Page::Agents } else { from }));
+            h.show_plans();
+            h.app.set_page(Page::Schedule)
+        })
+    }
+    pub fn face_of(&self, agent: u64) -> Who {
+        let found = if agent == 0 { None } else { self.agents().borrow().get(agent).cloned() };
+        found.map_or(Who { name: "starfall".into(), look: 0 }, |a| Who { name: a.name, look: a.look })
+    }
+    pub fn show_plans(&self) {
+        let now = schedule::now();
+        let one = |p: &Plan| {
+            let (who, (note, wrong)) = (self.face_of(p.agent), note(p, now));
+            let look = if p.agent == 0 { -1 } else { who.look as i32 };
+            let (who, job) = (who.name.into(), title(&p.job).into());
+            PlanRow { id: p.id as i32, who, look, job, note: note.into(), wrong, on: p.on }
+        };
+        let rows: Vec<PlanRow> = self.plans().borrow().book.all.iter().map(one).collect();
+        let on = rows.iter().filter(|r| r.on).count();
+        self.app.set_plans(ModelRc::new(VecModel::from(rows)));
+        self.app.set_plans_on(on as i32)
+    }
+
+    /// Nothing of theirs is in the way.
+    fn is_free(&self) -> bool {
+        let page = self.app.get_page();
+        let fills_in = self.window_open()
+            && person::active_within(20_000)
+            && (matches!(page, Page::Agent | Page::Plan) || !self.app.get_words().is_empty());
+        let goes_on = (self.paused.get() || self.asks.borrow().is_some()) && person::active_within(STAYS);
+        let in_use = self.busy() || self.is_listening() || self.is_writing() || fills_in || goes_on;
+        !in_use && page != Page::Hello
+    }
+    pub fn watch_clock(&self) {
+        let p = &self.plans;
+        if p.looked.get().is_some_and(|t| t.elapsed() < LOOK) {
+            return;
+        }
+        p.looked.set(Some(Instant::now()));
+        self.app.set_plans_wake(schedule::wakes());
+        if p.kept.get().is_none() && !Schedule::is_there() {
+            return;
+        }
+        if p.turn.borrow().is_some() {
+            return self.watch_turn();
+        }
+        let look = self.plans().borrow_mut().book.look(schedule::now());
+        if !look.missed.is_empty() {
+            self.save_plans();
+        }
+        if let Some(due) = look.due.first().filter(|_| self.is_free() && !alarm::is_locked()) {
+            self.announce(*due)
+        }
+    }
+    fn watch_turn(&self) {
+        if !self.is_free() || alarm::is_locked() {
+            // It is still due, and is said again when there is time.
+            return self.end_turn();
+        }
+        let state = self.plans.turn.borrow().as_ref().map(|t| (t.asks, t.since));
+        match state {
+            Some((_, None)) if !self.is_telling() => self.offer_turn(),
+            Some((true, Some(since))) if since.elapsed() > ASKED => self.skip_turn("Nobody answered"),
+            Some((false, Some(since))) if since.elapsed() > SAID => self.begin_turn(),
+            _ => {}
+        }
+    }
+    /// Who is about to begin, for the bubble.
+    pub fn turn_of(&self) -> Option<(String, i32)> {
+        let turn = self.plans.turn.borrow();
+        turn.as_ref().map(|t| (t.who.name.clone(), if t.due_to_agent(self) { t.who.look as i32 } else { -1 }))
+    }
+    pub fn has_turn(&self) -> bool {
+        self.plans.turn.borrow().is_some()
+    }
+
+    /// First it says who and what, then come the answers.
+    fn announce(&self, due: Due) {
+        let Some(plan) = self.plans().borrow().book.get(due.id).cloned() else { return };
+        let who = self.face_of(plan.agent);
+        let words = format!("{} is about to start. {}", who.name, title(&plan.job));
+        *self.plans.turn.borrow_mut() = Some(Turn { due, asks: plan.asks, who, since: None });
+        self.bubble.set_box(false);
+        self.refresh_bubble();
+        self.appear();
+        self.tell_step(&words)
+    }
+    pub fn offer_turn(&self) {
+        let mut turn = self.plans.turn.borrow_mut();
+        let Some(t) = turn.as_mut() else { return };
+        t.since.get_or_insert_with(Instant::now);
+        let name = cut(&t.who.name, NAME);
+        let (text, answers) = if t.asks {
+            (format!("Shall {name} start?"), ["Not now", "Start"])
+        } else {
+            (format!("{name} starts in a moment"), ["Later", "Start now"])
+        };
+        drop(turn);
+        let answers = super::agents::strings(&answers.map(String::from));
+        self.tell(Line { kind: Telling::Asks, text: text.into(), answers, leaves: true, ..Line::default() })
+    }
+    pub fn answer_turn(&self, i: usize) {
+        let asks = self.plans.turn.borrow().as_ref().is_some_and(|t| t.asks);
+        match (i, asks) {
+            (0, true) => self.skip_turn(NOT_NOW),
+            (0, false) => {
+                if let Some(t) = self.plans.turn.take() {
+                    let to = Wall(schedule::now().0 + LATER);
+                    self.plans().borrow_mut().book.later(t.due, to);
+                    self.save_plans();
+                }
+                self.end_turn()
+            }
+            _ => self.begin_turn(),
+        }
+    }
+    pub fn skip_turn(&self, why: &str) {
+        if let Some(t) = self.plans.turn.take() {
+            let mut plans = self.plans().borrow_mut();
+            plans.book.skip(t.due);
+            if let Some(p) = plans.book.get_mut(t.due.id) {
+                p.ended(How::Skipped, why);
+            }
+            drop(plans);
+            self.save_plans();
+        }
+        self.end_turn()
+    }
+    /// The bubble goes back to what it was.
+    fn end_turn(&self) {
+        self.plans.turn.take();
+        if self.busy() || self.paused.get() || self.is_listening() || self.asks.borrow().is_some() {
+            self.show_bubble()
+        } else if !self.is_writing() {
+            self.put_away()
+        }
+    }
+    fn begin_turn(&self) {
+        let Some(t) = self.plans.turn.take() else { return };
+        if !self.plans().borrow_mut().book.take(t.due) {
+            return self.end_turn();
+        }
+        self.run_plan(t.due.id)
+    }
+    /// It is written down before it begins. If that fails it does not work: it could do the same thing twice.
+    pub fn run_plan(&self, id: u64) {
+        let Some(plan) = self.plans().borrow().book.get(id).cloned() else { return };
+        self.start_over();
+        self.plans.running.set(id);
+        self.plans.alone.set(true);
+        if !self.save_plans() {
+            return self.plan_ended(How::Failed, "It could not be written down.");
+        }
+        alarm::stay_awake(true);
+        self.choose_agent(plan.agent);
+        *self.run.borrow_mut() = if plan.agent == 0 { Who::default() } else { self.face_of(plan.agent) };
+        self.said.push(Message { mine: true, text: plan.job.as_str().into(), ..Default::default() });
+        self.keep_past();
+        self.begin(&plan.job, "")
+    }
+    /// What it may do without a yes, if it works by itself now.
+    pub fn plan_may(&self) -> Option<May> {
+        if !self.plans.alone.get() {
+            return None;
+        }
+        self.plans().borrow().book.get(self.plans.running.get()).map(|p| p.may)
+    }
+    /// If it asked something, the answer still belongs to it.
+    pub fn plan_ended(&self, how: How, said: &str) {
+        let id = self.plans.running.get();
+        if id == 0 {
+            return;
+        }
+        // Whoever answers is there, and can be asked like always.
+        self.plans.alone.set(false);
+        if how != How::Asks {
+            self.plans.running.set(0)
+        }
+        alarm::stay_awake(false);
+        if let Some(p) = self.plans().borrow_mut().book.get_mut(id) {
+            p.ended(how, &cut(said, LETTERS));
+        }
+        self.save_plans();
+    }
+    /// Another conversation begins.
+    pub fn leave_plan_run(&self) {
+        self.plans.running.set(0);
+        self.plans.alone.set(false)
+    }
+    /// The person agreed to it in a conversation.
+    pub fn set_plan(&self, when: When, job: &str) {
+        let plan = Plan::new(self.working_agent(), job, when, schedule::now());
+        self.plans().borrow_mut().book.add(plan);
+        self.save_plans();
+    }
+    pub fn forget_plans_of(&self, agent: u64) {
+        if self.plans.kept.get().is_some() || Schedule::is_there() {
+            self.plans().borrow_mut().book.forget_agent(agent);
+            self.save_plans();
+        }
+    }
+}
+
+impl Turn {
+    fn due_to_agent(&self, h: &Home) -> bool {
+        h.plans().borrow().book.get(self.due.id).is_some_and(|p| p.agent != 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schedule::{Book, Days};
+
+    #[test]
+    fn a_row_says_what_matters_most() {
+        let day = 24 * 60;
+        let mut book = Book::default();
+        let id = book.add(Plan::new(0, "Read the orders", When::At(Days::ALL, vec![570]), Wall(day)));
+        let now = Wall(day + 600);
+        let of = |b: &Book| note(b.get(id).unwrap(), now);
+        assert_eq!(of(&book), ("Every day at 09:30 · next tomorrow 09:30".into(), false));
+        assert!(book.take(Due { id, slot: Wall(day + 570) }));
+        book.get_mut(id).unwrap().ended(How::Asks, "Which sheet?");
+        assert_eq!(of(&book), ("Needs your answer, today 09:30".into(), true));
+        book.get_mut(id).unwrap().on = false;
+        book.get_mut(id).unwrap().ended(How::Done, "");
+        assert_eq!(of(&book), ("Every day at 09:30".into(), false));
+    }
+}

@@ -13,6 +13,7 @@ mod hold;
 mod kept;
 mod long;
 mod pace;
+mod pay;
 mod plan;
 mod prove;
 mod role;

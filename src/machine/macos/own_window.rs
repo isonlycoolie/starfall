@@ -56,6 +56,9 @@ define_class!(
 );
 
 /// The system itself never opens an app twice.
+pub fn is_running() -> bool {
+    false
+}
 pub fn is_open_already(_follows: bool) -> bool {
     false
 }
