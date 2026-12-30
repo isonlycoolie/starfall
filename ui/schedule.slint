@@ -67,3 +67,78 @@ component Entry inherits Lit {
         VerticalLayout { alignment: center; Switch { on: root.plan.on; label: root.plan.job; flip => { root.flip(); } } }
     }
 }
+
+export component SchedulePage inherits Rectangle {
+    in property <[PlanRow]> plans;
+    in property <bool> wakes: true;
+    callback add;
+    callback open(int);
+    callback flip(int);
+
+    if root.plans.length == 0: Rectangle {
+        y: 0;
+        height: parent.height - 52px;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 86px;
+                    height: 134px;
+                    Doll { width: 86px; height: 134px; look: 3; asleep: true; still: false; }
+                    Rectangle {
+                        x: 59px;
+                        y: 92px;
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: @radial-gradient(circle 33px at 13px 9.4px, #7fa9ff 0%, #4a80ff 34%, #2b63f2 64%, #143db4 100%);
+                        drop-shadow-blur: 10px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: #2f6bff40;
+                        Rectangle {
+                            width: 42px;
+                            height: 42px;
+                            border-radius: 21px;
+                            border-width: 3px;
+                            border-color: Theme.canvas;
+                        }
+                        Icon { source: Icons.clock; width: 18px; height: 18px; tint: white; }
+                    }
+                }
+            }
+            Rectangle { height: 18px; }
+            Words { text: "Nobody works by themselves yet"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; horizontal-alignment: center; }
+            Rectangle { height: 6px; }
+            Words {
+                text: "Give an agent a time. It tells you when it starts,\nand works even if starfall was closed.";
+                color: Theme.soft;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 20px; }
+            HorizontalLayout {
+                alignment: center;
+                TextButton { icon: Icons.plus; text: "New schedule"; strong: true; clicked => { root.add(); } }
+            }
+        }
+    }
+    if root.plans.length > 0: Wide {
+        HorizontalLayout {
+            spacing: 14px;
+            padding-bottom: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Words { text: "Schedule"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
+                Words { text: root.wakes ? "What your agents do by themselves." : "Keep starfall open, this computer cannot start it by itself."; color: root.wakes ? Theme.soft : Theme.wrong; font-size: 13px; }
+            }
+            VerticalLayout { alignment: center; TextButton { icon: Icons.plus; text: "New"; strong: true; clicked => { root.add(); } } }
+        }
+        Card {
+            for p[i] in root.plans: VerticalLayout {
+                if i > 0: Rule { }
+                Entry { plan: p; first: i == 0; last: i == root.plans.length - 1; clicked => { root.open(p.id); } flip => { root.flip(p.id); } }
+            }
+        }
+    }
+}
