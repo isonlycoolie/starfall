@@ -195,23 +195,66 @@ impl Home {
             self.start_over();
             self.choose_agent(self.plans.shown.get())
         }
+        self.app.set_page(Page::Home);
+        self.app.invoke_take_keyboard()
+    }
+    /// None if there is no such one any more. Otherwise when it was for.
+    fn forget_plan(&self, id: u64) -> Option<String> {
+        let mut plans = self.plans().borrow_mut();
+        let when = plans.book.get(id).map(|p| schedule::words(&p.when));
+        plans.book.all.retain(|p| p.id != id);
+        drop(plans);
+        self.save_plans();
+        if self.app.get_page() == Page::Works && self.app.get_hand().works == 0 {
+            self.app.set_page(self.plans.works_from.take().unwrap_or(Page::Schedule))
+        }
+        when
     }
     pub fn face_of(&self, agent: u64) -> Who {
         let found = if agent == 0 { None } else { self.agents().borrow().get(agent).cloned() };
         found.map_or(Who { name: "starfall".into(), look: 0 }, |a| Who { name: a.name, look: a.look })
     }
     pub fn show_plans(&self) {
-        let now = schedule::now();
-        let one = |p: &Plan| {
-            let (who, (note, wrong)) = (self.face_of(p.agent), note(p, now));
-            let look = if p.agent == 0 { -1 } else { who.look as i32 };
-            let (who, job) = (who.name.into(), title(&p.job).into());
-            PlanRow { id: p.id as i32, who, look, job, note: note.into(), wrong, on: p.on }
+        let (now, plans) = (schedule::now(), self.plans().borrow());
+        let all = &plans.book.all;
+        schedule::list(&plans.book, now, |agent| self.face_of(agent).name);
+        // Whoever works next stands first.
+        let mut whose: Vec<u64> = all.iter().map(|p| p.agent).collect();
+        whose.sort();
+        whose.dedup();
+        let of = |agent: u64| all.iter().filter(|p| p.agent == agent).collect::<Vec<_>>();
+        whose.sort_by_key(|a| of(*a).iter().filter_map(|p| p.next(now)).min().map_or(i64::MAX, |n| n.0));
+        let hand = |agent: u64| {
+            let (who, works) = (self.face_of(agent), of(agent));
+            let (note, wrong) = sum(&works, now);
+            let (on, works) = (works.iter().any(|p| p.on), works.len() as i32);
+            Hand { id: agent as i32, name: who.name.into(), look: who.look as i32, note: note.into(), wrong, works, on }
         };
-        let rows: Vec<PlanRow> = self.plans().borrow().book.all.iter().map(one).collect();
-        let on = rows.iter().filter(|r| r.on).count();
-        self.app.set_plans(ModelRc::new(VecModel::from(rows)));
-        self.app.set_plans_on(on as i32)
+        let waiting = self.plans.waiting.borrow();
+        let row = |p: &&Plan| {
+            let (note, wrong) = note(p, now, waiting.contains(&p.id));
+            PlanRow { id: p.id as i32, job: p.job.as_str().into(), note: note.into(), wrong, on: p.on }
+        };
+        let shown = self.plans.shown.get();
+        let works = of(shown);
+        // They are the same for all it does. Should they ever differ, the careful one counts.
+        let rights = Rights {
+            asks: works.iter().any(|p| p.asks),
+            send: works.iter().all(|p| p.may.send),
+            erase: works.iter().all(|p| p.may.delete),
+        };
+        let app = &self.app;
+        app.set_hands(ModelRc::new(VecModel::from(whose.into_iter().map(hand).collect::<Vec<_>>())));
+        app.set_hand(hand(shown));
+        app.set_rights(rights);
+        app.set_plans(ModelRc::new(VecModel::from(works.iter().map(row).collect::<Vec<_>>())));
+        app.set_plans_on(all.iter().filter(|p| p.on).count() as i32)
+    }
+    pub fn works_of(&self, agent: u64) -> usize {
+        if self.plans.kept.get().is_none() && !Schedule::is_there() {
+            return 0;
+        }
+        self.plans().borrow().book.all.iter().filter(|p| p.agent == agent).count()
     }
 
     /// Nothing of theirs is in the way.
@@ -219,7 +262,7 @@ impl Home {
         let page = self.app.get_page();
         let fills_in = self.window_open()
             && person::active_within(20_000)
-            && (matches!(page, Page::Agent | Page::Plan) || !self.app.get_words().is_empty());
+            && (page == Page::Agent || !self.app.get_words().is_empty());
         let goes_on = (self.paused.get() || self.asks.borrow().is_some()) && person::active_within(STAYS);
         let in_use = self.busy() || self.is_listening() || self.is_writing() || fills_in || goes_on;
         !in_use && page != Page::Hello
@@ -237,9 +280,18 @@ impl Home {
         if p.turn.borrow().is_some() {
             return self.watch_turn();
         }
-        let look = self.plans().borrow_mut().book.look(schedule::now());
+        let (busy, running) = (self.busy(), p.running.get());
+        if busy && running != 0 && p.guarded.get().is_none_or(|t| t.elapsed() > AFTER_IT) {
+            self.save_plans();
+        }
+        let look = self.plans().borrow_mut().book.look(schedule::now(), busy);
+        let waiting: Vec<u64> = look.due.iter().map(|d| d.id).filter(|id| busy && *id != running).collect();
+        let news = waiting != *p.waiting.borrow();
+        *p.waiting.borrow_mut() = waiting;
         if !look.missed.is_empty() {
             self.save_plans();
+        } else if news {
+            self.show_plans()
         }
         if let Some(due) = look.due.first().filter(|_| self.is_free() && !alarm::is_locked()) {
             self.announce(*due)
@@ -271,7 +323,9 @@ impl Home {
     fn announce(&self, due: Due) {
         let Some(plan) = self.plans().borrow().book.get(due.id).cloned() else { return };
         let who = self.face_of(plan.agent);
-        let words = format!("{} is about to start. {}", who.name, title(&plan.job));
+        let goes_on = plan.runs.last().is_some_and(|r| r.how == How::Cut);
+        let what = if goes_on { "goes on where it stopped" } else { "is about to start" };
+        let words = format!("{} {what}. {}", who.name, title(&plan.job));
         *self.plans.turn.borrow_mut() = Some(Turn { due, asks: plan.asks, who, since: None });
         self.bubble.set_box(false);
         self.refresh_bubble();
@@ -339,8 +393,10 @@ impl Home {
     pub fn run_plan(&self, id: u64) {
         let Some(plan) = self.plans().borrow().book.get(id).cloned() else { return };
         self.start_over();
+        let about = plan.after_cut().map(after_cut).unwrap_or_default();
         self.plans.running.set(id);
         self.plans.alone.set(true);
+        self.plans.cut.set(!about.is_empty());
         if !self.save_plans() {
             return self.plan_ended(How::Failed, "It could not be written down.");
         }
@@ -349,14 +405,35 @@ impl Home {
         *self.run.borrow_mut() = if plan.agent == 0 { Who::default() } else { self.face_of(plan.agent) };
         self.said.push(Message { mine: true, text: plan.job.as_str().into(), ..Default::default() });
         self.keep_past();
-        self.begin(&plan.job, "")
+        self.begin(&plan.job, &about)
     }
     /// What it may do without a yes, if it works by itself now.
     pub fn plan_may(&self) -> Option<May> {
         if !self.plans.alone.get() {
             return None;
         }
+        // What it sent before everything went off may have arrived: nothing goes out twice unseen.
+        if self.plans.cut.get() {
+            return Some(May::default());
+        }
         self.plans().borrow().book.get(self.plans.running.get()).map(|p| p.may)
+    }
+    /// It was cut off, and it may set another look for itself.
+    pub fn plan_state(&self) -> (bool, bool) {
+        let looks = self.plans().borrow().book.get(self.plans.running.get()).is_some_and(|p| p.may_look_again());
+        (self.plans.cut.get(), looks)
+    }
+    /// The step it is on is written down, so that it can go on from there if everything goes off.
+    pub fn plan_reached(&self, step: &str) {
+        let id = self.plans.running.get();
+        if id == 0 {
+            return;
+        }
+        let mut plans = self.plans().borrow_mut();
+        if plans.book.reached(id, step) {
+            // The next step is written again, so this once does not matter.
+            let _ = plans.write_down();
+        }
     }
     /// If it asked something, the answer still belongs to it.
     pub fn plan_ended(&self, how: How, said: &str) {
@@ -371,7 +448,7 @@ impl Home {
         }
         alarm::stay_awake(false);
         if let Some(p) = self.plans().borrow_mut().book.get_mut(id) {
-            p.ended(how, &cut(said, LETTERS));
+            p.ended(how, &cut(&plain(said), LETTERS));
         }
         self.save_plans();
     }
