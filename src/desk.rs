@@ -150,3 +150,77 @@ impl Desk {
             (self.player.held, self.player.haste) = (false, 9.0)
         }
     }
+    /// All of it counts as it stands. There is no more time after the time.
+    pub fn hand_in(&mut self) {
+        let Some(e) = self.exam().filter(|e| e.began.is_some()).cloned() else { return };
+        for id in e.from..e.to {
+            let said = self.draft(id).to_vec();
+            if said.iter().any(|s| !s.trim().is_empty()) {
+                let _ = self.own(&answer(id, &said));
+            }
+        }
+        let _ = self.own("=close");
+        self.player.haste = 3.0;
+        self.handed_in = true
+    }
+    /// The time of the exam, and of a break, ends by itself.
+    pub fn look_at_clock(&mut self) {
+        if self.time_left() == Some(0) {
+            self.hand_in()
+        }
+        if self.rest.is_some_and(|r| r <= Instant::now()) {
+            self.end_rest()
+        }
+    }
+    pub fn end_rest(&mut self) {
+        if self.rest.take().is_some() {
+            (self.player.held, self.back, self.began) = (false, true, Some(Instant::now()))
+        }
+    }
+
+    pub fn draft(&self, id: usize) -> &[String] {
+        self.drafts.get(id).map_or(&[], |d| d)
+    }
+    pub fn set_draft(&mut self, id: usize, said: Vec<String>) {
+        if self.drafts.len() <= id {
+            self.drafts.resize(id + 1, vec![])
+        }
+        self.drafts[id] = said
+    }
+    /// It can be answered now: it is written, and nobody has done so.
+    pub fn is_open(&self, id: usize) -> bool {
+        let Some(q) = self.sheet.questions.get(id) else { return false };
+        let exam = self.sheet.exam.as_ref().filter(|e| (e.from..e.to).contains(&id));
+        q.answer.is_none() && exam.is_none_or(|e| e.began.is_some() && !e.closed)
+    }
+    /// The answer to a question of a lesson.
+    pub fn answer(&mut self, id: usize, said: Vec<String>) {
+        if self.is_open(id) && self.exam().is_none() && said.iter().any(|s| !s.trim().is_empty()) {
+            self.last = Some(Instant::now());
+            let _ = self.own(&answer(id, &said));
+            self.answered.push(id);
+            self.asks = self.sheet.questions.iter().any(|q| q.answer.is_none());
+        }
+    }
+    /// They said something else instead, so the lesson may go on without an answer.
+    pub fn no_answer_needed(&mut self) {
+        self.asks = false
+    }
+
+    /// The pen goes on. What the window has to do is handed to it, and a break and a page are kept here.
+    pub fn advance(&mut self, ms: f32) -> Vec<Happens> {
+        let mut all = vec![];
+        self.player.advance(&self.sheet, ms, &mut |h| all.push(h));
+        for h in &all {
+            match h {
+                Happens::Page(w) => self.page = Some(w.clone()),
+                Happens::Rest(m) => self.rest = Some(Instant::now() + Duration::from_secs_f32(m * 60.0)),
+                _ => {}
+            }
+        }
+        all
+    }
+    /// The pen lies still, and there is nothing left that the AI meant to draw.
+    pub fn rests(&self) -> bool {
+        self.player.idle(&self.sheet) && !self.player.held && self.rest.is_none()
+    }
