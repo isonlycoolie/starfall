@@ -7,21 +7,6 @@ permissions:
   contents: read
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - run: cargo build --profile dist --locked --bins
-      - shell: powershell
-        run: ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
-      - if: always()
-        shell: powershell
-        run: ./scripts/try/agents/session.ps1 "$PWD\tried-agents"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: tried-windows, path: "tried*", retention-days: 3 }
   build:
     runs-on: macos-15
     timeout-minutes: 30
@@ -36,7 +21,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15, macos-26], what: [mac-lesson, mac-change] }
+      matrix: { os: [macos-26], what: [now, never, after, later, nomin] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
@@ -45,7 +30,7 @@ jobs:
       - run: gh release download v0.1.9 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
       - uses: actions/download-artifact@v4
         with: { name: fixed, path: /tmp/fixed }
-      - run: bash scripts/try/${{ matrix.what }}.sh tried onto
+      - run: bash scripts/try/mac-board.sh tried ${{ matrix.what }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "tried-${{ matrix.os }}-${{ matrix.what }}", path: tried, retention-days: 3 }
+        with: { name: "board-${{ matrix.os }}-${{ matrix.what }}", path: tried, retention-days: 3 }
