@@ -147,3 +147,87 @@ fn follows(at: f32, high: f32, area: &Area, aside: bool) -> Option<f32> {
     }
 }
 
+impl Home {
+    pub fn connect_board(&self) {
+        let b = &self.teaching.window;
+        b.on_drag(|| {
+            on_window(|h| {
+                if let Some(w) = window::handle(h.teaching.window.window()) {
+                    window::drag(w)
+                }
+            })
+        });
+        b.on_leave(|| on_window(|h| h.close_board()));
+        b.on_resize(|| {
+            on_window(|h| {
+                h.teaching.large.set(!h.teaching.large.get());
+                h.arrange_board()
+            })
+        });
+        b.on_keep(|| on_window(|h| h.save_board()));
+        b.on_scrolled(|| {
+            on_window(|h| {
+                h.teaching.to.set(None);
+                h.teaching.away.set(true)
+            })
+        });
+        b.on_choose(|id, part| on_window(move |h| h.choose_on_board(id as usize, part as usize)));
+        b.on_write(|id, part, words| {
+            desk::with(|d| {
+                let mut said = d.draft(id as usize).to_vec();
+                said.resize(said.len().max(part as usize + 1), String::new());
+                said[part as usize] = words.into();
+                d.set_draft(id as usize, said)
+            })
+        });
+        b.on_enter(|| {
+            on_window(|h| {
+                if h.teaching.lower.get() == Lower::Check {
+                    h.act_on_board()
+                }
+            })
+        });
+        b.on_act(|| on_window(|h| h.act_on_board()));
+        b.on_other(|| {
+            on_window(|h| {
+                h.teaching.lower.set(Lower::HandIn);
+                h.refresh_lower()
+            })
+        });
+        self.app.on_open_board(|| on_window(|h| h.open_board(None)))
+    }
+
+    /// The AI begins to teach, or they want to see it again.
+    pub fn open_board(&self, beside: Option<Window>) {
+        let t = &self.teaching;
+        if let Some(w) = beside.filter(|w| t.beside.get().is_none_or(|b| b.0 != *w)) {
+            self.put_page_back();
+            t.beside.set(Some((w, None)))
+        }
+        let (app, b) = (&self.app, &t.window);
+        b.global::<Theme>().set_dark(app.global::<Theme>().get_dark());
+        self.arrange_board();
+        if !b.window().is_visible() {
+            let _ = b.show();
+        }
+        desk::with(|d| d.begin());
+        self.show_board_there();
+        t.away.set(false);
+        t.turn.set(Whose::Nobodys);
+        t.last.set(Instant::now());
+        t.timer.start(TimerMode::Repeated, FRAME, || on_window(|h| h.draw_board()));
+        self.place_bubble()
+    }
+    /// The board shuts. What is on it is kept, and their page goes back to where it was.
+    pub fn close_board(&self) {
+        let t = &self.teaching;
+        if !desk::with(|d| std::mem::take(&mut d.open)) {
+            return;
+        }
+        t.timer.stop();
+        self.keep_board();
+        let _ = t.window.hide();
+        OURS[2].store(0, SeqCst);
+        self.put_page_back();
+        self.place_bubble()
+    }
