@@ -3,6 +3,7 @@ pub mod agents;
 pub mod app;
 pub mod brain;
 pub mod crew;
+pub mod desk;
 pub mod feed;
 pub mod hand;
 pub mod history;

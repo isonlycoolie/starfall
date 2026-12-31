@@ -30,6 +30,8 @@ pub enum Event {
     Again { at: Wall },
     /// A mark on the screen, or none any more.
     Show(Option<Shown>),
+    /// The board is to open, beside this window if there is one.
+    Board { beside: Option<Window>, title: String },
     /// An agent keeps, changes or forgets a line about the person; and all it knows now.
     Learned { line: String, notes: Vec<String> },
 }
