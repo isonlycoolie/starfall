@@ -27,6 +27,8 @@ export component Board inherits Window {
     in property <string> clock;
     in property <bool> hurry;
     in property <bool> large;
+    // No other program comes over it while a lesson is on.
+    in property <bool> front;
     // A page of theirs stands beside it.
     in property <bool> paired;
 
@@ -57,6 +59,7 @@ export component Board inherits Window {
     callback resize;
     callback keep;
     callback leave;
+    callback minimise;
     // They scrolled by themselves.
     callback scrolled;
     callback choose(int, int);
@@ -68,6 +71,7 @@ export component Board inherits Window {
     title: "starfall board";
     icon: @image-url("../assets/star-small.png");
     no-frame: true;
+    always-on-top: root.front;
     background: transparent;
     default-font-family: Theme.font;
     width: root.wide;
@@ -238,6 +242,7 @@ export component Board inherits Window {
                 }
                 IconButton { icon: Icons.down-to; label: "Save as PDF"; clicked => { root.keep(); } }
                 if root.paired: IconButton { icon: Icons.expand; label: root.large ? "Smaller" : "Larger"; on: root.large; clicked => { root.resize(); } }
+                IconButton { icon: Icons.minimise; label: "Minimise"; clicked => { root.minimise(); } }
                 IconButton { icon: Icons.close; label: "Close the board"; clicked => { root.leave(); } }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; opacity: root.at < -2px ? 1 : 0; animate opacity { duration: Motion.quick; } }
