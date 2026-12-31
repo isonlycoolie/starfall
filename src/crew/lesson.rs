@@ -88,10 +88,20 @@ impl Worker {
         // What cannot be shown is no reason to stop a lesson.
         if let Ok(Some(a @ Action::Show(Some(_)))) = Action::read(&format!("show {words}")) {
             if let Err(e) = self.act(&a) {
-                self.note(format!("page {words}: {e}"))
+                self.note(format!("page {words}: {e}"));
+                self.unmarked.push(format!("NOT MARKED page {words}: {e}\n"))
             }
         }
         desk::with(|d| d.player.held = false)
+    }
+
+    /// The marks nobody saw, with the way that works on a picture too.
+    fn unmarked(&mut self) -> String {
+        let all = std::mem::take(&mut self.unmarked).concat();
+        if all.is_empty() {
+            return all;
+        }
+        format!("{all}Their page shows these words only as a picture. Mark there with page @x,y @x,y underline from now on, two corners in the last picture of it.\n")
     }
 
     /// Until there is something to say to the AI. `None` when they went away.
@@ -123,8 +133,9 @@ impl Worker {
                 Some(Next::Shut) => return Some("They closed the board. The lesson is over for now: done.\n".into()),
                 Some(Next::News(told)) => {
                     let wrong: String = piece.wrong.iter().map(|w| format!("NOT WRITTEN {w}\n")).collect();
+                    let unmarked = self.unmarked();
                     let minutes = desk::with(|d| d.minutes());
-                    return Some(format!("{wrong}{told}LESSON {minutes} min since the last break\n"));
+                    return Some(format!("{wrong}{unmarked}{told}LESSON {minutes} min since the last break\n"));
                 }
                 // What they said, or stop, is handled where every action is.
                 None if person::stopped() => return Some(String::new()),

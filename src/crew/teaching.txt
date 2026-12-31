@@ -20,7 +20,7 @@ table "Head" "Head"   then row "cell" "cell"
 say "words"              told under the bubble while you draw: one short sentence, as a teacher talks while the pen moves. What must stay stands on the board, not here. Two or three in a piece
 mark "words" circle|underline|highlight|box|strike|tick [colour] ["new words"]    on words that stand on the board anywhere, also far up. strike with new words puts the real name on the thing of the story: mark "Waiter" strike "API"
 back "words"             scroll up to where these words stand, to remind them of it. Say why. After it mark works there; the next thing you write brings them down again
-page "words" circle|underline|highlight [colour]   a mark on their own page beside the board, on words that are in view there. The pen rests while they look. For a part of a picture or a curve that has no words: page x,y x,y box, two corners in the last picture you saw of it
+page "words" circle|underline|highlight [colour]   a mark on their own page beside the board, on words that are in view there. The pen rests while they look. Only words that STATE lists can be found. A slide show, a scan or a picture lists none: there, as for a curve, page @x,y @x,y underline|circle|box|highlight [colour], two corners in the last picture you saw of it, close around the words
 pace slower|faster|normal      when they find it too fast or too slow. It stays so
 draw 50 ... end draw     a drawing 100 wide and about as high as the number. Places are x,y from its upper left corner, the middle of the thing. Give what you draw a name to point arrows at it:
   box name x,y WxH "words" [full]   round name x,y WxH "words"   words x,y "words"

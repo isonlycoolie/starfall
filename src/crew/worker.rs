@@ -62,6 +62,8 @@ pub struct Worker {
     pub(super) marked: bool,
     /// It teaches on the board.
     pub(super) taught: bool,
+    /// Marks on their page that could not be made, for the AI to hear of.
+    pub(super) unmarked: Vec<String>,
     /// What the AI says the next press costs.
     pub(super) price: Option<String>,
     helpers: usize,
@@ -173,6 +175,7 @@ impl Worker {
             needs_yes: None,
             marked: false,
             taught: false,
+            unmarked: vec![],
             price: None,
             helpers: 0,
             idle: 0,
