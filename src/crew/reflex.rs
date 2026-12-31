@@ -146,3 +146,85 @@ fn said(all: &[Control], name: &str) -> Option<String> {
     all.iter().find(begins).map(|c| c.name[c.name.len().min(low.len())..].trim().to_string())
 }
 
+/// What a rule knows from the last time.
+#[derive(Default, Clone)]
+struct Mind {
+    was: Option<Option<String>>,
+    /// It is so, and was acted on. Only when it is no longer so can it be due again.
+    held: bool,
+    last: Option<Instant>,
+    done: bool,
+}
+
+/// Is it so now?
+fn due(rule: &Rule, now: &Option<String>, was: &Option<Option<String>>) -> bool {
+    let n = || now.as_deref().and_then(number);
+    match &rule.test {
+        Test::Above(v) => n().is_some_and(|n| n > *v),
+        Test::Below(v) => n().is_some_and(|n| n < *v),
+        Test::Is(w) => now.as_ref().is_some_and(|n| n.trim().to_lowercase() == *w),
+        Test::Has(w) => now.as_ref().is_some_and(|n| n.to_lowercase().contains(w)),
+        Test::Changes => was.as_ref().is_some_and(|w| w != now),
+        Test::Appears => now.is_some(),
+        Test::Gone => now.is_none(),
+    }
+}
+
+impl Worker {
+    /// Watches and acts until one says stop, all are done, or the time is up. Tells what happened.
+    pub(super) fn reflex(&mut self, text: &str) -> Result<String, Outcome> {
+        let (rules, time) = match read(text) {
+            Ok(r) => r,
+            Err(e) => return Ok(format!("The reflex does not read: {e}.\n")),
+        };
+        if self.window == 0 {
+            return Ok("You have no window. Open or use one first.\n".into());
+        }
+        // At the moment itself there is no time for a question. It is asked now.
+        for (_, a) in rules.iter().flat_map(|r| &r.acts) {
+            let (Action::Press(t) | Action::Double(t)) = a else { continue };
+            let name = match t {
+                super::action::Target::Name(n) => Some(n.clone()),
+                other => self.control(other).ok().map(|c| c.name),
+            };
+            let Some((name, risk)) = name.and_then(|n| risk_of(&n).map(|r| (n, r))) else { continue };
+            if !self.team.consent.lock().unwrap().allows(risk) {
+                self.meanwhile = format!("STOPPED before a reflex that needs their yes, for {name:?}.\nLEFT UNDONE\nreflex\n{text}end reflex\n");
+                return Err(Outcome::Asks(ask_first(self, &name, risk, &rules_told(&rules))));
+            }
+        }
+        self.release();
+        let (start, mut minds) = (Instant::now(), vec![Mind::default(); rules.len()]);
+        let (mut told, mut last): (Vec<String>, Option<Arc<Reading>>) = (vec![], None);
+        let mut looks = 0;
+        let ended = 'all: loop {
+            if person::stopped() {
+                break "the person came first".to_string();
+            }
+            if start.elapsed() > time {
+                break "its time is over".into();
+            }
+            if !exists(self.window) {
+                break "the window closed".into();
+            }
+            let old = last.as_ref().is_none_or(|r| r.at.elapsed() > ANYWAY);
+            let now = if old { self.eye.since(self.window, Instant::now()) } else { self.eye.latest() };
+            let Some(r) = now.filter(|r| r.window == self.window) else {
+                nap(20);
+                continue;
+            };
+            if last.as_ref().is_some_and(|l| Arc::ptr_eq(l, &r)) {
+                nap(2);
+                continue;
+            }
+            looks += 1;
+            let mut acted = false;
+            for (rule, i) in rules.iter().zip(0..) {
+                let mind: &mut Mind = &mut minds[i];
+                if mind.done {
+                    continue;
+                }
+                let now = said(&r.controls, &rule.name);
+                let is = due(rule, &now, &mind.was);
+                let was = mind.was.replace(now.clone());
+                if !is {
