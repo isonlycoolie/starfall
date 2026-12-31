@@ -231,3 +231,63 @@ impl Home {
         self.put_page_back();
         self.place_bubble()
     }
+    fn put_page_back(&self) {
+        if let Some((w, Some(stood))) = self.teaching.beside.take().filter(|b| exists(b.0)) {
+            put_back(w, &stood)
+        }
+    }
+    /// Another conversation has another board, or none.
+    pub fn turn_board(&self, id: u64) {
+        self.close_board();
+        let t = &self.teaching;
+        let script = t.boards.load(id);
+        desk::with(|d| *d = Desk::from(&script));
+        t.drawn.set((0, 0));
+        self.wipe_tiles();
+        self.show_board_there()
+    }
+    pub fn show_board_there(&self) {
+        self.app.set_board(desk::with(|d| !d.is_empty()))
+    }
+
+    /// Their page on the left and the board on the right, or the board alone in the middle.
+    fn arrange_board(&self) {
+        let t = &self.teaching;
+        let page = t.beside.get().filter(|b| exists(b.0) && !t.large.get());
+        let area = window::free(page.map(|b| frame(b.0)));
+        let unit = t.window.window().scale_factor();
+        let (wide, high) = (area.right - area.left, area.bottom - area.top);
+        let at = if let Some((w, stood)) = page {
+            let cut = area.right - (wide as f32 * SHARE) as i32;
+            let now = put(w, Rect { right: cut, ..area });
+            t.beside.set(Some((w, stood.or(now))));
+            Rect { left: cut, ..area }
+        } else {
+            let most = ((WIDE * LARGEST + 2.0 * EDGE) * unit) as i32;
+            let room = wide.min(most);
+            let left = area.left + (wide - room) / 2;
+            Rect { left, right: left + room, bottom: area.top + high - (BUBBLE * unit) as i32, ..area }
+        };
+        let (wide, tall) = window::fill(t.window.window(), at);
+        t.window.set_wide(wide);
+        t.window.set_tall(tall);
+        t.window.set_large(t.large.get());
+        self.wipe_tiles()
+    }
+    /// While a page stands beside the board, the bubble stands under the page.
+    pub fn under_page(&self) -> Option<Rect> {
+        let t = &self.teaching;
+        let there = t.window.window().is_visible() && !t.large.get();
+        t.beside.get().filter(|b| there && exists(b.0)).map(|b| frame(b.0))
+    }
+    fn wipe_tiles(&self) {
+        self.teaching.tiles.borrow_mut().clear();
+        self.teaching.rows.clear();
+        self.teaching.open.borrow_mut().clear();
+        self.teaching.places.clear()
+    }
+    /// Pixels of the interface for one unit of the board.
+    fn zoom(&self) -> f32 {
+        ((self.teaching.window.get_wide() - 2.0 * EDGE) / WIDE).min(LARGEST)
+    }
+
