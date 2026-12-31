@@ -2,6 +2,8 @@
 mod agents;
 mod answer;
 mod apart;
+mod board;
+mod boards;
 mod bubble;
 mod choices;
 mod click;

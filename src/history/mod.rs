@@ -107,6 +107,10 @@ impl History {
         }
         FILE.write(file, &self.to_json())
     }
+    /// What is on the disk could be opened, so this is all there is.
+    pub fn can_be_kept(&self) -> bool {
+        !self.closed
+    }
     /// One that begins now.
     pub fn begin(&mut self, words: &str, agent: &str) -> u64 {
         let id = self.all.iter().map(|p| p.id).max().unwrap_or(0) + 1;
