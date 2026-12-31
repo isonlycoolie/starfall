@@ -219,12 +219,8 @@ impl Home {
         let (app, b) = (&self.app, &t.window);
         b.global::<Theme>().set_dark(app.global::<Theme>().get_dark());
         self.arrange_board();
-        if !trying("nomin") {
-            b.window().set_minimized(false)
-        }
-        if !trying("never") && !trying("after") && !trying("later") {
-            b.set_front(true)
-        }
+        b.window().set_minimized(false);
+        b.set_front(true);
         t.opened.set(Instant::now());
         if !b.window().is_visible() {
             let _ = b.show();
@@ -388,9 +384,6 @@ impl Home {
     /// Nothing comes over the board while somebody is taught, but for our own windows, which they open themselves.
     fn board_in_front(&self) -> bool {
         let t = &self.teaching;
-        if trying("never") || trying("later") && t.opened.get().elapsed() < Duration::from_millis(1500) {
-            return false;
-        }
         let taught = self.busy() || t.opened.get().elapsed() < Duration::from_secs(2);
         taught && !self.window_open() && !t.saving.get()
     }
@@ -746,10 +739,6 @@ impl Home {
             })
         });
     }
-}
-
-fn trying(what: &str) -> bool {
-    std::env::var("STARFALL_BOARD").is_ok_and(|v| v == what)
 }
 
 #[cfg(test)]
