@@ -1,0 +1,86 @@
+import "../assets/fonts/Hand-Regular.ttf";
+import { Motion, Theme } from "theme.slint";
+import { IconButton, Icons, TextButton, Words } from "parts.slint";
+
+// A piece of the long sheet, or the stroke that is being drawn.
+export struct Tile { y: length, w: length, h: length, image: image }
+// Something to answer in: 0 is one of several answers, 1 a gap, 2 lines for their own words.
+export struct Place { id: int, part: int, kind: int, x: length, y: length, w: length, h: length, size: length, text: string, chosen: bool, many: bool }
+
+component Piece inherits Path { width: 60px; height: 60px; viewbox-width: 60; viewbox-height: 60; }
+
+component Pen inherits Rectangle {
+    in property <color> tip;
+    width: 60px;
+    height: 60px;
+    Piece { commands: "M8.88 46.10 L6.00 54.00 L12.97 49.30 Z"; fill: root.tip; }
+    Piece { commands: "M12.13 37.22 L8.88 46.10 L12.97 49.30 L20.80 43.99 Z"; fill: #e9e9ea; stroke: #00000028; stroke-width: 0.7px; }
+    Piece { commands: "M32.45 11.21 L41.12 17.99 L20.80 43.99 L12.13 37.22 Z"; fill: white; stroke: #00000038; stroke-width: 0.8px; }
+    Piece { commands: "M19.52 27.76 L28.19 34.53 L24.49 39.26 L15.83 32.49 Z"; fill: root.tip; }
+}
+
+export component Board inherits Window {
+    in property <length> wide: 620px;
+    in property <length> tall: 780px;
+    in property <string> name;
+    // The time that is left in an exam or a break.
+    in property <string> clock;
+    in property <bool> hurry;
+    in property <bool> large;
+
+    // All of it, how far it is scrolled, and where the sheet begins from the left.
+    in property <length> whole;
+    in-out property <length> at <=> area.content-y;
+    in property <length> sheet;
+    in property <[Tile]> tiles;
+    in property <image> live;
+    in property <length> live-x;
+    in property <length> live-y;
+    in property <length> live-w;
+    in property <length> live-h;
+    // A marker goes under what is written.
+    in property <bool> live-under;
+    in property <bool> writes;
+    in property <length> pen-x;
+    in property <length> pen-y;
+    in property <color> ink: Theme.mark;
+    in property <[Place]> places;
+
+    // The one line at the lower edge, and what one can press there.
+    in property <string> says;
+    in property <string> does;
+    in property <string> or;
+
+    callback drag;
+    callback resize;
+    callback keep;
+    callback leave;
+    // They scrolled by themselves.
+    callback scrolled;
+    callback choose(int, int);
+    callback write(int, int, string);
+    callback enter;
+    callback act;
+    callback other;
+
+    title: "starfall board";
+    icon: @image-url("../assets/star-small.png");
+    no-frame: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    width: root.wide;
+    height: root.tall;
+
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        border-radius: 14px;
+        background: Theme.canvas;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.shade;
+        drop-shadow-offset-y: 1px;
+
