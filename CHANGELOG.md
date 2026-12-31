@@ -7,8 +7,8 @@ starfall shows the points of a version when it offers it, so each is one short l
 - Polaris 1: ask starfall to teach you anything, and it draws the lesson by hand on a board
 - Questions stand on the board, and a wrong answer takes you back to where it was explained
 - Take an exam made from your own notes, with a clock that ends it and marks at once
-- Every lesson stays in your history: open it, go on where it ended, or save it as a PDF
 - Gen X1 Ultra: starfall can act the moment a price or a word changes, without asking the AI again
+- Every lesson stays in your history: open it, go on where it ended, or save it as a PDF
 - It sees movement as one picture of what changed, and never sends the same picture twice
 
 ## 0.3.1
