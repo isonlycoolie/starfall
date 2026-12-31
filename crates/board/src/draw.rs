@@ -238,3 +238,99 @@ impl Drawing {
     }
     fn join(&mut self, l: &Line, ink: Ink, size: Option<f32>, made: &mut Made, c: &mut Chance) -> Result<(), String> {
         let cut = l.bits.iter().position(|b| *b == Bit::To);
+        let spots = l.spots();
+        let Some(cut) = cut else {
+            if spots.len() < 2 {
+                return Err(format!("{} needs two ends, such as {} client > server \"asks\"", l.verb, l.verb));
+            }
+            let on: Vec<P> = spots.iter().map(|p| self.data(*p)).collect();
+            let way = if l.verb == "line" { along(&on, c) } else { through(&on) };
+            if l.verb == "arrow" {
+                let (last, before) = (way[way.len() - 1], way[way.len().saturating_sub(6)]);
+                made.strokes.push(Stroke::free(arrow(before, last, 0.0)[1].clone(), ink, LINE))
+            }
+            made.strokes.insert(0, Stroke::free(way, ink, LINE));
+            if let Some(words) = l.words().first() {
+                let m = on[on.len() / 2];
+                let half = width(words, 28.0) / 2.0 + 10.0;
+                let near = [(m.0, m.1 - 22.0), (m.0, m.1 + 22.0), (m.0 + half, m.1), (m.0 - half, m.1)];
+                self.beside(words, size.unwrap_or(28.0), ink, &near, made, c);
+            }
+            return Ok(());
+        };
+        let missing = |side: &str| format!("the {side} end of this {} is not on the board yet: draw it first", l.verb);
+        let (from, from_area) = self.end(&l.bits[..cut]).ok_or_else(|| missing("first"))?;
+        // The words of the arrow come after its ends, and may be the name of something else.
+        let (to, to_area) = self.end(&l.bits[cut + 1..]).ok_or_else(|| missing("other"))?;
+        let used = usize::from(matches!(l.bits.first(), Some(Bit::Quoted(_))))
+            + usize::from(matches!(l.bits.get(cut + 1), Some(Bit::Quoted(_))));
+        let label = l.words().get(used).map(|w| w.to_string());
+        if from_area.is_some() && from_area == to_area {
+            return Err("both ends are the same thing".into());
+        }
+        let a = from_area.map_or(from, |r| edge(&r, to, 8.0));
+        let b = to_area.map_or(to, |r| edge(&r, from, 9.0));
+        let long = (b.0 - a.0).hypot(b.1 - a.1);
+        let bow = l.number("bow").map_or((long * 0.13).min(34.0), |b| b * UNIT);
+        if l.verb == "line" {
+            made.strokes.push(Stroke::free(straight(a, b, 0.0, c), ink, LINE))
+        } else {
+            made.strokes.extend(arrow(a, b, bow).map(|w| Stroke::free(w, ink, LINE)))
+        }
+        made.strokes.iter().map(Stroke::points).for_each(|w| self.passes(&w));
+        if let Some(words) = label.filter(|w| !w.trim().is_empty()) {
+            let z = size.unwrap_or(30.0);
+            let side = ((b.1 - a.1) / long.max(0.1), -(b.0 - a.0) / long.max(0.1));
+            let m = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+            let wide = wrap(&words, z, 40.0 * UNIT).iter().map(|l| width(l, z)).fold(0.0, f32::max);
+            // Far enough that no letter touches the line, however it leans.
+            let reach = |far: f32| (side.0.abs() * wide / 2.0 + side.1.abs() * z * 0.5 + 6.0) * far;
+            let bent = if l.verb == "line" { 0.0 } else { bow };
+            let at = |s: f32, far: f32| {
+                let off = bent + s * reach(far);
+                (m.0 + side.0 * off, m.1 + side.1 * off)
+            };
+            self.beside(
+                &words,
+                z,
+                ink,
+                &[at(1.0, 1.0), at(-1.0, 1.0), at(1.0, 1.7), at(1.0, 2.6), at(-1.0, 1.7), at(1.0, 3.6)],
+                made,
+                c,
+            );
+        }
+        Ok(())
+    }
+
+    /// A place among the axes if there are some, else in the drawing.
+    fn data(&self, p: P) -> P {
+        match &self.axes {
+            Some(a) => {
+                let share = |v: f32, s: P| (v - s.0) / (s.1 - s.0);
+                (a.area.x + share(p.0, a.x) * a.area.w, a.area.bottom() - share(p.1, a.y) * a.area.h)
+            }
+            None => self.on(p),
+        }
+    }
+    fn axes(&mut self, l: &Line, made: &mut Made, c: &mut Chance) -> Result<(), String> {
+        let m = self.on(l.spots().first().copied().unwrap_or((52.0, 24.0)));
+        let (w, h) = l.size().map_or((76.0 * UNIT, 40.0 * UNIT), |s| (s.0 * UNIT, s.1 * UNIT));
+        let area = Rect::new(m.0 - w / 2.0, m.1 - h / 2.0, w, h);
+        let real = |s: P| if s.1 > s.0 { s } else { (s.0, s.0 + 1.0) };
+        let (x, y) = (real(l.span("x").unwrap_or((0.0, 10.0))), real(l.span("y").unwrap_or((0.0, 10.0))));
+        self.axes = Some(Axes { area, x, y });
+        // Where nothing is, or at the edge if that is not to be seen.
+        let zero = self.data((0f32.clamp(x.0, x.1), 0f32.clamp(y.0, y.1)));
+        let up = arrow((zero.0, area.bottom() + 5.0), (zero.0, area.y - 10.0), 0.0);
+        let along = arrow((area.x - 5.0, zero.1), (area.right() + 10.0, zero.1), 0.0);
+        made.strokes.extend(up.into_iter().chain(along).map(|w| Stroke::free(w, Ink::Black, LINE)));
+        let words: Vec<String> = l.words().iter().map(|w| w.to_string()).collect();
+        if let Some(w) = words.first().filter(|w| !w.is_empty()) {
+            let half = width(w, 28.0) / 2.0;
+            self.beside(w, 28.0, Ink::Black, &[(area.right() - half, zero.1 + 22.0)], made, c);
+        }
+        if let Some(w) = words.get(1).filter(|w| !w.is_empty()) {
+            let half = width(w, 28.0) / 2.0;
+            self.beside(w, 28.0, Ink::Black, &[(zero.0 + half + 14.0, area.y - 6.0)], made, c);
+        }
+        self.low = self.low.max(area.bottom() + 8.0);
