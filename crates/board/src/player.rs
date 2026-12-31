@@ -179,3 +179,96 @@ impl Player {
                 let t = both(self.gone / all);
                 let lift = (t * std::f32::consts::PI).sin() * (far * 0.06).min(16.0);
                 self.pen =
+                    (self.from.0 + (first.0 - self.from.0) * t, self.from.1 + (first.1 - self.from.1) * t - lift);
+                return 0.0;
+            }
+            self.gone -= all;
+            self.phase = Phase::Draws;
+            self.pen = first
+        }
+        let all = takes(&points, pace);
+        let t = (self.gone / all).min(1.0);
+        // It begins fast and ends a little slower.
+        self.part = (t * (1.35 - 0.35 * t)).min(1.0);
+        self.pen = along(&points, self.part);
+        if t < 1.0 {
+            return 0.0;
+        }
+        let over = self.gone - all;
+        (self.stroke, self.part, self.gone, self.phase, self.from) = (self.stroke + 1, 0.0, 0.0, Phase::Goes, self.pen);
+        over
+    }
+}
+
+/// The point at this share of the way.
+pub fn along(points: &[P], part: f32) -> P {
+    let mut left = long(points) * part;
+    for w in points.windows(2) {
+        let one = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
+        if left <= one && one > 0.0 {
+            let t = left / one;
+            return (w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t);
+        }
+        left -= one
+    }
+    points.last().copied().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sheet(lines: &[&str]) -> Sheet {
+        let mut s = Sheet::new();
+        lines.iter().for_each(|l| s.add(l).unwrap());
+        s
+    }
+    /// All that happened, and after how many ms it was over.
+    fn play(s: &Sheet, p: &mut Player) -> (Vec<Happens>, f32) {
+        let (mut all, mut ms) = (vec![], 0.0);
+        while !p.idle(s) && !p.held && ms < 600_000.0 {
+            p.advance(s, 16.0, &mut |h| all.push(h));
+            ms += 16.0
+        }
+        (all, ms)
+    }
+
+    #[test]
+    fn words_and_pen_go_together() {
+        let s = sheet(&[r#"say "Think of a restaurant""#, r#"head "Like a restaurant""#, r#"say "You sit down""#]);
+        let (all, ms) = play(&s, &mut Player::default());
+        assert_eq!(all, [Happens::Say("Think of a restaurant".into()), Happens::Say("You sit down".into())]);
+        assert!((1500.0..9000.0).contains(&ms), "{ms}");
+    }
+    #[test]
+    fn long_texts_are_written_faster_for_each_letter() {
+        let time = |line: &str| {
+            let ms = play(&sheet(&[line]), &mut Player::default()).1;
+            ms / (line.len() - 7) as f32
+        };
+        let long = "An interface lets one program ask another one for something, without knowing how it is made inside";
+        let (a, b) = (time(&format!("text \"{long}\"")), time(r#"text "The waiter""#));
+        assert!(a < 0.85 * b, "{a} {b}");
+    }
+    #[test]
+    fn what_is_left_is_known_and_can_be_cut() {
+        let mut s = sheet(&[r#"text "One""#, r#"text "Two""#]);
+        let mut p = Player::default();
+        let all = p.left(&s);
+        (0..22).for_each(|_| p.advance(&s, 16.0, &mut |_| {}));
+        assert!(p.left(&s) < all && !p.idle(&s), "{} {all}", p.left(&s));
+        assert_eq!(p.cut(&mut s), [r#"text "Two""#]);
+        play(&s, &mut p);
+        assert!(p.idle(&s) && p.left(&s) <= 0.0);
+    }
+    #[test]
+    fn a_page_holds_the_pen() {
+        let s = sheet(&[r#"page "requests" circle red"#, r#"text "After""#]);
+        let mut p = Player::default();
+        assert_eq!(play(&s, &mut p).0, [Happens::Page("\"requests\" circle red".into())]);
+        assert!(p.held);
+        p.held = false;
+        play(&s, &mut p);
+        assert!(p.idle(&s));
+    }
+}
