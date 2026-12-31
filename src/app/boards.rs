@@ -47,3 +47,56 @@ impl Boards {
         let lines = v.as_array().into_iter().flatten();
         lines.filter_map(Value::as_str).map(String::from).collect()
     }
+    pub fn save(&self, id: u64, script: Vec<String>) {
+        self.all().borrow_mut().insert(id);
+        let mut writer = self.writer.borrow_mut();
+        let (to, _) = writer.get_or_insert_with(|| {
+            let (send, coming) = mpsc::channel::<Kept>();
+            let write = move || {
+                for (id, script) in coming {
+                    let kept = file(id).map(|f| FILE.write(&f, &json!(script)));
+                    if let Some(Err(e)) = kept {
+                        on_window(move |h| h.notice(Trouble::new(Kind::Unsaved, e.to_string())))
+                    }
+                }
+            };
+            (send, std::thread::spawn(write))
+        });
+        let _ = to.send((id, script));
+    }
+    /// Everything is on the disk after this.
+    pub fn finish(&self) {
+        if let Some((to, thread)) = self.writer.borrow_mut().take() {
+            drop(to);
+            let _ = thread.join();
+        }
+    }
+    pub fn forget(&self, id: u64) {
+        if self.all().borrow_mut().remove(&id) {
+            self.finish();
+            file(id).into_iter().for_each(|f| drop(std::fs::remove_file(f)))
+        }
+    }
+    /// Those whose conversation is gone go as well.
+    pub fn keep_only(&self, ids: &HashSet<u64>) {
+        self.finish();
+        self.all().borrow_mut().retain(|id| {
+            let stays = ids.contains(id);
+            if let Some(file) = file(*id).filter(|_| !stays) {
+                let _ = std::fs::remove_file(file);
+            }
+            stays
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_board_is_known_by_its_conversation() {
+        assert_eq!(number("board-12.json"), Some(12));
+        assert_eq!(number("history.json").or(number("board-x.json")), None);
+    }
+}
