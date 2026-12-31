@@ -178,3 +178,96 @@ export component Board inherits Window {
             if root.whole > parent.height + 1px: Rectangle {
                 property <length> over: root.whole - view.height;
                 x: parent.width - 12px;
+                width: 12px;
+                thumb := Rectangle {
+                    x: 4px;
+                    y: 4px + (view.height - 8px - self.height) * (-root.at / parent.over);
+                    width: 4px;
+                    height: max(36px, view.height * view.height / root.whole - 8px);
+                    border-radius: 2px;
+                    background: pull.has-hover || pull.pressed ? Theme.focus : Theme.pressed;
+                }
+                pull := TouchArea {
+                    property <length> from;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down {
+                            self.from = self.mouse-y < thumb.y || self.mouse-y > thumb.y + thumb.height ? thumb.height / 2 : self.mouse-y - thumb.y;
+                        }
+                    }
+                    moved => {
+                        root.at = -parent.over * clamp((self.mouse-y - self.from - 4px) / (view.height - 8px - thumb.height), 0, 1);
+                        root.scrolled();
+                    }
+                }
+            }
+        }
+
+        // The upper edge: what it is about, the clock, and what one can do with all of it.
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 43px;
+            TouchArea { moved => { root.drag(); } }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 7px;
+                padding-top: 6px;
+                padding-bottom: 5px;
+                spacing: 2px;
+                Words {
+                    text: root.name;
+                    color: Theme.soft;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if root.clock != "": VerticalLayout {
+                    alignment: center;
+                    padding-right: 6px;
+                    Rectangle {
+                        height: 26px;
+                        width: time.preferred-width + 22px;
+                        border-radius: 13px;
+                        background: root.hurry ? Theme.wrong.with-alpha(0.14) : Theme.hover;
+                        time := Words { text: root.clock; font-size: 13px; font-weight: 500; color: root.hurry ? Theme.wrong : Theme.ink; }
+                    }
+                }
+                IconButton { icon: Icons.down-to; label: "Save as PDF"; clicked => { root.keep(); } }
+                IconButton { icon: Icons.expand; label: root.large ? "Smaller" : "Larger"; on: root.large; clicked => { root.resize(); } }
+                IconButton { icon: Icons.close; label: "Close the board"; clicked => { root.leave(); } }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; opacity: root.at < -2px ? 1 : 0; animate opacity { duration: Motion.quick; } }
+        }
+
+        if root.says != "" || root.does != "": Rectangle {
+            property <bool> there;
+            init => { self.there = true; }
+            y: parent.height - self.height - (self.there ? 16px : 4px);
+            opacity: self.there ? 1 : 0;
+            animate y, opacity { duration: Motion.smooth; easing: Motion.ease; }
+            width: min(parent.width - 32px, line.preferred-width);
+            height: 50px;
+            border-radius: 25px;
+            background: Theme.menu;
+            border-width: 1px;
+            border-color: Theme.edge;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: Theme.shade;
+            TouchArea { }
+            line := HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                if root.says != "": HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    Words { text: root.says; font-size: 13.5px; vertical-alignment: center; overflow: elide; }
+                }
+                if root.or != "": TextButton { text: root.or; clicked => { root.other(); } }
+                if root.does != "": TextButton { text: root.does; strong: true; clicked => { root.act(); } }
+            }
+        }
+    }
+}
