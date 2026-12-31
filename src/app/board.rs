@@ -235,6 +235,8 @@ impl Home {
         let _ = t.window.hide();
         OURS[2].store(0, SeqCst);
         self.put_page_back();
+        // It was empty when it opened.
+        self.show_board_there();
         self.place_bubble()
     }
     fn put_page_back(&self) {
