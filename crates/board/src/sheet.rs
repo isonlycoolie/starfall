@@ -135,3 +135,98 @@ impl Sheet {
         gone
     }
 
+    fn write_line(&mut self, l: &Line, line: &str) -> Result<(), String> {
+        let ink = l.ink().unwrap_or_default();
+        let known = matches!(l.verb.as_str(), "say" | "page" | "mark" | "back");
+        if self.drawing.is_some() && !known {
+            if l.verb == "end" {
+                return self.end_drawing();
+            }
+            // Someone forgot to end it.
+            if matches!(l.verb.as_str(), "title" | "head" | "draw" | "choose" | "fill" | "write" | "math" | "table") {
+                self.end_drawing()?
+            } else {
+                return self.draw(l);
+            }
+        }
+        if l.verb != "row" {
+            self.columns.clear()
+        }
+        match l.verb.as_str() {
+            "title" => {
+                let words = l.first()?.to_string();
+                if self.title.is_empty() {
+                    self.title = words.clone()
+                }
+                self.heading(&words, 50.0, 3.2, true)
+            }
+            "head" => self.heading(&l.first()?.to_string(), 42.0, 2.9, false),
+            "text" | "point" => {
+                let small = if l.has("small") { 32.0 } else { 38.0 };
+                let size = if l.has("big") { 46.0 } else { small };
+                let bullet = l.verb == "point";
+                let inset = if bullet || l.has("in") { 30.0 } else { 0.0 };
+                self.paragraph(&l.first()?.replace("**", ""), size, ink, inset, bullet)
+            }
+            "math" | "formula" => self.math(&l.first()?.to_string(), ink, l.number("size")),
+            "draw" => {
+                self.y += 10.0;
+                let new = Drawing::new((WIDE - 100.0 * crate::draw::UNIT) / 2.0, self.y);
+                self.drawing = Some((new, self.items.len(), self.spots.len()));
+                // So much is to be seen of it at once.
+                let high = l.numbers().first().copied().unwrap_or(50.0).clamp(10.0, 150.0) * crate::draw::UNIT;
+                self.items.push(Item {
+                    does: Does::Ink(vec![], 1.0),
+                    area: Rect::new(LEFT, self.y, ROOM, high),
+                    aside: false,
+                })
+            }
+            "gap" => self.y += 24.0,
+            "table" | "row" => self.table(l)?,
+            "mark" => self.mark(l)?,
+            "back" => {
+                let words = l.first()?.to_string();
+                let area = self.find(&words).ok_or(format!("{words:?} is not on the board"))?.area;
+                self.items.push(Item { does: Does::Look, area, aside: true })
+            }
+            "say" => self.plain(Does::Say(l.first()?.to_string())),
+            "page" => {
+                let rest = line.trim_start().strip_prefix("page").unwrap_or("").trim();
+                self.plain(Does::Page(rest.into()))
+            }
+            "choose" | "fill" | "write" => self.ask(l)?,
+            "exam" => self.begin_exam(l)?,
+            "break" => self.plain(Does::Rest(l.numbers().first().copied().unwrap_or(5.0).clamp(1.0, 30.0))),
+            "save" => self.plain(Does::Save),
+            "end" => {}
+            other => return Err(format!("the board does not know {other:?}")),
+        }
+        Ok(())
+    }
+
+    /// Writes lines of words from here on down.
+    pub(crate) fn lines(&mut self, lines: &[String], x: f32, size: f32, ink: Ink, wide: f32) -> Rect {
+        let step = size * 1.08;
+        let top = self.y;
+        let letters: usize = lines.iter().map(|l| l.chars().count()).sum();
+        // The more there is to write, the faster a hand gets.
+        let pace = 1.25 * (letters as f32 / 22.0).sqrt().clamp(0.88, 2.1);
+        for l in lines {
+            let base = self.y + size * 0.74;
+            let area = Rect::new(x, base - size * 0.58, width(l, size), size * 0.72);
+            let strokes = write(l, (x, base), size, ink, wide, self.c());
+            self.put(strokes, pace, Rect::new(x, self.y, area.w, step), false);
+            self.spots.push(Spot { words: l.clone(), area, size });
+            self.y += step
+        }
+        Rect::new(x, top, lines.iter().map(|l| width(l, size)).fold(0.0, f32::max), self.y - top)
+    }
+    fn heading(&mut self, words: &str, most: f32, wide: f32, under: bool) {
+        if self.y > TOP + 1.0 {
+            self.y += 34.0
+        }
+        let mut size = most;
+        while size > most * 0.8 && width(words, size) > ROOM {
+            size -= 1.0
+        }
+        let lines = wrap(words, size, ROOM);
