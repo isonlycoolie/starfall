@@ -79,3 +79,95 @@ impl Worker {
         }
         self.mark_page()
     }
+    fn mark_page(&mut self) {
+        let Some(words) = desk::with(|d| d.page.take()) else { return };
+        // What cannot be shown is no reason to stop a lesson.
+        if let Ok(Some(a @ Action::Show(Some(_)))) = Action::read(&format!("show {words}")) {
+            if let Err(e) = self.act(&a) {
+                self.note(format!("page {words}: {e}"))
+            }
+        }
+        desk::with(|d| d.player.held = false)
+    }
+
+    /// Until there is something to say to the AI. `None` when they went away.
+    pub(super) fn at_board(&mut self, piece: &Piece) -> Option<String> {
+        self.release();
+        let since = Instant::now();
+        enum Next {
+            Page,
+            News(String),
+            Shut,
+        }
+        loop {
+            let look = |d: &mut Desk| match () {
+                _ if !d.open => Some(Next::Shut),
+                _ if d.page.is_some() => Some(Next::Page),
+                _ => d.news().map(Next::News),
+            };
+            // An exam and a break last as long as they last.
+            let busy = || desk::with(|d| d.exam().is_some_and(|e| e.began.is_some()) || d.rest.is_some());
+            let over = || person::stopped() || since.elapsed() > PATIENCE;
+            let heard = loop {
+                match desk::wait(look, over) {
+                    None if !person::stopped() && busy() => std::thread::sleep(Duration::from_millis(200)),
+                    other => break other,
+                }
+            };
+            match heard {
+                Some(Next::Page) => self.mark_page(),
+                Some(Next::Shut) => return Some("They closed the board. The lesson is over for now: done.\n".into()),
+                Some(Next::News(told)) => {
+                    let wrong: String = piece.wrong.iter().map(|w| format!("NOT WRITTEN {w}\n")).collect();
+                    let minutes = desk::with(|d| d.minutes());
+                    return Some(format!("{wrong}{told}LESSON {minutes} min since the last break\n"));
+                }
+                // What they said, or stop, is handled where every action is.
+                None if person::stopped() => return Some(String::new()),
+                None => return None,
+            }
+        }
+    }
+    pub(super) fn they_went(&self) -> Outcome {
+        Outcome::Done(AWAY.into())
+    }
+    /// The last words of a lesson come when the pen lies still.
+    pub(super) fn let_it_dry(&mut self) {
+        let since = Instant::now();
+        let over = move || person::stopped() || since.elapsed() > Duration::from_secs(90);
+        // The hand for the marks on their page is needed until the end.
+        while let Some(true) = desk::wait(
+            |d| match () {
+                _ if d.open && d.page.is_some() => Some(true),
+                _ => (!d.open || d.rests() || d.exam().is_some()).then_some(false),
+            },
+            over,
+        ) {
+            self.mark_page()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use starfall_board::Sheet;
+
+    #[test]
+    fn everything_the_guide_shows_can_be_drawn() {
+        let guide = guide();
+        let piece = guide.split("board\n").nth(1).unwrap().split("end board").next().unwrap();
+        let mut sheet = Sheet::new();
+        piece.lines().filter(|l| *l != "end ").for_each(|l| sheet.add(l).unwrap_or_else(|e| panic!("{l}: {e}")));
+        assert!(sheet.script.len() > 9 && !guide.contains("ICONS"));
+        for line in [
+            r#"math "\frac{a}{b} + \sqrt{x} = \alpha \sum x_1""#,
+            r#"mark "Waiter" strike "API""#,
+            r#"back "What is an API?""#,
+            r#"fill "Water boils at ___ degrees at sea level" "100""#,
+            r#"write "Why?" "Because" lines 3"#,
+        ] {
+            sheet.add(line).unwrap_or_else(|e| panic!("{line}: {e}"))
+        }
+    }
+}
