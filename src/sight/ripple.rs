@@ -73,3 +73,90 @@ pub fn ripple(before: &Picture, now: &Picture) -> Option<Vec<Wave>> {
     if (before.width, before.height) != (now.width, now.height) || before.pixels.len() != now.pixels.len() {
         return None;
     }
+    let (wide, high) = (now.width as usize, now.height as usize);
+    let row = wide * 3;
+    let mut found: Vec<Wave> = vec![];
+    for top in (0..high).step_by(TILE) {
+        let bottom = (top + TILE).min(high);
+        let mut hit = vec![false; wide.div_ceil(TILE)];
+        for y in top..bottom {
+            let (a, b) = (&before.pixels[y * row..(y + 1) * row], &now.pixels[y * row..(y + 1) * row]);
+            // Most rows of most pictures.
+            if a == b {
+                continue;
+            }
+            for (t, (a, b)) in a.chunks(TILE * 3).zip(b.chunks(TILE * 3)).enumerate() {
+                let far = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>();
+                hit[t] = hit[t] || a != b && a.chunks_exact(3).zip(b.chunks_exact(3)).any(|p| far(p) > NOISE)
+            }
+        }
+        let mut from = None;
+        for t in 0..=hit.len() {
+            match (hit.get(t).copied().unwrap_or(false), from) {
+                (true, None) => from = Some(t),
+                (false, Some(f)) => {
+                    from = None;
+                    let wave = Wave {
+                        left: (f * TILE) as i32,
+                        top: top as i32,
+                        right: (t * TILE).min(wide) as i32,
+                        bottom: bottom as i32,
+                    };
+                    // The same thing goes on from the row of tiles above.
+                    match found
+                        .iter_mut()
+                        .rev()
+                        .find(|w| w.bottom == wave.top && w.left == wave.left && w.right == wave.right)
+                    {
+                        Some(w) => w.bottom = wave.bottom,
+                        None => found.push(wave),
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // A picture that is new everywhere needs no list.
+    if found.len() > 400 {
+        found = vec![found.into_iter().reduce(|a, b| a.with(&b))?]
+    }
+    Some(gather(found))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blank(w: i32, h: i32) -> Picture {
+        Picture { width: w, height: h, pixels: vec![200; (w * h * 3) as usize] }
+    }
+    fn paint(p: &mut Picture, (x, y, w, h): (i32, i32, i32, i32), v: u8) {
+        for y in y..y + h {
+            let i = ((y * p.width + x) * 3) as usize;
+            p.pixels[i..i + (w * 3) as usize].fill(v)
+        }
+    }
+
+    #[test]
+    fn what_changed_is_boxed_and_the_rest_is_not() {
+        let (a, mut b) = (blank(640, 400), blank(640, 400));
+        assert_eq!(ripple(&a, &b), Some(vec![]));
+        paint(&mut b, (100, 50, 40, 20), 0);
+        paint(&mut b, (500, 300, 10, 10), 0);
+        let all = ripple(&a, &b).unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all.contains(&Wave { left: 96, top: 48, right: 144, bottom: 80 }), "{all:?}");
+        // Noise that nobody sees is none.
+        let mut c = blank(640, 400);
+        paint(&mut c, (0, 0, 640, 400), 205);
+        assert_eq!(ripple(&a, &c), Some(vec![]));
+        assert_eq!(ripple(&a, &blank(10, 10)), None);
+    }
+    #[test]
+    fn many_changes_are_told_as_few() {
+        let (a, mut b) = (blank(640, 640), blank(640, 640));
+        (0..9).for_each(|i| paint(&mut b, ((i % 3) * 200 + 20, (i / 3) * 200 + 20, 8, 8), 0));
+        let all = ripple(&a, &b).unwrap();
+        assert!(all.len() <= MOST && all.iter().map(Wave::size).sum::<i64>() < 640 * 640);
+    }
+}
