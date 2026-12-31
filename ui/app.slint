@@ -13,9 +13,10 @@ import { AddApart, Apart, ApartPage } from "apart.slint";
 import { Hand, PlanRow, Rights, SchedulePage, WorksPage } from "schedule.slint";
 import { PaidRow, Purse, SpendApp, SpendingPage, SpendOne } from "spending.slint";
 import { History, Past } from "history.slint";
+import { Board, Place, Tile } from "board.slint";
 import { Ask, Note, Question, Toast } from "over.slint";
 
-export { AgentRow, Apart, Beat, Bubble, Connection, Example, Form, Hand, Item, Line, Message, Mood, Still, News, Note, PaidRow, Part, Past, PlanRow, Purse, Question, Rights, Shape, SpendApp, Stance, Telling, Theme, Wanted }
+export { AgentRow, Apart, Beat, Board, Bubble, Connection, Example, Form, Hand, Item, Line, Message, Mood, Still, News, Note, PaidRow, Part, Past, Place, PlanRow, Purse, Question, Rights, Shape, SpendApp, Stance, Telling, Theme, Tile, Wanted }
 
 export enum Page { home, settings, hello, agents, agent, apart, schedule, works, spending }
 
@@ -24,6 +25,9 @@ export component App inherits Window {
     in-out property <string> words <=> composer.text;
     in property <[Message]> messages;
     in property <bool> busy;
+    // A board belongs to this conversation.
+    in property <bool> board;
+    callback open-board;
     in property <string> step;
     in property <duration> step-time;
     // It was stopped, and can go on.
@@ -363,6 +367,11 @@ export component App inherits Window {
                         clicked => { root.start-over(); }
                     }
                     Rectangle { horizontal-stretch: 1; }
+                    if root.page == Page.home && root.board: IconButton {
+                        icon: Icons.board;
+                        label: "Open the board";
+                        clicked => { root.open-board(); }
+                    }
                     if root.page == Page.home || root.page == Page.hello: IconButton {
                         icon: Icons.settings;
                         label: "Settings";
