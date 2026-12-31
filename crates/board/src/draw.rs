@@ -84,3 +84,61 @@ impl Drawing {
         let low = name.trim().to_lowercase();
         self.named.iter().rev().find(|n| n.0 == low).map(|n| n.1)
     }
+    fn takes(&mut self, r: Rect) {
+        self.low = self.low.max(r.bottom());
+        self.taken.push(r)
+    }
+    fn passes(&mut self, way: &[P]) {
+        self.lines.extend(way.iter().step_by(3))
+    }
+    /// Everything goes up by so much.
+    pub fn lift(&mut self, by: f32) {
+        self.named.iter_mut().for_each(|n| n.1.y -= by);
+        self.low -= by
+    }
+    fn crowded(&self, r: &Rect) -> f32 {
+        let right = self.at.0 + 100.0 * UNIT;
+        let out = (self.at.0 - r.x).max(0.0) + (r.right() - right).max(0.0) + (self.at.1 - r.y).max(0.0);
+        let crossed = self.lines.iter().filter(|p| r.wider(2.0).holds(p)).count() as f32;
+        self.taken.iter().map(|t| t.shared(r)).sum::<f32>() + out * 60.0 + crossed * 130.0
+    }
+    /// Lines of words around a middle.
+    fn centred(&mut self, lines: &[String], m: P, size: f32, ink: Ink, made: &mut Made, c: &mut Chance) -> Rect {
+        let step = size * 0.92;
+        let top = m.1 - step * lines.len() as f32 / 2.0;
+        let mut all: Option<Rect> = None;
+        for (i, l) in lines.iter().enumerate() {
+            let (w, y) = (width(l, size), top + step * (i as f32 + 0.76));
+            let area = Rect::new(m.0 - w / 2.0, y - size * 0.58, w, size * 0.7);
+            made.strokes.extend(write(l, (area.x, y), size, ink, 2.6, c));
+            made.spots.push(Spot { words: l.clone(), area, size });
+            all = Some(all.map_or(area, |a| a.with(&area)))
+        }
+        let all = all.unwrap_or(Rect::new(m.0, m.1, 0.0, 0.0));
+        self.takes(all);
+        all
+    }
+    /// Words near something, where there is the most room for them.
+    fn beside(&mut self, words: &str, size: f32, ink: Ink, where_: &[P], made: &mut Made, c: &mut Chance) -> Rect {
+        let lines = wrap(words, size, 40.0 * UNIT);
+        let wide = lines.iter().map(|l| width(l, size)).fold(0.0, f32::max);
+        let high = size * 0.92 * lines.len() as f32;
+        let area = |m: &P| Rect::new(m.0 - wide / 2.0, m.1 - high / 2.0, wide, high);
+        let cost = |m: &P| self.crowded(&area(m));
+        let best = where_.iter().copied().reduce(|a, b| if cost(&b) + 1.0 < cost(&a) { b } else { a });
+        // Not beyond the edges of the board.
+        let mut m = best.unwrap_or(self.at);
+        m.0 = m
+            .0
+            .clamp(self.at.0 + wide / 2.0 - 12.0, (self.at.0 + 100.0 * UNIT - wide / 2.0 + 12.0).max(m.0.min(300.0)));
+        m.1 = m.1.max(self.at.1 + high / 2.0 - 10.0);
+        self.centred(&lines, m, size, ink, made, c)
+    }
+    fn name(&mut self, l: &Line, area: Rect) {
+        let bare = l.bits.iter().filter_map(|b| if let Bit::Word(w) = b { Some(w.clone()) } else { None });
+        let own: Vec<String> = bare.filter(|w| !["full", "size", "bow"].contains(&w.as_str())).collect();
+        let said = l.words().into_iter().map(|w| w.trim().to_lowercase());
+        let kind = std::iter::once(l.verb.clone());
+        self.named.extend(kind.chain(said).chain(own).map(|n| (n, area)))
+    }
+
