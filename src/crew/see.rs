@@ -3,11 +3,14 @@ use super::{action::*, worker::*};
 use crate::feed::{Control, Kind};
 use crate::machine::desktop::frame;
 use crate::machine::{Point, Rect};
-use crate::sight::{motion, sheet, Sight};
+use crate::sight::{motion, ripple::Wave, sheet, Sight};
 
 /// Shown while playing with no program of the AI's own running.
 const LATE: &str = "Your looks come about 2 s apart: anything sooner (a car ahead, a bend, a shot) needs a program \
                     that answers each picture: write one now with play, its lines, end play.\n";
+
+const SAME: &str = "NOTHING CHANGED: it looks exactly as in your last picture, so that is not sent again. Its spots \
+                    still count.\n";
 
 impl Worker {
     /// Takes the picture and says how to act on it.
@@ -22,8 +25,15 @@ impl Worker {
         }
         match self.take_picture(part) {
             Ok(s) => {
+                let since = self.sight.as_ref().filter(|_| self.shown).and_then(|old| s.changes(old));
+                if since.as_ref().is_some_and(Vec::is_empty) {
+                    return SAME.into();
+                }
+                let place = |w: &Wave| format!("@{},{}-{},{}", w.left, w.top, w.right, w.bottom);
+                let since = since.map(|all| all.iter().map(place).collect::<Vec<_>>().join(" "));
+                let since = since.map(|s| format!("CHANGED since the last picture: {s}.\n")).unwrap_or_default();
                 let text = format!(
-                    "PICTURE of {}, {}x{} pixels. press @x,y presses a spot in it, counted in its pixels from its top left.\n",
+                    "PICTURE of {}, {}x{} pixels. press @x,y presses a spot in it, counted in its pixels from its top left.\n{since}",
                     if *part == Part::Whole { "the whole window" } else { "that part and a little around it" },
                     s.width,
                     s.height
