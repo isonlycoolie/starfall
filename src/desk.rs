@@ -76,3 +76,77 @@ impl Desk {
         desk.look_at_clock();
         desk
     }
+    pub fn is_empty(&self) -> bool {
+        self.sheet.script.is_empty()
+    }
+    /// A lesson begins here, or goes on.
+    pub fn begin(&mut self) {
+        self.open = true;
+        let now = Instant::now();
+        if self.last.is_none_or(|l| now - l > AWAY) {
+            self.began = Some(now)
+        }
+        self.last = Some(now)
+    }
+    /// Minutes since they last had a break.
+    pub fn minutes(&self) -> u64 {
+        self.began.map_or(0, |b| b.elapsed().as_secs() / 60)
+    }
+
+    /// A line of the AI.
+    pub fn write(&mut self, line: &str) -> Result<(), String> {
+        let line = line.trim();
+        self.last = Some(Instant::now());
+        if line.starts_with(starfall_board::OWN) {
+            return Err("a line cannot begin with =".into());
+        }
+        let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+        if verb == "grade" {
+            return self.grade(rest);
+        }
+        let asks = matches!(verb, "choose" | "fill" | "write");
+        if self.asks && !asks && !matches!(verb, "" | "say") {
+            return Err(WAITS.into());
+        }
+        if self.exam().is_some_and(|e| e.began.is_some()) {
+            return Err("the exam is on: nothing is written on the board before they hand it in".into());
+        }
+        self.sheet.add(line)?;
+        self.player.haste = 1.0;
+        self.asks |= asks && self.exam().is_none();
+        self.unsaved = true;
+        Ok(())
+    }
+    /// What the AI thinks of an answer in their own words: its number, the points and why.
+    fn grade(&mut self, rest: &str) -> Result<(), String> {
+        const HOW: &str = "grade needs the number of the question and the points, such as grade 3 2.5 \"why\"";
+        let mut words = rest.splitn(3, ' ');
+        let id = words.next().and_then(|w| w.trim_start_matches('Q').parse::<usize>().ok()).ok_or(HOW)?;
+        let got = words.next().and_then(|w| w.parse::<f32>().ok()).ok_or(HOW)?;
+        let q = id.checked_sub(1).and_then(|i| self.sheet.questions.get(i)).ok_or(format!("there is no Q{id}"))?;
+        if q.got.is_some() || q.answer.is_none() {
+            return Err(format!("Q{id} has its points already, or no answer"));
+        }
+        self.own(&format!("=got {} {got} {}", id - 1, words.next().unwrap_or("\"\"")))
+    }
+    fn own(&mut self, line: &str) -> Result<(), String> {
+        self.sheet.add(line)?;
+        self.unsaved = true;
+        Ok(())
+    }
+
+    /// The exam that is not over yet.
+    pub fn exam(&self) -> Option<&Exam> {
+        self.sheet.exam.as_ref().filter(|e| !e.closed)
+    }
+    /// Seconds they still have for it.
+    pub fn time_left(&self) -> Option<u64> {
+        self.exam().and_then(Exam::ends).map(|e| e.saturating_sub(seconds()))
+    }
+    pub fn start_exam(&mut self) {
+        if self.exam().is_some_and(|e| e.began.is_none()) {
+            let _ = self.own(&format!("=begin \"{}\"", seconds()));
+            // Nobody waits for a paper to be written.
+            (self.player.held, self.player.haste) = (false, 9.0)
+        }
+    }
