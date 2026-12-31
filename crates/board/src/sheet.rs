@@ -230,3 +230,98 @@ impl Sheet {
             size -= 1.0
         }
         let lines = wrap(words, size, ROOM);
+        let area = self.lines(&lines, LEFT, size, Ink::Black, wide);
+        if under {
+            let y = area.bottom() - 2.0;
+            let last = lines.last().map_or(0.0, |l| width(l, size));
+            let way = straight((LEFT + 2.0, y), (LEFT + last, y - 3.0), 3.0, self.c());
+            self.put(vec![Stroke::free(way, Ink::Blue, 3.2)], 0.9, Rect::new(LEFT, y - 4.0, last, 8.0), false);
+            self.y += 12.0
+        }
+        self.y += 14.0
+    }
+    fn paragraph(&mut self, words: &str, size: f32, ink: Ink, inset: f32, bullet: bool) {
+        if bullet {
+            let m = (LEFT + 10.0, self.y + size * 0.52);
+            let dot = Stroke::free(round(m, 3.0, 3.0, 0.6, self.c()), Ink::Blue, 4.6);
+            self.put(vec![dot], 1.0, Rect::new(LEFT, self.y, 20.0, size), false)
+        }
+        let lines = wrap(words, size, ROOM - inset);
+        self.lines(&lines, LEFT + inset, size, ink, 2.6);
+        self.y += 10.0
+    }
+    fn math(&mut self, words: &str, ink: Ink, size: Option<f32>) {
+        let mut size = size.unwrap_or(46.0).clamp(28.0, 70.0);
+        let mut laid = formula(words, size);
+        while laid.wide > ROOM - 24.0 && size > 24.0 {
+            size -= 1.0;
+            laid = formula(words, size)
+        }
+        self.y += 8.0;
+        let at = (LEFT + 24.0, self.y + laid.up);
+        let area = Rect::new(at.0, self.y, laid.wide, laid.up + laid.down);
+        let strokes = laid.ink(at, ink, 2.8, self.c());
+        self.put(strokes, 1.15, area, false);
+        self.spots.push(Spot { words: words.into(), area, size });
+        self.y += area.h + 20.0
+    }
+
+    fn end_drawing(&mut self) -> Result<(), String> {
+        let Some((mut d, item, spot)) = self.drawing.take() else { return Ok(()) };
+        // Nobody leaves half a board empty above a drawing.
+        // What was marked further up meanwhile stays where it is.
+        let from = d.at.1 - 30.0;
+        let its = move |i: &Item| matches!(&i.does, Does::Ink(s, _) if !s.is_empty()) && i.area.bottom() > from;
+        let inked = self.items[item + 1..].iter().filter(|i| its(i));
+        let top = inked.map(|i| i.area.y).fold(f32::MAX, f32::min);
+        let by = if top == f32::MAX { 0.0 } else { (top - d.at.1 - 4.0).max(0.0) };
+        d.lift(by);
+        self.spots[spot..].iter_mut().for_each(|s| s.area.y -= by);
+        for i in self.items[item + 1..].iter_mut().filter(|i| its(i)) {
+            i.area.y -= by;
+            if let Does::Ink(all, _) = &mut i.does {
+                all.iter_mut().for_each(|s| s.lift(by))
+            }
+        }
+        self.items[item].area.h = d.low - d.at.1;
+        self.y = d.low + 30.0;
+        self.named.extend(d.named());
+        Ok(())
+    }
+    fn draw(&mut self, l: &Line) -> Result<(), String> {
+        let Some((mut d, item, spot)) = self.drawing.take() else { return Ok(()) };
+        let made = d.add(l, self.c());
+        let top = d.at.1;
+        self.y = self.y.max(d.low);
+        self.drawing = Some((d, item, spot));
+        let made = made?;
+        let area = made.strokes.iter().map(Stroke::area).reduce(|a, b| a.with(&b)).unwrap_or_default();
+        self.spots.extend(made.spots);
+        self.put(made.strokes, 1.1, Rect { y: area.y.max(top), ..area }, false);
+        Ok(())
+    }
+
+    fn table(&mut self, l: &Line) -> Result<(), String> {
+        let cells: Vec<String> = l.words().iter().map(|w| w.to_string()).collect();
+        if cells.is_empty() {
+            return Err("a row needs its cells in quotes".into());
+        }
+        let head = l.verb == "table" || self.columns.is_empty();
+        if head {
+            self.y += 6.0;
+            // A column is as wide as its share of the letters, but none is lost.
+            let share: Vec<f32> = cells.iter().map(|c| (c.chars().count() as f32).clamp(7.0, 16.0)).collect();
+            let all: f32 = share.iter().sum();
+            self.columns = share.iter().map(|s| s / all * ROOM).collect()
+        }
+        let (top, mut low, mut x) = (self.y, self.y, LEFT);
+        for (cell, wide) in cells.iter().zip(self.columns.clone()) {
+            self.y = top + 6.0;
+            let (size, ink) = if head { (32.0, Ink::Blue) } else { (29.0, Ink::Black) };
+            let lines = wrap(cell, size, wide - 14.0);
+            self.lines(&lines, x + 2.0, size, ink, 2.5);
+            low = low.max(self.y + 6.0);
+            x += wide
+        }
+        self.y = low;
+        let way = straight((LEFT, low), (LEFT + ROOM, low - 1.0), 0.0, self.c());
