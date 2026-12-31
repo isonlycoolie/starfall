@@ -136,3 +136,90 @@ impl Sheet {
             kind,
             words: prompt,
             area,
+            places,
+            size,
+            worth,
+            margin,
+            answer: None,
+            got: None,
+        });
+        self.items.push(Item { does: Does::Open(id), area, aside: false });
+        if let Some(e) = self.exam.as_mut().filter(|_| in_exam) {
+            e.to = id + 1
+        }
+        Ok(())
+    }
+
+    /// Words with a line where something is missing.
+    fn with_gaps(&mut self, prompt: &str, right: &[Vec<String>], x: f32, room: f32) -> Vec<Rect> {
+        let size = 36.0;
+        let (mut at, mut places, mut line) = (x, vec![], String::new());
+        let (space, mut from) = (width(" ", size), x);
+        let mut gaps = right.iter();
+        let ends: Vec<String> = prompt.replace(GAP, " ___ ").split_whitespace().map(String::from).collect();
+        let flush = |s: &mut Sheet, line: &mut String, from: f32| {
+            if !line.is_empty() {
+                let y = s.y;
+                s.lines(&[std::mem::take(line)], from, size, Ink::Black, 2.6);
+                s.y = y
+            }
+        };
+        let step = size * 1.32;
+        for word in ends {
+            let gap = word == GAP;
+            let forms = if gap { gaps.next() } else { None };
+            let longest = forms.map(|f| f.iter().map(|f| width(f, size)).fold(0.0, f32::max));
+            let wide = longest.map_or(width(&word, size), |w| (w * 1.25 + 36.0).clamp(96.0, room));
+            let point = !gap && word.chars().all(|c| ".,;:?!)".contains(c));
+            if at + wide > x + room && at > x && !point {
+                flush(self, &mut line, from);
+                self.y += step;
+                (at, from) = (x, x)
+            }
+            if gap {
+                flush(self, &mut line, from);
+                let y = self.y + size * 0.82;
+                let under = Stroke::free(straight((at, y), (at + wide, y - 1.0), 0.0, self.c()), Ink::Blue, 2.4);
+                let area = Rect::new(at, self.y - 4.0, wide, size * 1.1);
+                self.put(vec![under], 1.0, area, false);
+                places.push(area);
+                at += wide + space;
+                from = at
+            } else {
+                let glue = if line.is_empty() || point { "" } else { " " };
+                if point && line.is_empty() {
+                    from -= space * 0.7
+                }
+                line += &format!("{glue}{word}");
+                at += wide + if point { 0.0 } else { space }
+            }
+        }
+        flush(self, &mut line, from);
+        self.y += step;
+        places
+    }
+
+    /// Lines of ours: what the person did, and what came of it.
+    pub(crate) fn own(&mut self, l: &Line) -> Result<(), String> {
+        let words: Vec<String> = l.words().iter().map(|w| w.to_string()).collect();
+        let n = l.numbers();
+        let id = || n.first().map(|n| *n as usize).filter(|i| *i < self.questions.len());
+        match l.verb.as_str() {
+            "=answer" => {
+                let id = id().ok_or("there is no such question")?;
+                self.answered(id, words)
+            }
+            "=got" => {
+                let id = id().ok_or("there is no such question")?;
+                let got = n.get(1).copied().unwrap_or(0.0);
+                self.marked(id, got, words.first().map_or("", |w| w))
+            }
+            "=begin" => {
+                let at = words.first().and_then(|w| w.parse().ok()).ok_or("no time")?;
+                self.exam.iter_mut().for_each(|e| e.began = Some(at))
+            }
+            "=close" => self.close(),
+            other => return Err(format!("{other} is not known")),
+        }
+        Ok(())
+    }
