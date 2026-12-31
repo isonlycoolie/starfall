@@ -622,3 +622,98 @@ impl Home {
             b.set_or(or.into())
         }
     }
+    fn act_on_board(&self) {
+        let t = &self.teaching;
+        match t.lower.get() {
+            Lower::Start => desk::with(|d| d.start_exam()),
+            Lower::Rest => desk::with(|d| d.end_rest()),
+            Lower::Return => {
+                let high = (t.window.get_tall() - 2.0 * EDGE - HEAD) / self.zoom();
+                let area = desk::with(|d| d.sheet.items.get(d.player.at).map(|i| i.area));
+                t.away.set(false);
+                t.to.set(area.map(|a| (a.y - high * 0.35).max(0.0)))
+            }
+            Lower::Check => {
+                let open = t.open.borrow().clone();
+                desk::with(|d| {
+                    for id in open {
+                        let said = d.draft(id).to_vec();
+                        d.answer(id, said)
+                    }
+                })
+            }
+            Lower::HandIn => {
+                let (from, to) = desk::with(|d| d.exam().map_or((0, 0), |e| (e.from, e.to)));
+                let empty = |id: usize| desk::with(|d| d.draft(id).iter().all(|s| s.trim().is_empty()));
+                if (from..to).any(empty) {
+                    t.lower.set(Lower::Sure);
+                    self.refresh_lower()
+                } else {
+                    desk::with(|d| d.hand_in())
+                }
+            }
+            Lower::Sure => desk::with(|d| d.hand_in()),
+            Lower::Nothing => {}
+        }
+    }
+
+    /// They answered when nobody was teaching any more. Then somebody comes back.
+    fn go_on_from_board(&self) {
+        if self.busy() || self.is_listening() {
+            return;
+        }
+        let Some(news) = desk::with(|d| d.answer_for_nobody()) else { return };
+        self.begin(
+            GO_ON,
+            &format!("\n{news}Write the next piece, or begin with lesson if you do not know the board.\n"),
+        )
+    }
+    /// For the AI: there is a board in this conversation.
+    pub fn about_board(&self) -> String {
+        desk::with(|d| match d.is_empty() {
+            true => String::new(),
+            false => format!("\nTHERE IS A BOARD in this conversation, {:?}. lesson goes on with it.\n", d.sheet.title),
+        })
+    }
+
+    /// With the conversation it belongs to, unless they keep none.
+    pub fn keep_board(&self) {
+        let id = self.before.open.get();
+        if id == 0 {
+            return; // it has no name yet, and is kept as soon as it does
+        }
+        let script = desk::with(|d| std::mem::take(&mut d.unsaved).then(|| d.sheet.script.clone()));
+        if let Some(script) = script.filter(|s| !s.is_empty()) {
+            self.teaching.boards.save(id, script)
+        }
+    }
+    /// As a PDF, where they like.
+    fn save_board(&self) {
+        let (title, page) = desk::with(|d| (d.sheet.title.clone(), pdf::pdf(&d.sheet)));
+        std::thread::spawn(move || {
+            let Some(place) = choose_place(&super::talk::file_name(&title), "pdf") else { return };
+            let kept = std::fs::write(place, page).is_ok();
+            on_window(move |h| {
+                let said = if kept { "The lesson is saved" } else { "It could not be saved there" };
+                *h.teaching.note.borrow_mut() = Some((said.into(), Instant::now()))
+            })
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_eye_follows_the_pen_but_not_every_line() {
+        let line = |y: f32| Area::new(44.0, y, 300.0, 40.0);
+        assert_eq!(follows(0.0, 700.0, &line(300.0), false), None);
+        let to = follows(0.0, 700.0, &line(560.0), false).unwrap();
+        assert!(to > 150.0 && follows(to, 700.0, &line(600.0), false).is_none());
+        // Back to something from long ago, and down again.
+        let up = follows(3000.0, 700.0, &line(400.0), true).unwrap();
+        assert!(up < 400.0 && follows(up, 700.0, &line(3300.0), false).unwrap() > 2700.0);
+        assert_eq!(clock(3725), "1:02:05");
+    }
+}
