@@ -221,7 +221,7 @@ impl Sheet {
         }
         Rect::new(x, top, lines.iter().map(|l| width(l, size)).fold(0.0, f32::max), self.y - top)
     }
-    fn heading(&mut self, words: &str, most: f32, wide: f32, under: bool) {
+    pub(crate) fn heading(&mut self, words: &str, most: f32, wide: f32, under: bool) {
         if self.y > TOP + 1.0 {
             self.y += 34.0
         }

@@ -384,7 +384,7 @@ impl Home {
         let first = d.exam().filter(|e| e.began.is_some() && d.player.idle(&d.sheet)).map(|e| e.from);
         if !self.teaching.turned.replace(first.is_some()) {
             if let Some(q) = first.and_then(|id| d.sheet.questions.get(id)) {
-                self.teaching.to.set(Some((q.area.y - 90.0).max(0.0)))
+                self.teaching.to.set(Some((q.area.y - 120.0).max(0.0)))
             }
         }
     }

@@ -38,6 +38,13 @@ impl Sheet {
         }
         let minutes = l.numbers().first().copied().ok_or("exam needs its minutes, such as exam \"Networks\" 30")?;
         let (title, from) = (l.first()?.to_string(), self.questions.len());
+        // The name of the paper can be read before it is turned over.
+        if !self.spots.last().is_some_and(|s| s.words.eq_ignore_ascii_case(&title)) {
+            if self.title.is_empty() {
+                self.title = title.clone()
+            }
+            self.heading(&title, 50.0, 3.2, true)
+        }
         self.exam = Some(Exam { title, minutes: minutes.clamp(0.2, 600.0), from, to: from, ..Exam::default() });
         self.items.push(Item { does: Does::Gate, area: Rect::new(LEFT, self.y, ROOM, 40.0), aside: false });
         Ok(())
