@@ -74,3 +74,48 @@ fn also(name: &str) -> &str {
         "balance" => "scale",
         _ => name,
     }
+}
+
+pub fn is(name: &str) -> bool {
+    ICONS.contains_key(also(name))
+}
+pub fn names() -> Vec<&'static str> {
+    let mut all: Vec<_> = ICONS.keys().copied().collect();
+    all.sort();
+    all
+}
+
+/// Drawn into this place. One that has a colour of its own keeps it, unless another is asked for.
+pub fn draw(name: &str, at: &Rect, ink: Option<Ink>, wide: f32, c: &mut Chance) -> Vec<Stroke> {
+    let Some(parts) = ICONS.get(also(name)) else { return vec![] };
+    let z = at.w.min(at.h) / 100.0;
+    let (x, y) = (at.x + (at.w - 100.0 * z) / 2.0, at.y + (at.h - 100.0 * z) / 2.0);
+    let one = |p: &Part| {
+        let points: Vec<P> = p.points.iter().map(|q| (x + q.0 * z, y + q.1 * z)).collect();
+        let way = match (&p.how, &points[..]) {
+            (How::Round, [m, _]) => round(*m, p.points[1].0 * z, p.points[1].1 * z, 0.06, c),
+            (How::Straight, _) => along(&points, c),
+            _ => through(&points),
+        };
+        Stroke::free(way, ink.unwrap_or(p.ink), wide)
+    };
+    parts.iter().map(one).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_drawing_stays_in_its_place() {
+        assert!(names().len() > 70);
+        let at = Rect::new(100.0, 100.0, 80.0, 80.0);
+        for name in names() {
+            let ink = draw(name, &at, None, 2.8, &mut Chance(7));
+            assert!(!ink.is_empty(), "{name}");
+            let all = ink.iter().map(Stroke::area).reduce(|a, b| a.with(&b)).unwrap();
+            assert!(all.shared(&at.wider(9.0)) > all.w * all.h * 0.97, "{name}: {all:?}");
+        }
+        assert!(is("student") && !is("unicorn"));
+    }
+}
