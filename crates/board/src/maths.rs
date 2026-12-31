@@ -160,3 +160,80 @@ impl Laid {
     }
 }
 
+fn lay(nodes: &[Node], size: f32) -> Laid {
+    let mut all = Laid { up: size * 0.55, down: size * 0.12, ..Laid::default() };
+    let mut after_small = 0.0;
+    for (i, node) in nodes.iter().enumerate() {
+        let x = all.wide;
+        match node {
+            Node::Text(t) => {
+                let one = Laid {
+                    wide: width(t, size),
+                    up: size * 0.55,
+                    down: size * 0.12,
+                    letters: vec![(t.clone(), (0.0, 0.0), size)],
+                    ..Laid::default()
+                };
+                all.put(one, x, 0.0)
+            }
+            Node::Above(n) | Node::Below(n) => {
+                let above = matches!(node, Node::Above(_));
+                let small = lay(n, (size * 0.64).max(20.0));
+                // One above and one below the same letter stand over each other.
+                let pair = i > 0 && matches!((&nodes[i - 1], above), (Node::Above(_), false) | (Node::Below(_), true));
+                let from = if pair { after_small } else { x };
+                after_small = from;
+                all.put(small, from, if above { -size * 0.36 } else { size * 0.2 })
+            }
+            Node::Over(a, b) => {
+                let (a, b) = (lay(a, size * 0.82), lay(b, size * 0.82));
+                let (wide, bar) = (a.wide.max(b.wide) + size * 0.3, -size * 0.22);
+                let (ax, bx) = ((wide - a.wide) / 2.0, (wide - b.wide) / 2.0);
+                let (ay, by) = (bar - a.down - size * 0.08, bar + b.up + size * 0.1);
+                all.put(a, x + ax, ay);
+                all.put(b, x + bx, by);
+                all.lines.push(((x + size * 0.04, bar), (x + wide - size * 0.04, bar)));
+                all.wide = x + wide + size * 0.08
+            }
+            Node::Root(n) => {
+                let inner = lay(n, size);
+                let (top, w) = (-inner.up - size * 0.1, inner.wide);
+                let foot = x + size * 0.24;
+                all.lines.push(((x + size * 0.02, -size * 0.24), (foot, inner.down)));
+                all.lines.push(((foot, inner.down), (x + size * 0.42, top)));
+                all.lines.push(((x + size * 0.42, top), (x + size * 0.52 + w, top)));
+                all.up = all.up.max(-top + 4.0);
+                all.put(inner, x + size * 0.46, 0.0);
+                all.wide += size * 0.12
+            }
+        }
+    }
+    all
+}
+
+pub fn formula(s: &str, size: f32) -> Laid {
+    let nodes = Reader { chars: s.chars().peekable() }.all(false);
+    lay(&nodes, size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_ones_and_fractions_are_read() {
+        let read = |s: &str| Reader { chars: s.chars().peekable() }.all(false);
+        let t = |s: &str| Node::Text(s.into());
+        assert_eq!(read("x^2+1"), [t("x"), Node::Above(vec![t("2")]), t("+1")]);
+        assert_eq!(read(r"\frac{a}{b}"), read("{a}/{b}"));
+        assert_eq!(read(r"\pi r"), [t("π r")]);
+        assert_eq!(read(r"\sqrt{x}"), [Node::Root(vec![t("x")])]);
+    }
+    #[test]
+    fn a_fraction_is_higher_than_a_line() {
+        let (line, over) = (formula("a+b", 40.0), formula("{a}/{b}", 40.0));
+        assert!(over.up + over.down > 1.5 * (line.up + line.down));
+        assert!(formula("x^{10}", 40.0).wide < formula("x10", 40.0).wide);
+        assert!(!over.ink((0.0, 0.0), Ink::Black, 2.6, &mut Chance(7)).is_empty());
+    }
+}
