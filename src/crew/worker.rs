@@ -202,6 +202,11 @@ impl Worker {
     /// Works on a job, or goes on with the conversation, until there is an answer.
     pub fn run(&mut self, brain: &mut Box<dyn Brain>, job: &str) -> Outcome {
         let outcome = self.converse(brain, job);
+        // The pen is put down at once. What it had not come to is known when they say go on.
+        if self.taught && matches!(outcome, Outcome::Stopped) {
+            let left = super::lesson::not_drawn();
+            self.meanwhile += &left
+        }
         self.release();
         outcome
     }
