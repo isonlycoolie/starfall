@@ -379,3 +379,87 @@ impl Home {
             self.set_step(if now == Whose::Pens { "Watch the board" } else { "Your turn, on the board" })
         }
     }
+    /// Nobody begins an exam with its last question.
+    fn turn_paper(&self, d: &Desk) {
+        let first = d.exam().filter(|e| e.began.is_some() && d.player.idle(&d.sheet)).map(|e| e.from);
+        if !self.teaching.turned.replace(first.is_some()) {
+            if let Some(q) = first.and_then(|id| d.sheet.questions.get(id)) {
+                self.teaching.to.set(Some((q.area.y - 90.0).max(0.0)))
+            }
+        }
+    }
+    fn scroll_board(&self, ms: f32, zoom: f32) {
+        let t = &self.teaching;
+        let high = (t.window.get_tall() - 2.0 * EDGE - HEAD) / zoom;
+        // There is always half a board of white below.
+        t.window.set_whole((t.low.get() + high * 0.5) * zoom);
+        let side = (t.window.get_wide() - 2.0 * EDGE - WIDE * zoom) / 2.0;
+        t.window.set_sheet(side.max(0.0));
+        let Some(to) = t.to.get() else { return };
+        let now = -t.window.get_at() / zoom;
+        let next = now + (to - now) * (1.0 - (-ms / 170.0).exp());
+        if (to - next).abs() < 0.4 {
+            t.to.set(None);
+            return t.window.set_at(-to * zoom);
+        }
+        t.window.set_at(-next * zoom)
+    }
+
+    /// What was finished since the last picture goes into the tiles, and tiles that came into view are drawn.
+    fn ink(&self, d: &Desk, at: f32, high: f32) {
+        let t = &self.teaching;
+        let (scale, colours) = (t.scale.get(), Colours { dark: t.dark.get() });
+        let now = (d.player.at.min(d.sheet.items.len()), d.player.stroke);
+        let from = t.drawn.replace(now);
+        let mut tiles = t.tiles.borrow_mut();
+        let mut changed = vec![];
+        for i in from.0..=now.0 {
+            let Some(item) = d.sheet.items.get(i) else { break };
+            if i < now.0 || now.1 > 0 {
+                t.low.set(t.low.get().max(item.area.bottom()))
+            }
+            let Does::Ink(strokes, _) = &item.does else { continue };
+            let first = if i == from.0 { from.1 } else { 0 };
+            let last = if i == now.0 { now.1 } else { strokes.len() };
+            for s in strokes.iter().take(last).skip(first) {
+                let a = s.area();
+                let (one, other) = ((a.y.max(0.0) / TILE) as usize, (a.bottom().max(0.0) / TILE) as usize);
+                for n in one..=other {
+                    if let Some(tile) = tiles.get_mut(&n) {
+                        tile.draw(s, 1.0, scale, colours);
+                        changed.push(n)
+                    }
+                }
+            }
+        }
+        // One more on each side, so that nothing is missing while it scrolls.
+        let seen = (at.max(0.0) / TILE) as usize;
+        let seen = seen.saturating_sub(1)..=((at + high) / TILE) as usize + 1;
+        let had = tiles.len();
+        tiles.retain(|n, _| seen.contains(n));
+        let mut anew = tiles.len() != had;
+        for n in seen {
+            tiles.entry(n).or_insert_with(|| {
+                anew = true;
+                let (top, end) = ((n as f32 * TILE * scale).round(), ((n + 1) as f32 * TILE * scale).round());
+                let mut tile = Tile::new((WIDE * scale) as usize, (end - top) as usize, (0, top as i32));
+                tile.fill(&d.sheet, now, scale, colours);
+                tile
+            });
+        }
+        let unit = t.window.window().scale_factor();
+        let row = |tile: &Tile| Row {
+            y: tile.top as f32 / unit,
+            w: tile.wide as f32 / unit,
+            h: tile.high as f32 / unit,
+            image: picture(tile),
+        };
+        if anew {
+            return t.rows.set_vec(tiles.values().map(row).collect::<Vec<_>>());
+        }
+        for (i, (n, tile)) in tiles.iter().enumerate() {
+            if changed.contains(n) {
+                t.rows.set_row_data(i, row(tile))
+            }
+        }
+    }
