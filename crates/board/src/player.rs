@@ -42,6 +42,8 @@ pub struct Player {
     /// All the time there was, and until when they still read what was said last.
     clock: f32,
     read: f32,
+    looks: f32,
+    stays: f32,
 }
 
 /// What they need to read this.
@@ -67,6 +69,10 @@ fn both(t: f32) -> f32 {
     }
 }
 
+/// Milliseconds until the eye is where it was sent, and how long it stays with what was marked there.
+const LOOKS: f32 = 650.0;
+const STAYS: f32 = 1300.0;
+
 impl Default for Player {
     fn default() -> Player {
         Player {
@@ -82,6 +88,8 @@ impl Default for Player {
             from: (300.0, 120.0),
             clock: 0.0,
             read: 0.0,
+            looks: 0.0,
+            stays: 0.0,
         }
     }
 }
@@ -127,8 +135,14 @@ impl Player {
                 what.into_iter().for_each(&mut *happens)
             };
             match &item.does {
+                Does::Ink(..) if self.waits(item) => return self.writes = false,
                 Does::Ink(strokes, pace) => match strokes.get(self.stroke) {
-                    None => next(self, None),
+                    None => {
+                        if item.aside {
+                            self.stays = self.clock + STAYS
+                        }
+                        next(self, None)
+                    }
                     Some(s) => left = self.draw(s, *pace, left),
                 },
                 // One reads the last words to the end before new ones come.
@@ -149,12 +163,16 @@ impl Player {
                     self.held = true;
                     next(self, Some(Happens::Gate))
                 }
-                Does::Rest(m) => next(self, Some(Happens::Rest(*m))),
+                Does::Rest(m) => {
+                    self.held = true;
+                    next(self, Some(Happens::Rest(*m)))
+                }
                 Does::Save => next(self, Some(Happens::Save)),
                 Does::Open(id) => next(self, Some(Happens::Open(*id))),
                 Does::Look => {
                     let at = self.at;
                     self.read = self.read.max(self.clock) + 1100.0;
+                    (self.looks, self.stays) = (self.clock + LOOKS, self.clock + LOOKS + STAYS);
                     next(self, Some(Happens::Look(at)));
                     // The eye needs its time to get there.
                     return;
@@ -164,6 +182,11 @@ impl Player {
         if self.held {
             self.writes = false
         }
+    }
+    /// Who is shown something further up needs a moment to find it there, and another one before it goes on below.
+    fn waits(&self, item: &Item) -> bool {
+        let begins = self.stroke == 0 && self.gone == 0.0;
+        begins && (self.clock < self.looks || !item.aside && self.clock < self.stays)
     }
     /// So much of the time is left after it.
     fn draw(&mut self, s: &Stroke, pace: f32, ms: f32) -> f32 {
