@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn what_was_not_drawn_is_told() {
         let mut d = written(&[r#"text "One""#, r#"text "Two""#, "draw", r#"box a 20,20 "A""#]);
-        d.advance(400.0);
+        d.advance(800.0);
         assert_eq!(d.stop().len(), 4);
         assert_eq!(d.sheet.script, [r#"text "One""#]);
         drawn(&mut d);
