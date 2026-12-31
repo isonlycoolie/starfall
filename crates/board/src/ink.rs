@@ -76,3 +76,80 @@ impl Tile {
             let end = (pair[0].0 + (pair[1].0 - pair[0].0) * t, pair[0].1 + (pair[1].1 - pair[0].1) * t);
             let (a, b) = (real(pair[0]), real(end));
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let square = (dx * dx + dy * dy).max(1e-6);
+            let far = half + 1.0;
+            let from = |v: f32, w: f32, low: usize| (v.min(w) - far).floor().max(low as f32) as usize;
+            let to = |v: f32, w: f32, high: usize| (v.max(w) + far).ceil().clamp(0.0, high as f32) as usize;
+            for y in from(a.1, b.1, y0)..to(a.1, b.1, y1) {
+                for x in from(a.0, b.0, x0)..to(a.0, b.0, x1) {
+                    let (px, py) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
+                    let u = ((px * dx + py * dy) / square).clamp(0.0, 1.0);
+                    let off = (px - dx * u).hypot(py - dy * u);
+                    let much = (half + 0.5 - off).clamp(0.0, 1.0);
+                    let c = &mut cover[(y - y0) * w + x - x0];
+                    *c = c.max(much)
+                }
+            }
+        }
+        let (rgb, covers) = colours.of(stroke.ink);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let much = cover[(y - y0) * w + x - x0] * covers;
+                if much <= 0.003 {
+                    continue;
+                }
+                let p = &mut self.pixels[(y * self.wide + x) * 4..][..4];
+                // A marker goes under what is written.
+                let (new, old) = if stroke.ink == Ink::Marker {
+                    (much * (1.0 - p[3] as f32 / 255.0), 1.0)
+                } else {
+                    (much, 1.0 - much)
+                };
+                for (i, c) in rgb.iter().enumerate() {
+                    p[i] = (*c as f32 * new + p[i] as f32 * old).round().min(255.0) as u8
+                }
+                p[3] = (255.0 * new + p[3] as f32 * old).round().min(255.0) as u8
+            }
+        }
+    }
+
+    /// Everything of the sheet that lies here, up to the stroke the pen is at.
+    pub fn fill(&mut self, sheet: &Sheet, until: (usize, usize), scale: f32, colours: Colours) {
+        let (top, low) = (self.top as f32 / scale, (self.top + self.high as i32) as f32 / scale);
+        for (i, item) in sheet.items.iter().enumerate().take(until.0 + 1) {
+            let Does::Ink(strokes, _) = &item.does else { continue };
+            // A letter may reach a little further than its line.
+            if item.area.bottom() + 40.0 < top || item.area.y - 40.0 > low {
+                continue;
+            }
+            let n = if i == until.0 { until.1.min(strokes.len()) } else { strokes.len() };
+            strokes[..n].iter().for_each(|s| self.draw(s, 1.0, scale, colours))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stroke_grows_and_does_not_darken_itself() {
+        let line = Stroke::free(vec![(10.0, 10.0), (50.0, 10.0), (90.0, 10.0)], Ink::Black, 4.0);
+        let shown = |part: f32| {
+            let mut t = Tile::new(100, 20, (0, 0));
+            t.draw(&line, part, 1.0, Colours { dark: false });
+            t.pixels.chunks(4).filter(|p| p[3] > 128).count()
+        };
+        assert!(shown(0.5) > 100 && shown(1.0) > shown(0.5) * 3 / 2);
+    }
+    #[test]
+    fn a_marker_stays_under_the_words() {
+        let mut t = Tile::new(20, 20, (0, 0));
+        let one = |ink| Stroke::free(vec![(2.0, 10.0), (18.0, 10.0)], ink, 6.0);
+        t.draw(&one(Ink::Black), 1.0, 1.0, Colours { dark: false });
+        let before = t.pixels.clone();
+        t.draw(&one(Ink::Marker), 1.0, 1.0, Colours { dark: false });
+        let middle = (10 * 20 + 10) * 4;
+        assert_eq!(before[middle..middle + 4], t.pixels[middle..middle + 4]);
+    }
+}
