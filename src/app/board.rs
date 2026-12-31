@@ -344,7 +344,7 @@ impl Home {
             let area = d.sheet.items.get(d.player.at).map(|i| (i.area, i.aside));
             let seen = |a: &Area| a.y < at + high && a.bottom() > at;
             // Whoever looks something up misses nothing: the pen waits for them.
-            let hidden = b.window().is_minimized();
+            let hidden = b.window().is_minimized() || t.saving.get();
             let waits = hidden || t.away.get() && area.as_ref().is_some_and(|a| !seen(&a.0));
             if t.away.get() && !waits && area.is_some() {
                 t.away.set(false)
