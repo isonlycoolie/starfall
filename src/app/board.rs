@@ -539,3 +539,86 @@ impl Home {
             t.places.set_vec(all)
         })
     }
+    fn choose_on_board(&self, id: usize, part: usize) {
+        let answered = desk::with(|d| {
+            let Some(Kind::Choose(all, right)) = d.sheet.questions.get(id).map(|q| q.kind.clone()) else {
+                return false;
+            };
+            let one = all[part].clone();
+            // In a lesson the first press is the answer. In an exam one may think again until the end.
+            if right.len() < 2 && d.exam().is_none() {
+                d.answer(id, vec![one]);
+                return true;
+            }
+            let mut said = d.draft(id).to_vec();
+            if right.len() < 2 {
+                said = vec![one]
+            } else if said.contains(&one) {
+                said.retain(|s| *s != one)
+            } else {
+                said.push(one)
+            }
+            d.set_draft(id, said);
+            false
+        });
+        if answered {
+            return;
+        }
+        let said = desk::with(|d| d.draft(id).to_vec());
+        for (i, mut p) in self.teaching.places.iter().enumerate().filter(|(_, p)| p.id == id as i32) {
+            p.chosen = said.iter().any(|s| *s == p.text.as_str());
+            self.teaching.places.set_row_data(i, p)
+        }
+    }
+
+    /// The line at the lower edge: the one thing there is to do now.
+    fn refresh_lower(&self) {
+        let (t, b) = (&self.teaching, &self.teaching.window);
+        let seconds = |until: Instant| until.saturating_duration_since(Instant::now()).as_secs();
+        let (left, rest, begins, open) = desk::with(|d| {
+            let begins = d.player.held && d.rest.is_none() && d.exam().is_some_and(|e| e.began.is_none());
+            let begins = begins.then(|| (d.sheet.size_of_exam(), d.exam().map_or(0.0, |e| e.minutes)));
+            (d.time_left(), d.rest.map(seconds), begins, d.exam().map(|e| (e.from, e.to)))
+        });
+        let empty = |id: usize| desk::with(|d| d.draft(id).iter().all(|s| s.trim().is_empty()));
+        let time = left.or(rest).map(clock).unwrap_or_default();
+        if b.get_clock() != time.as_str() {
+            b.set_clock(time.as_str().into());
+            b.set_hurry(left.is_some_and(|l| l < HURRY))
+        }
+        let name = desk::with(|d| d.sheet.title.clone());
+        if b.get_name() != name.as_str() {
+            b.set_name(name.as_str().into())
+        }
+        let noted = t.note.borrow().as_ref().filter(|n| n.1.elapsed() < NOTED).map(|n| n.0.clone());
+        let hidden = t.away.get() && desk::with(|d| !d.player.idle(&d.sheet));
+        let (lower, says, does) = match () {
+            _ if noted.is_some() => (Lower::Nothing, noted.unwrap_or_default(), ""),
+            _ if begins.is_some() => {
+                let ((n, points), minutes) = begins.unwrap_or_default();
+                let points = starfall_board::points(points);
+                let says = format!("{}, {points} points, {} min", many(n, "question"), minutes);
+                (Lower::Start, says, "Start")
+            }
+            _ if hidden => (Lower::Return, String::new(), "Back to where we are"),
+            _ if rest.is_some() => (Lower::Rest, "Stand up, drink some water".into(), "Go on now"),
+            _ if left.is_some() => {
+                let (from, to) = open.unwrap_or_default();
+                let left = (from..to).filter(|id| empty(*id)).count();
+                if t.lower.get() == Lower::Sure && left > 0 {
+                    (Lower::Sure, format!("{} still empty", many(left, "answer")), "Hand in anyway")
+                } else {
+                    (Lower::HandIn, format!("{} of {} answered", to - from - left, to - from), "Hand in")
+                }
+            }
+            _ if t.open.borrow().iter().any(|id| !empty(*id)) => (Lower::Check, String::new(), "Check"),
+            _ => (Lower::Nothing, String::new(), ""),
+        };
+        t.lower.set(lower);
+        let or = if lower == Lower::Sure { "Keep going" } else { "" };
+        if b.get_says() != says.as_str() || b.get_does() != does || b.get_or() != or {
+            b.set_says(says.into());
+            b.set_does(does.into());
+            b.set_or(or.into())
+        }
+    }
