@@ -228,3 +228,86 @@ impl Worker {
                 let is = due(rule, &now, &mind.was);
                 let was = mind.was.replace(now.clone());
                 if !is {
+                    mind.held = false;
+                    continue;
+                }
+                let soon = mind.last.is_some_and(|l| l.elapsed() < REST);
+                if mind.held && rule.test != Test::Changes || soon {
+                    continue;
+                }
+                (mind.held, mind.last, mind.done) = (true, Some(Instant::now()), !rule.again);
+                let at = start.elapsed().as_secs_f64();
+                let shown = now.clone().or(was.flatten()).unwrap_or_default();
+                if rule.acts.is_empty() {
+                    told.push(format!("{at:.1}s {}: it was {shown:?}", rule.line));
+                    break 'all "that is where you wanted to look".into();
+                }
+                for (line, a) in &rule.acts {
+                    if let Err(e) = self.perform(line, a) {
+                        told.push(format!("{at:.1}s {}: it was {shown:?}, but {line}: {e}", rule.line));
+                        break 'all "an action did not work".into();
+                    }
+                }
+                let took = r.at.elapsed().as_millis();
+                told.push(format!("{at:.1}s {}: it was {shown:?}, done {took} ms after it was read", rule.line));
+                self.release();
+                if minds.iter().all(|m| m.done) {
+                    break 'all "all of it is done".into();
+                }
+                acted = true;
+                break;
+            }
+            // What was read before it acted is old now, so the next reading is a new one.
+            last = Some(r).filter(|_| !acted)
+        };
+        self.note(format!("reflex: {ended}, {looks} readings in {:.1}s", start.elapsed().as_secs_f64()));
+        if let Some(question) = self.needs_yes.take() {
+            self.meanwhile = format!("REFLEX STOPPED at a press that needs their yes.\n{}\n", told.join("\n"));
+            return Err(Outcome::Asks(question));
+        }
+        let kept = told.len().saturating_sub(30);
+        let told = if told.is_empty() { "nothing was due".into() } else { told[kept..].join("\n") };
+        Ok(format!("REFLEX over: {ended}. {looks} readings.\n{told}\n"))
+    }
+}
+
+/// The rules as the person reads them before they say yes.
+fn rules_told(rules: &[Rule]) -> String {
+    rules.iter().filter(|r| !r.acts.is_empty()).map(|r| format!("- {}", r.line)).collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_read_as_people_write_them() {
+        let all = [("1.1043", 1.1043), ("$1,234.50", 1234.5), ("1.234,50 €", 1234.5), ("−3.2%", -3.2), ("12,5", 12.5)];
+        for (s, n) in all.into_iter().chain([("1,234", 1234.0), ("TZS 2.500.000", 2_500_000.0), ("P/L: -20", -20.0)]) {
+            assert_eq!(number(s), Some(n), "{s}");
+        }
+        assert_eq!(number("none"), None);
+        assert_eq!(number("EUR-USD 1.1"), Some(1.1));
+    }
+    #[test]
+    fn rules_say_when_and_what() {
+        let (all, time) = read("when \"Bid\" > 1.105 press \"Close\"\nwhenever \"P/L\" below -20 press \"Close\" ; key \"enter\"\nwhen \"Status\" is \"Filled\" stop\nuntil 90m").unwrap();
+        assert_eq!((all.len(), time.as_secs()), (3, 5400));
+        assert_eq!((all[0].test.clone(), all[1].test.clone()), (Test::Above(1.105), Test::Below(-20.0)));
+        assert!(all[1].again && all[1].acts.len() == 2 && all[2].acts.is_empty());
+        assert!(read("press \"Close\"").is_err() && read("when \"Bid\" > 1 done \"x\"").is_err());
+    }
+    #[test]
+    fn it_is_due_when_it_becomes_so() {
+        let one = |line: &str| rule(line).unwrap();
+        let now = |s: &str| Some(s.to_string());
+        assert!(due(&one("when \"A\" > 5 stop"), &now("5.01"), &None));
+        assert!(!due(&one("when \"A\" > 5 stop"), &now("no price"), &None));
+        assert!(!due(&one("when \"A\" changes stop"), &now("1"), &None));
+        assert!(due(&one("when \"A\" changes stop"), &now("2"), &Some(now("1"))));
+        assert!(
+            due(&one("when \"A\" gone stop"), &None, &None)
+                && due(&one("when \"A\" has \"fill\" stop"), &now("Filled"), &None)
+        );
+    }
+}
