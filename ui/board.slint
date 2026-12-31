@@ -27,6 +27,8 @@ export component Board inherits Window {
     in property <string> clock;
     in property <bool> hurry;
     in property <bool> large;
+    // A page of theirs stands beside it.
+    in property <bool> paired;
 
     // All of it, how far it is scrolled, and where the sheet begins from the left.
     in property <length> whole;
@@ -235,7 +237,7 @@ export component Board inherits Window {
                     }
                 }
                 IconButton { icon: Icons.down-to; label: "Save as PDF"; clicked => { root.keep(); } }
-                IconButton { icon: Icons.expand; label: root.large ? "Smaller" : "Larger"; on: root.large; clicked => { root.resize(); } }
+                if root.paired: IconButton { icon: Icons.expand; label: root.large ? "Smaller" : "Larger"; on: root.large; clicked => { root.resize(); } }
                 IconButton { icon: Icons.close; label: "Close the board"; clicked => { root.leave(); } }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; opacity: root.at < -2px ? 1 : 0; animate opacity { duration: Motion.quick; } }
