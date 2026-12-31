@@ -81,3 +81,57 @@ impl Sheet {
     pub fn ready(&self) -> usize {
         self.drawing.as_ref().map_or(self.items.len(), |d| d.1)
     }
+    /// Nothing more comes for now.
+    pub fn settle(&mut self) {
+        if self.drawing.is_some() {
+            let _ = self.add("end draw");
+        }
+    }
+    pub(crate) fn put(&mut self, strokes: Vec<Stroke>, pace: f32, area: Rect, aside: bool) {
+        self.items.push(Item { does: Does::Ink(strokes, pace), area, aside })
+    }
+    fn plain(&mut self, does: Does) {
+        let area = Rect::new(LEFT, self.y, ROOM, 1.0);
+        self.items.push(Item { does, area, aside: false })
+    }
+
+    /// Takes one line. What is wrong with it is said in words, and the board stays as it was.
+    pub fn add(&mut self, line: &str) -> Result<(), String> {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with("```") {
+            return Ok(());
+        }
+        let l = read(line);
+        let had = self.items.len();
+        if line.starts_with(OWN) {
+            self.own(&l)?;
+        } else {
+            if l.words().iter().any(|w| unknown(w)) && !matches!(l.verb.as_str(), "say" | "page") {
+                return Err("the pen here writes Latin and Cyrillic letters, numbers, Greek and signs of maths".into());
+            }
+            self.write_line(&l, line)?;
+        }
+        if self.items.len() > had || line.starts_with(OWN) || matches!(l.verb.as_str(), "draw" | "end" | "gap") {
+            self.script.push(line.into());
+            self.starts.push(had)
+        }
+        Ok(())
+    }
+    /// The board these lines made, once more. A line it does not know any more is left out.
+    pub fn from<S: AsRef<str>>(script: &[S]) -> Sheet {
+        let mut sheet = Sheet::new();
+        script.iter().for_each(|l| drop(sheet.add(l.as_ref())));
+        sheet.settle();
+        sheet
+    }
+    /// Without the lines nobody has begun to draw. They are given back.
+    pub fn cut(&mut self, begun: usize) -> Vec<String> {
+        let n = self.starts.iter().take_while(|s| **s < begun).count();
+        if n == self.script.len() {
+            return vec![];
+        }
+        let gone = self.script.split_off(n);
+        *self = Sheet::from(&self.script);
+        gone
+    }
+
