@@ -307,3 +307,86 @@ impl Desk {
         let all: String = (e.from..e.to).map(|id| self.told(id)).collect();
         format!("THE EXAM IS OVER. It is closed and nothing in it can change.\n{all}")
     }
+}
+
+/// The AI begins to think about what comes next while so many milliseconds are left to draw.
+const AHEAD: f32 = 9000.0;
+
+fn answer(id: usize, said: &[String]) -> String {
+    let quoted: Vec<String> = said.iter().map(|s| serde_json::json!(s).to_string()).collect();
+    format!("=answer {id} {}", quoted.join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn written(lines: &[&str]) -> Desk {
+        let mut d = Desk::default();
+        lines.iter().for_each(|l| d.write(l).unwrap());
+        d
+    }
+    fn drawn(d: &mut Desk) {
+        for _ in 0..20_000 {
+            d.advance(50.0);
+        }
+    }
+
+    #[test]
+    fn a_question_is_waited_for() {
+        let mut d = written(&[r#"text "One and one""#, r#"fill "1 + 1 = ___" "2|two""#]);
+        assert!(d.write(r#"text "So it goes on""#).is_err() && d.news().is_none());
+        drawn(&mut d);
+        assert!(d.news().is_none() && d.is_open(0));
+        d.answer(0, vec!["3".into()]);
+        assert_eq!(d.news().unwrap(), "Q1 \"1 + 1 = ___\" THEIR ANSWER \"3\" WRONG, right is \"2 or two\"\n");
+        assert!(!d.is_open(0) && d.write(r#"text "Once more""#).is_ok());
+    }
+    #[test]
+    fn an_exam_ends_when_its_time_is_over() {
+        let mut d = written(&[r#"exam "Sums" 10"#, r#"fill 2 "1 + 1 = ___" "2""#, r#"write 3 "Why?" "Because""#]);
+        drawn(&mut d);
+        assert!(d.player.held && !d.is_open(0) && d.news().is_none());
+        d.start_exam();
+        drawn(&mut d);
+        assert!(d.is_open(0) && d.write(r#"text "A hint""#).is_err());
+        d.set_draft(0, vec!["2".into()]);
+        d.set_draft(1, vec!["So it is".into()]);
+        assert!(d.news().is_none() && d.time_left().unwrap() > 590);
+        // The clock goes on, whatever happens to the window.
+        let script: Vec<String> = d
+            .sheet
+            .script
+            .iter()
+            .map(|l| if l.starts_with("=begin") { "=begin \"1000\"".into() } else { l.clone() })
+            .collect();
+        let late = Desk::from(&script);
+        assert!(late.exam().is_none() && !late.is_open(0));
+        d.hand_in();
+        let told = d.news().unwrap();
+        drawn(&mut d);
+        assert!(d.news().unwrap().starts_with("STILL TO GRADE, or the exam has no result: Q2. "));
+        assert!(told.contains("got 2 of 2") && told.contains("GRADE IT of 3"), "{told}");
+        d.write(r#"grade 2 1.5 "Half of it""#).unwrap();
+        assert!(d.sheet.find("3.5 out of 5").is_some() && d.write(r#"grade 2 3"#).is_err());
+    }
+    #[test]
+    fn nothing_is_drawn_or_asked_for_in_a_break() {
+        let mut d = written(&[r#"text "One""#, "break 5"]);
+        assert!(d.news().is_none());
+        drawn(&mut d);
+        assert!(d.rest.is_some() && d.player.held && d.news().is_none() && !d.rests());
+        d.end_rest();
+        assert!(!d.player.held && d.news().unwrap().starts_with("THE BREAK IS OVER"));
+        assert_eq!(d.news().unwrap(), "DRAWN. Go on.\n");
+    }
+    #[test]
+    fn what_was_not_drawn_is_told() {
+        let mut d = written(&[r#"text "One""#, r#"text "Two""#, "draw", r#"box a 20,20 "A""#]);
+        d.advance(400.0);
+        assert_eq!(d.stop().len(), 4);
+        assert_eq!(d.sheet.script, [r#"text "One""#]);
+        drawn(&mut d);
+        assert!(d.rests());
+    }
+}
