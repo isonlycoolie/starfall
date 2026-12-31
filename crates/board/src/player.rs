@@ -86,3 +86,96 @@ impl Default for Player {
     }
 }
 
+impl Player {
+    /// Everything there is stands there already, as when a board is opened again.
+    pub fn skip(&mut self, sheet: &Sheet) {
+        (self.at, self.stroke, self.part, self.gone) = (sheet.items.len(), 0, 0.0, 0.0);
+        self.writes = false
+    }
+    /// Nothing more is drawn after the line it is at. Gives back the lines that are left out.
+    pub fn cut(&mut self, sheet: &mut Sheet) -> Vec<String> {
+        sheet.settle();
+        sheet.cut(self.at + usize::from(self.stroke > 0 || self.part > 0.0))
+    }
+    pub fn idle(&self, sheet: &Sheet) -> bool {
+        self.at >= sheet.ready()
+    }
+    /// Milliseconds until all is drawn and read.
+    pub fn left(&self, sheet: &Sheet) -> f32 {
+        let one = |(n, i): (usize, &Item)| match &i.does {
+            Does::Ink(s, pace) => {
+                let done = if n == 0 { self.stroke } else { 0 };
+                let all: f32 = s.iter().skip(done).map(|s| takes(&s.points(), *pace) + 40.0).sum();
+                all / self.haste + 60.0
+            }
+            Does::Say(w) => reading(w) * 0.3,
+            Does::Page(_) => 1200.0,
+            _ => 0.0,
+        };
+        let ink: f32 = sheet.items.iter().skip(self.at).enumerate().map(one).sum();
+        ink.max(self.read - self.clock)
+    }
+
+    /// Goes on for so many milliseconds.
+    pub fn advance(&mut self, sheet: &Sheet, ms: f32, happens: &mut dyn FnMut(Happens)) {
+        self.clock += ms;
+        let mut left = ms * self.haste;
+        while !self.held && left > 0.0 {
+            let Some(item) = sheet.items[..sheet.ready()].get(self.at) else { return self.writes = false };
+            let mut next = |p: &mut Player, what: Option<Happens>| {
+                (p.at, p.stroke, p.part, p.gone, p.phase) = (p.at + 1, 0, 0.0, 0.0, Phase::Goes);
+                what.into_iter().for_each(&mut *happens)
+            };
+            match &item.does {
+                Does::Ink(strokes, pace) => match strokes.get(self.stroke) {
+                    None => next(self, None),
+                    Some(s) => left = self.draw(s, *pace, left),
+                },
+                // One reads the last words to the end before new ones come.
+                Does::Say(_) if self.clock < self.read => return self.writes = false,
+                Does::Say(w) => {
+                    self.read = self.clock + reading(w);
+                    next(self, Some(Happens::Say(w.clone())))
+                }
+                // What stands beside the board is looked at once the words about it are read.
+                Does::Page(_) | Does::Gate | Does::Rest(_) | Does::Save if self.clock < self.read => {
+                    return self.writes = false
+                }
+                Does::Page(w) => {
+                    self.held = true;
+                    next(self, Some(Happens::Page(w.clone())))
+                }
+                Does::Gate => {
+                    self.held = true;
+                    next(self, Some(Happens::Gate))
+                }
+                Does::Rest(m) => next(self, Some(Happens::Rest(*m))),
+                Does::Save => next(self, Some(Happens::Save)),
+                Does::Open(id) => next(self, Some(Happens::Open(*id))),
+                Does::Look => {
+                    let at = self.at;
+                    self.read = self.read.max(self.clock) + 1100.0;
+                    next(self, Some(Happens::Look(at)));
+                    // The eye needs its time to get there.
+                    return;
+                }
+            }
+        }
+        if self.held {
+            self.writes = false
+        }
+    }
+    /// So much of the time is left after it.
+    fn draw(&mut self, s: &Stroke, pace: f32, ms: f32) -> f32 {
+        self.writes = true;
+        let points = s.points();
+        let first = points.first().copied().unwrap_or(self.pen);
+        self.gone += ms;
+        if self.phase == Phase::Goes {
+            let far = (first.0 - self.from.0).hypot(first.1 - self.from.1);
+            // To somewhere far up or down it does not fly across everything.
+            let all = travels(far);
+            if self.gone < all {
+                let t = both(self.gone / all);
+                let lift = (t * std::f32::consts::PI).sin() * (far * 0.06).min(16.0);
+                self.pen =
