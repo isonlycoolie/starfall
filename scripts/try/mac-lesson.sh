@@ -11,6 +11,6 @@ step "a lesson beside the page"; ask "Teach me this page"; expect "teaches How p
 step "answered"; press Oxygen; expect "THEIR ANSWER .*RIGHT" 10; sleep 5; picture back; sleep 7; picture break
 step "back from the break"; press "Go on now"; sleep 7; picture covered; press Start; sleep 7; picture exam; size
 step "handed in"; press Light; sleep 1; press "Hand in"; sleep 1; picture sure; press "Hand in anyway"; expect "THE EXAM IS OVER" 10; sleep 7; picture marks
-step "the end"; expect "end  Done" 60; sleep 2; press Larger; sleep 2; picture larger; press "Save as PDF"; sleep 4; picture saving; key 53; sleep 1; press Smaller; sleep 2; picture smaller; press "Close the board"; sleep 2; picture closed
+now="the end"; expect "end  Done" 60; step "the end"; sleep 2; press Larger; sleep 2; picture larger; press "Save as PDF"; sleep 4; picture saving; press Cancel "$(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true')"; key 53; sleep 1; press Smaller; sleep 2; picture smaller; press "Close the board"; sleep 2; picture closed
 step "the board again"; open "$app"; sleep 2; press "Open the board"; sleep 3; picture again
 finish
