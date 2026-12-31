@@ -309,3 +309,90 @@ impl Sheet {
                             let strokes = self.crossed((at.0 + 8.0, at.1 - 10.0));
                             self.put(strokes, 0.9, r, true)
                         }
+                        // In a lesson they find it themselves.
+                        (true, false) if q.worth.is_some() => {
+                            let w = end - r.x - 20.0;
+                            let way = round((r.x + 30.0 + w / 2.0, r.y + 20.0), w / 2.0 + 6.0, 21.0, 0.1, self.c());
+                            self.put(vec![Stroke::free(way, Ink::Green, 2.6)], 1.2, r, true)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Kind::Fill(gaps) => {
+                for (i, r) in q.places.iter().enumerate() {
+                    let forms = &gaps[i];
+                    if said.get(i).is_some_and(|s| forms.iter().any(|f| crate::quiz::same(s, f))) {
+                        self.put(vec![tick((r.right() - 27.0, r.y + 24.0), 24.0)], 0.8, *r, true)
+                    } else {
+                        let y = r.y + 22.0;
+                        let way = straight((r.x + 6.0, y), (r.right() - 6.0, y - 4.0), 0.0, self.c());
+                        self.put(vec![Stroke::free(way, Ink::Red, 2.6)], 0.9, *r, true);
+                        if q.worth.is_some() {
+                            let s = forms.first().cloned().unwrap_or_default();
+                            let at = (r.x + (r.w - width(&s, 26.0)) / 2.0, r.bottom() + 14.0);
+                            let strokes = write(&s, at, 26.0, Ink::Green, 2.4, self.c());
+                            self.put(strokes, 1.4, *r, true)
+                        }
+                    }
+                }
+            }
+            Kind::Write(..) => {
+                let r = q.places[0];
+                if q.worth.is_none() {
+                    let at = (r.right() - 30.0, r.y + 28.0);
+                    let strokes = if full { vec![tick(at, 30.0)] } else { vec![] };
+                    self.put(strokes, 0.8, r, true)
+                } else if !why.is_empty() {
+                    let mut size = 27.0;
+                    while size > 19.0 && wrap(why, size, r.w).len() > 2 {
+                        size -= 1.0
+                    }
+                    for (i, row) in wrap(why, size, r.w).iter().take(3).enumerate() {
+                        let y = r.bottom() + size * (i as f32 + 0.9);
+                        let strokes = write(row, (r.x, y), size, good, 2.3, self.c());
+                        self.put(strokes, 1.8, Rect::new(r.x, y - size, r.w, size * 1.2), true)
+                    }
+                }
+            }
+        }
+        self.add_up()
+    }
+    fn crossed(&mut self, m: P) -> Vec<Stroke> {
+        let line = |s: f32, c: &mut _| straight((m.0 - 9.0, m.1 - 9.0 * s), (m.0 + 9.0, m.1 + 9.0 * s), 0.0, c);
+        let both = [line(1.0, self.c()), line(-1.0, self.c())];
+        both.into_iter().map(|w| Stroke::free(w, Ink::Red, 3.2)).collect()
+    }
+
+    /// The time is over, or they are done. What can be marked here is marked at once.
+    fn close(&mut self) {
+        let Some(e) = self.exam.as_mut().filter(|e| !e.closed) else { return };
+        e.closed = true;
+        for id in e.from..e.to {
+            self.questions[id].answer.get_or_insert_default();
+            self.check(id)
+        }
+    }
+    /// The points of all of it, once every question has some.
+    fn add_up(&mut self) {
+        let Some(e) = self.exam.as_ref().filter(|e| e.closed && !e.total) else { return };
+        let all = &self.questions[e.from..e.to];
+        if all.iter().any(|q| q.got.is_none()) {
+            return;
+        }
+        let got: f32 = all.iter().filter_map(|q| q.got).sum();
+        let of: f32 = all.iter().filter_map(|q| q.worth).sum();
+        self.exam.iter_mut().for_each(|e| e.total = true);
+        let words = format!("{} out of {}", points(got), points(of));
+        self.y += 26.0;
+        let (size, base) = (58.0, self.y + 48.0);
+        let wide = width(&words, size);
+        let area = Rect::new(LEFT + 18.0, base - size * 0.6, wide, size * 0.74);
+        let mut strokes = write(&words, (area.x, base), size, Ink::Red, 3.6, self.c());
+        let ring = round(area.middle(), wide / 2.0 + 24.0, area.h / 2.0 + 18.0, 0.12, self.c());
+        strokes.push(Stroke::free(ring, Ink::Red, LINE));
+        self.spots.push(Spot { words, area, size });
+        self.put(strokes, 1.0, area.wider(20.0), false);
+        self.y = area.bottom() + 44.0
+    }
+}
