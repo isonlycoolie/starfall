@@ -86,3 +86,64 @@ pub struct Teaching {
     note: RefCell<Option<(String, Instant)>>,
     saved: Cell<Option<Instant>>,
 }
+
+impl Teaching {
+    pub fn new() -> Result<Teaching, slint::PlatformError> {
+        let window = Board::new()?;
+        let (rows, places) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
+        window.set_tiles(ModelRc::from(rows.clone()));
+        window.set_places(ModelRc::from(places.clone()));
+        Ok(Teaching {
+            window,
+            boards: Boards::default(),
+            rows,
+            places,
+            timer: Timer::default(),
+            last: Cell::new(Instant::now()),
+            scale: Cell::new(1.0),
+            dark: Default::default(),
+            tiles: Default::default(),
+            drawn: Default::default(),
+            low: Default::default(),
+            to: Default::default(),
+            away: Default::default(),
+            turned: Default::default(),
+            turn: Default::default(),
+            open: Default::default(),
+            beside: Default::default(),
+            large: Default::default(),
+            lower: Default::default(),
+            note: Default::default(),
+            saved: Default::default(),
+        })
+    }
+}
+
+fn picture(t: &Tile) -> Image {
+    let pixels = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&t.pixels, t.wide as u32, t.high as u32);
+    Image::from_rgba8_premultiplied(pixels)
+}
+fn clock(seconds: u64) -> String {
+    match seconds / 3600 {
+        0 => format!("{}:{:02}", seconds / 60, seconds % 60),
+        h => format!("{h}:{:02}:{:02}", seconds / 60 % 60, seconds % 60),
+    }
+}
+fn many(n: usize, one: &str) -> String {
+    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
+}
+/// Where the sheet has to stand so that this can be seen, `None` if it can already. Everything in units.
+fn follows(at: f32, high: f32, area: &Area, aside: bool) -> Option<f32> {
+    let (top, low) = (area.y - at, area.bottom() - at);
+    let fits = |to: f32| Some(to.min(area.y - 24.0).max(0.0)).filter(|to| (to - at).abs() > 1.0);
+    if aside {
+        return if top < 20.0 || low > high - 20.0 { fits(area.middle().1 - high * 0.42) } else { None };
+    }
+    match () {
+        // A teacher leaves room under what they write, and does not move the board with every line.
+        _ if low > high * 0.8 => fits(area.bottom() - high * 0.56),
+        _ if top < 10.0 => fits(area.y - high * 0.2),
+        _ => None,
+    }
+}
+
