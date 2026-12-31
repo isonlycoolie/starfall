@@ -20,11 +20,13 @@ src/
   hand      the one pointer and keyboard, and noticing the person's own hand
   sight     pictures of a window, when words are not enough
   agents    who works with the person, and what each has learned
+  desk      the board the AI writes on and the person answers on
   history   past conversations, locked on this computer
   voice     listens, finds speech and turns it into words, on the computer
   app       the windows, the settings and the falling star
   machine   everything that differs between Windows and macOS
 crates/
+  board     lessons and exams as strokes of a pen, on one long sheet
   answer    the words of an answer, as the parts they are drawn in
   marks     what a hand draws around something to point it out
   schedule  when an agent works by itself: due, taken, missed
@@ -37,6 +39,18 @@ Two rules hold everywhere:
 
 - **No app is named in the engine.** It knows controls, not products. A fix for one app has to be a fix for the kind of control.
 - **Only `src/machine` knows the operating system.** `windows` and `macos` offer the same names. A third system would be a third folder.
+
+## A lesson
+
+The AI writes lines such as `text`, `draw` and `choose`. `crates/board` lays them out on one long sheet and turns them into strokes, a player draws the strokes with the pace of a hand, and `src/app/board.rs` shows them. Everything on a sheet comes from its lines, so a lesson is kept as those lines and can be opened again and gone on with.
+
+## Faster than the AI
+
+An AI needs seconds for an answer. What has to be faster runs on this computer:
+
+- **Ripple** (`src/sight/ripple.rs`) finds the few boxes in which two pictures differ.
+- **Stream** (`src/crew/stream.rs`) looks at a window 15 times a second and shows the AI one picture of the moments that changed.
+- **Reflex** (`src/crew/reflex.rs`) watches for what the AI wrote down beforehand, such as a price above a number, and acts when it is so. What needs a yes is asked before it starts.
 
 ## One turn
 

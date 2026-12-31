@@ -1,8 +1,9 @@
 //! For what words cannot tell: a seat plan, a map, a chart. Never the feed, only when the AI asks, and only of the
 //! window it works in. A picture goes to the person's own AI and is not kept.
 pub(crate) mod motion;
+pub(crate) mod ripple;
 pub(crate) mod sheet;
-mod shrink;
+pub(crate) mod shrink;
 
 use crate::feed::Control;
 use crate::machine::desktop::{frame, Window};
@@ -39,6 +40,8 @@ pub struct Sight {
     shift: Point,
     of: Option<Control>,
     pub(crate) shrunk: f64,
+    /// What the next one is compared with.
+    pixels: Option<Picture>,
 }
 
 fn corner(window: Window, of: &Option<Control>) -> Option<Point> {
@@ -47,7 +50,7 @@ fn corner(window: Window, of: &Option<Control>) -> Option<Point> {
 }
 
 /// How many pixels of a window one pixel of its picture stands for.
-fn shrinks(w: f64, h: f64) -> f64 {
+pub(crate) fn shrinks(w: f64, h: f64) -> f64 {
     (w.max(h) / LONGEST).max((w * h / MOST).sqrt()).max(1.0)
 }
 
@@ -74,8 +77,7 @@ pub(crate) fn frame_at(window: Window, by: f64) -> Result<Picture, String> {
     if !ALLOWED.load(SeqCst) {
         return Err("the person does not want pictures taken, so nothing can be watched".into());
     }
-    let full = capture::capture(window, frame(window))?;
-    Ok(shrink::shrink(full, by))
+    capture::small(window, frame(window), by)
 }
 
 impl Sight {
@@ -87,6 +89,9 @@ impl Sight {
 }
 
 impl Picture {
+    pub(crate) fn smaller(self, by: f64) -> Picture {
+        shrink::shrink(self, by)
+    }
     /// The part from (left, top) of so many pixels, as far as there is one.
     pub(crate) fn part(&self, left: i32, top: i32, width: i32, height: i32) -> Picture {
         let (left, top) = (left.clamp(0, self.width - 1), top.clamp(0, self.height - 1));
@@ -132,7 +137,17 @@ impl Sight {
             shift: Point { x: r.left - from.x, y: r.top - from.y },
             of,
             shrunk,
+            pixels: Some(small),
         })
+    }
+    /// Where it differs from one taken before of the same place, in its own pixels. `None` if they do not compare.
+    pub(crate) fn changes(&self, before: &Sight) -> Option<Vec<ripple::Wave>> {
+        let same = self.window == before.window
+            && (self.shift.x, self.shift.y) == (before.shift.x, before.shift.y)
+            && self.shrunk == before.shrunk
+            && self.of.as_ref().map(|c| &c.key) == before.of.as_ref().map(|c| &c.key);
+        same.then_some(())?;
+        ripple::ripple(before.pixels.as_ref()?, self.pixels.as_ref()?)
     }
     pub fn bytes(&self) -> Vec<u8> {
         STANDARD.decode(&self.png).unwrap_or_default()

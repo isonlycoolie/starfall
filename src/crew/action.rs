@@ -72,6 +72,8 @@ pub enum Action {
     See(Part),
     /// A watch plan, its statements apart by ;
     Watch(String),
+    /// So many seconds of the window, or of a part of it, as one picture.
+    Stream(f64, Part),
     Also(String),
     /// The steps of a long job, in order.
     Plan(Vec<String>),
@@ -93,6 +95,12 @@ pub enum Action {
     Show(Option<Mark>),
     /// The person does the next step, and this is what it is.
     Yours(String),
+    /// Rules that are watched and done here, line by line.
+    Reflex(String),
+    /// A lesson on the board about this, beside the window it is in if that holds the notes.
+    Lesson(String, bool),
+    /// A piece of it is written.
+    Board,
     Join,
     /// And the answers they may press.
     Ask(String, Vec<String>),
@@ -272,6 +280,15 @@ fn point(s: &str) -> Result<Target, String> {
     Ok(make(number(x)?, number(y)?))
 }
 
+/// stream, stream 5, stream 5s 10,10 400,300
+fn stream(s: &str) -> Result<Action, String> {
+    let (first, rest) = s.trim().split_once(' ').unwrap_or((s.trim(), ""));
+    Ok(match first.trim_end_matches('s').parse() {
+        Ok(seconds) => Action::Stream(seconds, part(rest)?),
+        Err(_) => Action::Stream(3.0, part(s)?),
+    })
+}
+
 fn part(s: &str) -> Result<Part, String> {
     if s.trim().is_empty() {
         return Ok(Part::Whole);
@@ -347,6 +364,7 @@ impl Action {
             "find" => Action::Find(text(rest)),
             "look" => Action::Look,
             "see" => Action::See(part(rest)?),
+            "stream" => stream(rest)?,
             "watch" if !rest.trim().is_empty() => Action::Watch(rest.trim().into()),
             "watch" => return Err("watch needs its plan, such as watch when cut say \"New scene\"; until 10m".into()),
             "also" => Action::Also(text(rest)),
@@ -384,6 +402,11 @@ impl Action {
                 let words = quoted(&rest.trim_start()[4..]).ok_or("your turn needs what they are to do, in quotes")?.0;
                 Action::Yours(words)
             }
+            "lesson" if rest.trim_start().starts_with('"') => {
+                let (title, more) = quoted(rest).unwrap_or_default();
+                Action::Lesson(title, more.contains("notes"))
+            }
+            "end" if rest.trim() == "board" => Action::Board,
             "join" => Action::Join,
             "ask" => ask(rest),
             "done" => Action::Done(whole(rest)),
@@ -393,7 +416,23 @@ impl Action {
     /// Does it end the AI's turn?
     pub fn ends_turn(&self) -> bool {
         use Action::*;
-        matches!(self, Find(_) | Read(..) | Look | See(_) | Watch(_) | Join | Schedules | Yours(_) | Ask(..) | Done(_))
+        matches!(
+            self,
+            Find(_)
+                | Read(..)
+                | Look
+                | See(_)
+                | Watch(_)
+                | Stream(..)
+                | Join
+                | Schedules
+                | Yours(_)
+                | Lesson(..)
+                | Board
+                | Reflex(_)
+                | Ask(..)
+                | Done(_)
+        )
     }
 }
 
@@ -427,6 +466,13 @@ mod tests {
         assert_eq!(Action::read("remember to save it"), Ok(None));
     }
     #[test]
+    fn a_lesson_can_stand_beside_their_notes() {
+        assert_eq!(read(r#"lesson "Networks" with notes"#), Lesson("Networks".into(), true));
+        assert_eq!(read(r#"lesson "Networks""#), Lesson("Networks".into(), false));
+        assert_eq!(read("end board"), Board);
+        assert_eq!(Action::read("lesson one is about names"), Ok(None));
+    }
+    #[test]
     fn schedules_are_read_and_cancelled_by_number() {
         assert_eq!(read("schedules"), Schedules);
         assert_eq!(read("unschedule 3"), Unschedule(3));
@@ -452,6 +498,8 @@ mod tests {
     #[test]
     fn seeing_takes_a_part_a_box_or_nothing() {
         assert_eq!(read("see"), See(Part::Whole));
+        assert_eq!(read("stream"), Stream(3.0, Part::Whole));
+        assert_eq!(read("stream 5s 10,20 300,400"), Stream(5.0, Part::Box(At(10, 20), At(300, 400))));
         assert_eq!(read(r#"hold "up left" 1.5s"#), Hold(vec!["up".into(), "left".into()], Some(1500)));
         assert_eq!(read("hold mouse 300ms"), Hold(vec!["mouse".into()], Some(300)));
         assert_eq!(read(r#"hold "w""#), Hold(vec!["w".into()], None));

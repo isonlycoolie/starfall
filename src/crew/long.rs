@@ -58,6 +58,7 @@ impl Worker {
         (self.track, self.plan, self.asked_back, self.plan_checked) = Default::default();
         self.jobs = vec![job.into()];
         self.before_job = self.report.actions;
+        self.taught = false;
         self.show_plan()
     }
     /// What they answered to a question belongs to the same job.

@@ -55,6 +55,10 @@ Simple requests such as “scroll down” or “click Save, then press Enter” 
 
 While it works, you can speak again to correct it, add to the job or stop it. The details are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+### Learning with Polaris 1
+
+Say "teach me how an API works", or bring your notes and ask for an exam. starfall draws the lesson by hand on a board, asks questions there, goes back to what was not understood, and keeps every lesson in your history.
+
 ## Get started
 
 - **Windows 11:** [download starfall-setup.exe](https://github.com/isonlycoolie/starfall/releases/latest/download/starfall-setup.exe) and open it. It needs no administrator. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
@@ -130,7 +134,7 @@ starfall has no server and no account, and it collects no usage data.
 - **What your AI provider receives:** your request, the names of your installed apps, the titles of your open windows, the text of the windows starfall works in, and a picture when one is needed. With a model on your computer, none of it leaves.
 - **What is never sent:** the sound of your voice, and the contents of password fields.
 - **What starfall looks up:** whether there is a newer version, on GitHub, when it starts and every six hours. The request says nothing about you or your work.
-- **What starfall keeps:** your settings. An API key is locked with your Windows sign-in, or kept in the Keychain on a Mac. Your conversations stay on your computer, encrypted. Search or delete them from the clock in the window, or stop keeping them in Settings.
+- **What starfall keeps:** your settings. An API key is locked with your Windows sign-in, or kept in the Keychain on a Mac. Your conversations and the boards in them stay on your computer, encrypted. Search or delete them from the clock in the window, or stop keeping them in Settings.
 
 ## Current limits
 

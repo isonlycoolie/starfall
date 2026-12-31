@@ -3,7 +3,7 @@ use super::journal;
 use crate::brain::{Choice, Kind, Pool, Trouble};
 use crate::crew::{Event, Mail, Outcome, Report, Role, Session, Shown, RULES};
 use crate::hand::{person, Hand};
-use crate::machine::Point;
+use crate::machine::{desktop::Window, Point};
 use crate::schedule::{Wall, When};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -40,6 +40,8 @@ pub enum News {
     Again(Wall),
     /// A mark on the screen, or none any more.
     Show(Option<Shown>),
+    /// The board opens, beside this window if there is one.
+    Board(Option<Window>),
     Ended(usize, Outcome, Report),
 }
 
@@ -142,6 +144,7 @@ fn journal_of(e: Event) -> Event {
         Event::Scheduled { when, .. } => format!("1 set for {when}"),
         Event::Unscheduled { id } => format!("1 cancelled {id}"),
         Event::Again { at } => format!("1 looks again {at}"),
+        Event::Board { title, .. } => format!("1 teaches {title}"),
         Event::Show(shown) => format!("1 shows {:?}", shown.as_ref().map(|s| s.how)),
         // What is known about the person stays out of the log.
         Event::Learned { notes, .. } => format!("1 keeps {} lines", notes.len()),
@@ -170,6 +173,7 @@ impl Work {
             Event::Scheduled { when, job } => tell(News::Scheduled(when, job)),
             Event::Unscheduled { id } => tell(News::Unscheduled(id)),
             Event::Again { at } => tell(News::Again(at)),
+            Event::Board { beside, .. } => tell(News::Board(beside)),
             Event::Show(shown) => tell(News::Show(shown)),
             Event::Learned { line, notes } => tell(News::Learned(asked.load(SeqCst), line, notes)),
             _ => {}

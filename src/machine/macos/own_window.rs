@@ -158,6 +158,16 @@ pub fn place(w: &slint::Window, (width, height): (f32, f32), grip: f32, wanted: 
     w.set_position(LogicalPosition::new(x as f32, y as f32));
 }
 
+/// The part of the screen where this is that the menu bar and the Dock leave free. Without one, where the pointer is.
+pub fn free(at: Option<Rect>) -> Rect {
+    free_area(at.map_or_else(pointer::at, |r| Point { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }))
+}
+/// Moves our window so that it fills this. Gives back its size, as it is counted in the interface.
+pub fn fill(w: &slint::Window, r: Rect) -> (f32, f32) {
+    w.set_position(LogicalPosition::new(r.left as f32, r.top as f32));
+    ((r.right - r.left) as f32, (r.bottom - r.top) as f32)
+}
+
 /// Where a place in the window is on the desktop. Everything there is counted in points, as in the interface.
 pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
     let at = stands(w);

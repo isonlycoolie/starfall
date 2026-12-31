@@ -33,7 +33,7 @@ fn words(m: &Message) -> SharedString {
     }
 }
 /// A name every system takes for a file.
-fn file_name(title: &str) -> String {
+pub fn file_name(title: &str) -> String {
     let fits = |c: &char| !c.is_control() && !"\\/:*?\"<>|…".contains(*c);
     let name: String = title.chars().filter(fits).take(60).collect();
     let name = name.trim().trim_end_matches('.');
@@ -88,7 +88,7 @@ impl Home {
                 self.toast("The conversation is copied")
             }
             1 => drop(std::thread::spawn(move || {
-                let Some(place) = choose_place(&file_name(&first)) else { return };
+                let Some(place) = choose_place(&file_name(&first), "txt") else { return };
                 let kept = std::fs::write(place, text.replace('\n', if cfg!(windows) { "\r\n" } else { "\n" }));
                 on_window(move |h| {
                     h.toast(if kept.is_ok() { "The file is saved" } else { "It could not be saved there" })

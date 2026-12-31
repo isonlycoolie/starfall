@@ -73,13 +73,16 @@ pub fn choose_program(title: &str) -> Option<PathBuf> {
     }
 }
 
-/// Where the person wants to keep a text, beginning with this name. Waits until they said so, or chose not to.
-pub fn choose_place(name: &str) -> Option<PathBuf> {
+/// Where the person wants to keep something, beginning with this name and ending with this. Waits until they said so,
+/// or chose not to.
+pub fn choose_place(name: &str, end: &str) -> Option<PathBuf> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         let ask: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        ask.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Text"), pszSpec: w!("*.txt") }]).ok()?;
-        ask.SetDefaultExtension(w!("txt")).ok()?;
+        let (kind, all) = (HSTRING::from(end.to_uppercase()), HSTRING::from(format!("*.{end}")));
+        let kind = COMDLG_FILTERSPEC { pszName: PCWSTR(kind.as_ptr()), pszSpec: PCWSTR(all.as_ptr()) };
+        ask.SetFileTypes(&[kind]).ok()?;
+        ask.SetDefaultExtension(&HSTRING::from(end)).ok()?;
         ask.SetFileName(&HSTRING::from(name)).ok()?;
         ask.SetOptions(ask.GetOptions().ok()? | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM).ok()?;
         ask.Show(Some(GetForegroundWindow())).ok()?;
