@@ -28,6 +28,8 @@ pub enum Does {
     Open(usize),
     /// Nothing below is written before they begin the exam.
     Gate,
+    /// The pen rests for so many milliseconds, for them to look and think.
+    Pause(f32),
     /// So many minutes for themselves.
     Rest(f32),
     /// The person is asked where to keep it.
@@ -89,6 +91,11 @@ impl Sheet {
     }
     pub(crate) fn put(&mut self, strokes: Vec<Stroke>, pace: f32, area: Rect, aside: bool) {
         self.items.push(Item { does: Does::Ink(strokes, pace), area, aside })
+    }
+    /// Time for what was made last.
+    pub(crate) fn pause(&mut self, ms: f32) {
+        let Some((area, aside)) = self.items.last().map(|i| (i.area, i.aside)) else { return };
+        self.items.push(Item { does: Does::Pause(ms), area, aside })
     }
     fn plain(&mut self, does: Does) {
         let area = Rect::new(LEFT, self.y, ROOM, 1.0);
@@ -192,7 +199,9 @@ impl Sheet {
             "say" => self.plain(Does::Say(l.first()?.to_string())),
             "page" => {
                 let rest = line.trim_start().strip_prefix("page").unwrap_or("").trim();
-                self.plain(Does::Page(rest.into()))
+                self.plain(Does::Page(rest.into()));
+                // They look over to their notes, read it there, and come back.
+                self.pause((1600.0 + 45.0 * rest.chars().count() as f32).min(4500.0))
             }
             "choose" | "fill" | "write" => self.ask(l)?,
             "exam" => self.begin_exam(l)?,
@@ -238,6 +247,7 @@ impl Sheet {
             self.put(vec![Stroke::free(way, Ink::Blue, 3.2)], 0.9, Rect::new(LEFT, y - 4.0, last, 8.0), false);
             self.y += 12.0
         }
+        self.pause(1000.0);
         self.y += 14.0
     }
     fn paragraph(&mut self, words: &str, size: f32, ink: Ink, inset: f32, bullet: bool) {
@@ -248,6 +258,7 @@ impl Sheet {
         }
         let lines = wrap(words, size, ROOM - inset);
         self.lines(&lines, LEFT + inset, size, ink, 2.6);
+        self.pause((700.0 + 20.0 * words.chars().count() as f32).min(2600.0));
         self.y += 10.0
     }
     fn math(&mut self, words: &str, ink: Ink, size: Option<f32>) {
@@ -262,6 +273,7 @@ impl Sheet {
         let area = Rect::new(at.0, self.y, laid.wide, laid.up + laid.down);
         let strokes = laid.ink(at, ink, 2.8, self.c());
         self.put(strokes, 1.15, area, false);
+        self.pause(1800.0);
         self.spots.push(Spot { words: words.into(), area, size });
         self.y += area.h + 20.0
     }
@@ -271,7 +283,13 @@ impl Sheet {
         // Nobody leaves half a board empty above a drawing.
         // What was marked further up meanwhile stays where it is.
         let from = d.at.1 - 30.0;
-        let its = move |i: &Item| matches!(&i.does, Does::Ink(s, _) if !s.is_empty()) && i.area.bottom() > from;
+        let its = move |i: &Item| {
+            let moves = match &i.does {
+                Does::Ink(s, _) => !s.is_empty(),
+                other => matches!(other, Does::Pause(_)),
+            };
+            moves && i.area.bottom() > from
+        };
         let inked = self.items[item + 1..].iter().filter(|i| its(i));
         let top = inked.map(|i| i.area.y).fold(f32::MAX, f32::min);
         let by = if top == f32::MAX { 0.0 } else { (top - d.at.1 - 4.0).max(0.0) };
@@ -284,6 +302,8 @@ impl Sheet {
             }
         }
         self.items[item].area.h = d.low - d.at.1;
+        // A drawing is understood as a whole.
+        self.pause(2600.0);
         self.y = d.low + 30.0;
         self.named.extend(d.named());
         Ok(())
@@ -298,6 +318,7 @@ impl Sheet {
         let area = made.strokes.iter().map(Stroke::area).reduce(|a, b| a.with(&b)).unwrap_or_default();
         self.spots.extend(made.spots);
         self.put(made.strokes, 1.1, Rect { y: area.y.max(top), ..area }, false);
+        self.pause(350.0);
         Ok(())
     }
 
@@ -327,6 +348,7 @@ impl Sheet {
         let way = straight((LEFT, low), (LEFT + ROOM, low - 1.0), 0.0, self.c());
         let line = Stroke::free(way, Ink::Black, if head { 2.6 } else { 1.2 });
         self.put(vec![line], 1.8, Rect::new(LEFT, low - 2.0, ROOM, 4.0), false);
+        self.pause(900.0);
         self.y += 4.0;
         Ok(())
     }
