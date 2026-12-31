@@ -325,3 +325,98 @@ impl Sheet {
         }
         self.y = low;
         let way = straight((LEFT, low), (LEFT + ROOM, low - 1.0), 0.0, self.c());
+        let line = Stroke::free(way, Ink::Black, if head { 2.6 } else { 1.2 });
+        self.put(vec![line], 1.8, Rect::new(LEFT, low - 2.0, ROOM, 4.0), false);
+        self.y += 4.0;
+        Ok(())
+    }
+
+    /// Where these words were written last.
+    pub fn find(&self, words: &str) -> Option<Spot> {
+        let low = words.trim().to_lowercase();
+        let part = |s: &Spot| {
+            let at = s.words.to_lowercase().find(&low)?;
+            let (before, it) = (s.words.get(..at)?, s.words.get(at..at + low.len()).unwrap_or(&s.words));
+            let area = Rect { x: s.area.x + width(before, s.size), w: width(it, s.size), ..s.area };
+            Some(Spot { words: it.into(), area, size: s.size })
+        };
+        let written = self.spots.iter().rev().filter(|_| !low.is_empty()).find_map(part);
+        let drawn = || {
+            let now = self.drawing.as_ref().and_then(|d| d.0.place_of(&low));
+            now.or_else(|| self.named.iter().rev().find(|n| n.0 == low).map(|n| n.1))
+        };
+        written.or_else(|| drawn().map(|area| Spot { words: words.into(), area, size: 32.0 }))
+    }
+    fn mark(&mut self, l: &Line) -> Result<(), String> {
+        let on = l.first()?.to_string();
+        let spot = self.find(&on).ok_or(format!("{on:?} is not on the board, so it cannot be marked"))?;
+        let (a, m) = (spot.area, spot.area.middle());
+        let has = |w: &str| l.has(w);
+        let red = l.ink().unwrap_or(Ink::Red);
+        let (strokes, pace) = if has("underline") || has("under") {
+            let y = a.bottom() + 1.0;
+            let way = straight((a.x - 2.0, y), (a.right() + 3.0, y - 1.0), 2.5, self.c());
+            (vec![Stroke::free(way, l.ink().unwrap_or(Ink::Blue), 3.0)], 0.8)
+        } else if has("highlight") {
+            let way = straight((a.x + 3.0, m.1 + 1.0), (a.right() - 3.0, m.1), 0.0, self.c());
+            (vec![Stroke::free(way, Ink::Marker, a.h * 0.95)], 0.7)
+        } else if has("strike") || has("cross") {
+            let way = straight((a.x - 6.0, m.1 + 3.0), (a.right() + 6.0, m.1 - 3.0), 2.0, self.c());
+            (vec![Stroke::free(way, red, 3.0)], 0.9)
+        } else if has("tick") {
+            (vec![tick((a.right() + 12.0, m.1 + 6.0), 30.0)], 0.8)
+        } else if has("box") {
+            let way = boxed(&a.wider(8.0), self.c());
+            (vec![Stroke::free(way, red, LINE)], 0.95)
+        } else {
+            let way = round(m, a.w / 2.0 + 13.0, a.h / 2.0 + 8.0, 0.12, self.c());
+            (vec![Stroke::free(way, red, LINE)], 0.95)
+        };
+        let area = strokes.iter().map(Stroke::area).reduce(|a, b| a.with(&b)).unwrap_or(a);
+        self.put(strokes, pace, area, true);
+        if let Some(new) = l.words().get(1) {
+            // The real name goes under the old one, or next to it.
+            let (wide, size) = (width(new, 36.0), 36.0);
+            let near = [(m.0, a.bottom() + 22.0), (a.right() + wide / 2.0 + 14.0, m.1), (m.0, a.y - 20.0)];
+            let place = |p: &P| Rect::new(p.0 - wide / 2.0, p.1 - 14.0, wide, 28.0);
+            let cost = |p: &P| {
+                let r = place(p);
+                let out = (r.right() - WIDE + 6.0).max(0.0) + (6.0 - r.x).max(0.0);
+                self.spots.iter().map(|s| s.area.shared(&r)).sum::<f32>() + out * 50.0
+            };
+            let best = near.iter().copied().reduce(|a, b| if cost(&b) + 1.0 < cost(&a) { b } else { a }).unwrap_or(m);
+            let area = place(&best);
+            let strokes = write(new, (area.x, best.1 + 9.0), size, red, 3.0, self.c());
+            self.spots.push(Spot { words: new.to_string(), area, size });
+            self.put(strokes, 1.25, area, true);
+            if self.drawing.is_none() {
+                self.y = self.y.max(area.bottom() + 24.0)
+            }
+        }
+        Ok(())
+    }
+
+    /// Something of what is on the board as an AI is told of it, the oldest part only by its headings.
+    pub fn told(&self, letters: usize) -> String {
+        let shown = |l: &&String| !["say ", "page ", "back "].iter().any(|v| l.starts_with(v));
+        let lines: Vec<&String> = self.script.iter().filter(shown).collect();
+        let mut from = lines.len();
+        let mut size = 0;
+        while from > 0 && size + lines[from - 1].len() < letters {
+            from -= 1;
+            size += lines[from].len() + 1
+        }
+        let headings = lines[..from].iter().filter(|l| ["title", "head", "exam"].iter().any(|v| l.starts_with(v)));
+        let old: String = headings.map(|l| format!("{l}\n")).collect();
+        let more = if from > 0 { "...\n" } else { "" };
+        old + more + &lines[from..].iter().map(|l| format!("{l}\n")).collect::<String>()
+    }
+}
+
+pub(crate) const LINE: f32 = 2.8;
+
+pub(crate) fn tick(at: P, size: f32) -> Stroke {
+    let z = size / 34.0;
+    let p = |x: f32, y: f32| (at.0 + x * z, at.1 + y * z);
+    Stroke::free(through(&[p(0.0, -13.0), p(6.0, -6.0), p(10.0, 0.0), p(17.0, -19.0), p(31.0, -34.0)]), Ink::Green, 3.6)
+}
