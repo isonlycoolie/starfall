@@ -279,6 +279,7 @@ impl Home {
         t.window.set_wide(wide);
         t.window.set_tall(tall);
         t.window.set_large(t.large.get());
+        t.window.set_paired(t.beside.get().is_some_and(|b| exists(b.0)));
         self.wipe_tiles()
     }
     /// While a page stands beside the board, the bubble stands under the page.
