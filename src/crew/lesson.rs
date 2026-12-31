@@ -58,7 +58,11 @@ impl Worker {
         if beside.is_none() {
             return told();
         }
-        format!("{}THEIR NOTES stand beside the board:\n{}", told(), self.state(None, false))
+        format!(
+            "{}THEIR NOTES stand beside the board. First make them large and whole there, then board:\n{}",
+            told(),
+            self.state(None, false)
+        )
     }
     /// For an AI that takes over in the middle of it.
     pub(super) fn lesson_so_far(&self, last: &str) -> String {
@@ -134,7 +138,7 @@ impl Worker {
     /// The last words of a lesson come when the pen lies still.
     pub(super) fn let_it_dry(&mut self) {
         let since = Instant::now();
-        let over = move || person::stopped() || since.elapsed() > Duration::from_secs(90);
+        let over = move || person::stopped() || since.elapsed() > Duration::from_secs(5 * 60);
         // The hand for the marks on their page is needed until the end.
         while let Some(true) = desk::wait(
             |d| match () {

@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[derive(Clone, Copy)]
 pub struct Stood(WINDOWPLACEMENT);
 
-/// Its edges, as a person sees them, come to lie here. `None` if it does not let itself be moved.
+/// Its edges, as a person sees them, come to lie here, over other windows. `None` if it does not let itself be moved.
 pub fn put(w: Window, to: RECT) -> Option<Stood> {
     unsafe {
         let mut before = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
@@ -21,8 +21,8 @@ pub fn put(w: Window, to: RECT) -> Option<Stood> {
         let (x, y) = (to.left - (seen.left - whole.left), to.top - (seen.top - whole.top));
         let right = to.right + (whole.right - seen.right);
         let bottom = to.bottom + (whole.bottom - seen.bottom);
-        let how = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
-        SetWindowPos(hwnd(w), None, x, y, right - x, bottom - y, how).ok()?;
+        let how = SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        SetWindowPos(hwnd(w), Some(HWND_TOP), x, y, right - x, bottom - y, how).ok()?;
         Some(Stood(before))
     }
 }
