@@ -54,6 +54,9 @@ enum Whose {
     Theirs,
 }
 
+/// Pictures until a window has its new size.
+const SETTLES: u32 = 20;
+
 pub struct Teaching {
     pub window: Board,
     pub boards: Boards,
@@ -81,6 +84,8 @@ pub struct Teaching {
     /// Their page, and how it stood before.
     beside: Cell<Option<(Window, Option<Stood>)>>,
     large: Cell<bool>,
+    /// Where the window should stand, and for how many pictures more that is seen to.
+    stands: Cell<Option<(Rect, u32)>>,
     lower: Cell<Lower>,
     /// Said for a moment at the lower edge.
     note: RefCell<Option<(String, Instant)>>,
@@ -112,6 +117,7 @@ impl Teaching {
             open: Default::default(),
             beside: Default::default(),
             large: Default::default(),
+            stands: Default::default(),
             lower: Default::default(),
             note: Default::default(),
             saved: Default::default(),
@@ -269,6 +275,7 @@ impl Home {
             Rect { left, right: left + room, bottom: area.top + high - (BUBBLE * unit) as i32, ..area }
         };
         let (wide, tall) = window::fill(t.window.window(), at);
+        t.stands.set(Some((at, SETTLES)));
         t.window.set_wide(wide);
         t.window.set_tall(tall);
         t.window.set_large(t.large.get());
@@ -299,6 +306,11 @@ impl Home {
             if OURS[2].swap(w, SeqCst) != w {
                 super::drawing::never_wait(b.window())
             }
+        }
+        // A Mac takes the new size only now, and moves the upper edge with it.
+        if let Some((at, more)) = t.stands.take() {
+            window::fill(b.window(), at);
+            t.stands.set((more > 1).then_some((at, more - 1)))
         }
         let zoom = self.zoom();
         let (scale, dark) = (zoom * b.window().scale_factor(), self.app.global::<Theme>().get_dark());
