@@ -334,3 +334,99 @@ impl Drawing {
             self.beside(w, 28.0, Ink::Black, &[(zero.0 + half + 14.0, area.y - 6.0)], made, c);
         }
         self.low = self.low.max(area.bottom() + 8.0);
+        Ok(())
+    }
+    fn plot(&mut self, l: &Line, made: &mut Made, c: &mut Chance) -> Result<(), String> {
+        let Some(axes) = &self.axes else { return Err("draw axes first".into()) };
+        let (range, high, ink) = (axes.x, axes.y, l.ink().unwrap_or(Ink::Blue));
+        let mut words = l.words().into_iter();
+        let mut parts: Vec<Vec<P>> = vec![vec![]];
+        if l.verb == "trace" {
+            parts[0] = l.spots()
+        } else {
+            let what = words.next().ok_or("plot needs what it shows, such as plot \"x^2\"")?;
+            let (from, to) = l.span("from").or(l.span("x")).unwrap_or(range);
+            for i in 0..=90 {
+                let x = from + (to - from) * i as f32 / 90.0;
+                let y = reckon(what, x as f64).ok_or(format!("{what:?} does not read as a formula of x"))? as f32;
+                let slack = (high.1 - high.0) * 0.03;
+                if y.is_finite() && y >= high.0 - slack && y <= high.1 + slack {
+                    parts.last_mut().unwrap().push((x, y))
+                } else if !parts.last().unwrap().is_empty() {
+                    parts.push(vec![])
+                }
+            }
+        }
+        let last = parts.iter().rev().find(|p| p.len() > 1).and_then(|p| p.last().copied());
+        let last = last.ok_or("nothing of it lies between the axes: choose other ranges")?;
+        for p in parts.iter().filter(|p| p.len() > 1) {
+            let on: Vec<P> = p.iter().map(|p| self.data(*p)).collect();
+            made.strokes.push(Stroke::free(through(&on), ink, 3.2));
+            self.passes(&through(&on))
+        }
+        if let Some(name) = words.next() {
+            let (m, half) = (self.data(last), width(name, 28.0) / 2.0);
+            let near = [(m.0 - half, m.1 - 24.0), (m.0 - half - 12.0, m.1 + 24.0), (m.0 + half + 12.0, m.1)];
+            self.beside(name, 28.0, ink, &near, made, c);
+        }
+        Ok(())
+    }
+    /// Names with their numbers: "Mon" 3 "Tue" 5.
+    fn bars(&mut self, l: &Line, made: &mut Made, c: &mut Chance) -> Result<(), String> {
+        let mut all: Vec<(String, f32)> = vec![];
+        let mut name = None;
+        for b in &l.bits {
+            match b {
+                Bit::Quoted(w) => name = Some(w.clone()),
+                Bit::Number(n) => all.extend(name.take().map(|w| (w, *n))),
+                _ => {}
+            }
+        }
+        let most = all.iter().map(|b| b.1).fold(0.0, f32::max);
+        if all.is_empty() || most <= 0.0 {
+            return Err("bars needs names with numbers, such as bars \"Mon\" 3 \"Tue\" 5".into());
+        }
+        let (w, h) = l.size().map_or((84.0 * UNIT, 34.0 * UNIT), |s| (s.0 * UNIT, s.1 * UNIT));
+        let m = self.on(l.spots().first().copied().unwrap_or((50.0, h / UNIT / 2.0 + 8.0)));
+        let (left, floor, step) = (m.0 - w / 2.0, m.1 + h / 2.0, w / all.len() as f32);
+        made.strokes.push(Stroke::free(
+            straight((left - 6.0, floor), (left + w + 6.0, floor), 0.0, c),
+            Ink::Black,
+            LINE,
+        ));
+        let ink = l.ink().unwrap_or(Ink::Blue);
+        for (i, (name, n)) in all.iter().enumerate() {
+            let (high, wide) = ((n / most * h).max(3.0), (step * 0.58).min(70.0));
+            let area = Rect::new(left + step * (i as f32 + 0.5) - wide / 2.0, floor - high, wide, high);
+            made.strokes.push(Stroke::free(boxed(&area, c), ink, LINE));
+            made.strokes.extend(shade(&area, false, ink, c));
+            let mut z = 28.0;
+            while z > 18.0 && width(name, z) > step * 0.96 {
+                z -= 1.0
+            }
+            let m = area.middle().0;
+            self.centred(&[name.clone()], (m, floor + 18.0), z, Ink::Black, made, c);
+            self.centred(&[crate::quiz::points(*n)], (m, area.y - 16.0), 28.0, ink, made, c);
+        }
+        Ok(())
+    }
+}
+
+/// Lines across, the way a pen fills something.
+fn shade(r: &Rect, is_round: bool, ink: Ink, c: &mut Chance) -> Vec<Stroke> {
+    let (mut all, mut at) = (vec![], 11.0);
+    let m = r.middle();
+    while at < r.w + r.h {
+        let one = ((r.x + at).min(r.right()), r.y + (at - r.w).max(0.0));
+        let other = (r.x + (at - r.h).max(0.0), (r.y + at).min(r.bottom()));
+        let way = straight(one, other, 0.0, c);
+        let inside =
+            |p: &P| !is_round || ((p.0 - m.0) / (r.w / 2.0)).powi(2) + ((p.1 - m.1) / (r.h / 2.0)).powi(2) < 0.95;
+        let way: Vec<P> = way.into_iter().filter(inside).collect();
+        if way.len() > 1 {
+            all.push(Stroke::free(way, ink, 1.3))
+        }
+        at += 12.0
+    }
+    all
+}
