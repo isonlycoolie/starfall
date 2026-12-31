@@ -1,6 +1,6 @@
 //! The board both sides share: the AI writes on it, the window draws it, and the person answers on it.
 use crate::history::now as seconds;
-use starfall_board::player::{Happens, Player};
+use starfall_board::player::{Happens, Player, HUMAN};
 use starfall_board::{Exam, Kind, Sheet};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -104,6 +104,9 @@ impl Desk {
         if verb == "grade" {
             return self.grade(rest);
         }
+        if verb == "pace" {
+            return self.pace(rest);
+        }
         let asks = matches!(verb, "choose" | "fill" | "write");
         if self.asks && !asks && !matches!(verb, "" | "say") {
             return Err(WAITS.into());
@@ -115,6 +118,18 @@ impl Desk {
         self.player.haste = 1.0;
         self.asks |= asks && self.exam().is_none();
         self.unsaved = true;
+        Ok(())
+    }
+    /// They want it slower, or faster.
+    fn pace(&mut self, how: &str) -> Result<(), String> {
+        let now = self.player.tempo;
+        let to = match how.trim() {
+            "slower" => now * 0.7,
+            "faster" => now * 1.4,
+            "normal" => HUMAN,
+            _ => return Err("pace is slower, faster or normal".into()),
+        };
+        self.player.tempo = to.clamp(HUMAN * 0.4, HUMAN * 3.0);
         Ok(())
     }
     /// What the AI thinks of an answer in their own words: its number, the points and why.
@@ -332,6 +347,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn they_may_want_it_slower() {
+        let mut d = written(&["pace slower"]);
+        assert!(d.player.tempo < HUMAN && d.is_empty());
+        assert!((0..20).all(|_| d.write("pace slower").is_ok()) && d.player.tempo > 0.1);
+        d.write("pace normal").unwrap();
+        assert!(d.player.tempo == HUMAN && d.write("pace quick").is_err());
+    }
     #[test]
     fn a_question_is_waited_for() {
         let mut d = written(&[r#"text "One and one""#, r#"fill "1 + 1 = ___" "2|two""#]);

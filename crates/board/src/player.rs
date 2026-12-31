@@ -36,6 +36,8 @@ pub struct Player {
     pub held: bool,
     /// Much faster, as for the questions of an exam.
     pub haste: f32,
+    /// How fast this teacher writes. People may ask for it slower or faster.
+    pub tempo: f32,
     phase: Phase,
     gone: f32,
     from: P,
@@ -46,9 +48,12 @@ pub struct Player {
     stays: f32,
 }
 
+/// The speed of a hand that somebody follows and thinks along with: four or five letters a second.
+pub const HUMAN: f32 = 0.5;
+
 /// What they need to read this.
 fn reading(words: &str) -> f32 {
-    680.0 + 44.0 * words.chars().count() as f32
+    900.0 + 60.0 * words.chars().count() as f32
 }
 fn takes(points: &[P], pace: f32) -> f32 {
     30.0 + long(points) / (1.05 * pace)
@@ -71,7 +76,7 @@ fn both(t: f32) -> f32 {
 
 /// Milliseconds until the eye is where it was sent, and how long it stays with what was marked there.
 const LOOKS: f32 = 650.0;
-const STAYS: f32 = 1300.0;
+const STAYS: f32 = 2000.0;
 
 impl Default for Player {
     fn default() -> Player {
@@ -83,6 +88,7 @@ impl Default for Player {
             writes: false,
             held: false,
             haste: 1.0,
+            tempo: HUMAN,
             phase: Phase::Goes,
             gone: 0.0,
             from: (300.0, 120.0),
@@ -105,6 +111,18 @@ impl Player {
         sheet.settle();
         sheet.cut(self.at + usize::from(self.stroke > 0 || self.part > 0.0))
     }
+    /// Milliseconds of the pen in one that went by.
+    fn rate(&self) -> f32 {
+        if self.haste > 1.0 {
+            self.haste
+        } else {
+            self.tempo
+        }
+    }
+    /// Who wants it slower also gets more time to read.
+    fn reading(&self, words: &str) -> f32 {
+        reading(words) * HUMAN / self.tempo
+    }
     pub fn idle(&self, sheet: &Sheet) -> bool {
         self.at >= sheet.ready()
     }
@@ -114,10 +132,11 @@ impl Player {
             Does::Ink(s, pace) => {
                 let done = if n == 0 { self.stroke } else { 0 };
                 let all: f32 = s.iter().skip(done).map(|s| takes(&s.points(), *pace) + 40.0).sum();
-                all / self.haste + 60.0
+                all / self.rate() + 60.0
             }
-            Does::Say(w) => reading(w) * 0.3,
+            Does::Say(w) => self.reading(w) * 0.3,
             Does::Page(_) => 1200.0,
+            Does::Pause(m) if self.haste <= 1.0 => m * HUMAN / self.tempo,
             _ => 0.0,
         };
         let ink: f32 = sheet.items.iter().skip(self.at).enumerate().map(one).sum();
@@ -127,7 +146,7 @@ impl Player {
     /// Goes on for so many milliseconds.
     pub fn advance(&mut self, sheet: &Sheet, ms: f32, happens: &mut dyn FnMut(Happens)) {
         self.clock += ms;
-        let mut left = ms * self.haste;
+        let mut left = ms * self.rate();
         while !self.held && left > 0.0 {
             let Some(item) = sheet.items[..sheet.ready()].get(self.at) else { return self.writes = false };
             let mut next = |p: &mut Player, what: Option<Happens>| {
@@ -145,10 +164,20 @@ impl Player {
                     }
                     Some(s) => left = self.draw(s, *pace, left),
                 },
+                // The pen rests where it is, and they look at what was made.
+                Does::Pause(m) => {
+                    let all = if self.haste > 1.0 { 0.0 } else { m * HUMAN };
+                    self.gone += left;
+                    if self.gone < all {
+                        return;
+                    }
+                    left = self.gone - all;
+                    next(self, None)
+                }
                 // One reads the last words to the end before new ones come.
                 Does::Say(_) if self.clock < self.read => return self.writes = false,
                 Does::Say(w) => {
-                    self.read = self.clock + reading(w);
+                    self.read = self.clock + self.reading(w);
                     next(self, Some(Happens::Say(w.clone())))
                 }
                 // What stands beside the board is looked at once the words about it are read.
@@ -261,7 +290,7 @@ mod tests {
         let s = sheet(&[r#"say "Think of a restaurant""#, r#"head "Like a restaurant""#, r#"say "You sit down""#]);
         let (all, ms) = play(&s, &mut Player::default());
         assert_eq!(all, [Happens::Say("Think of a restaurant".into()), Happens::Say("You sit down".into())]);
-        assert!((1500.0..9000.0).contains(&ms), "{ms}");
+        assert!((3000.0..12000.0).contains(&ms), "{ms}");
     }
     #[test]
     fn long_texts_are_written_faster_for_each_letter() {
@@ -278,11 +307,22 @@ mod tests {
         let mut s = sheet(&[r#"text "One""#, r#"text "Two""#]);
         let mut p = Player::default();
         let all = p.left(&s);
-        (0..22).for_each(|_| p.advance(&s, 16.0, &mut |_| {}));
+        (0..60).for_each(|_| p.advance(&s, 16.0, &mut |_| {}));
         assert!(p.left(&s) < all && !p.idle(&s), "{} {all}", p.left(&s));
         assert_eq!(p.cut(&mut s), [r#"text "Two""#]);
         play(&s, &mut p);
         assert!(p.idle(&s) && p.left(&s) <= 0.0);
+    }
+    #[test]
+    fn it_writes_like_a_hand_and_rests() {
+        let words = "You never walk into the kitchen. You tell the waiter, and the food comes to you.";
+        let s = sheet(&[&format!("text \"{words}\"")]);
+        let time = |mut p: Player| play(&s, &mut p).1 / 1000.0;
+        let human = time(Player::default());
+        assert!((3.0..5.5).contains(&(words.len() as f32 / human)), "{human}");
+        assert!(time(Player { tempo: HUMAN / 2.0, ..Player::default() }) > 1.8 * human);
+        // Nobody waits for the paper of an exam.
+        assert!(time(Player { haste: 9.0, ..Player::default() }) < human / 9.0);
     }
     #[test]
     fn a_page_holds_the_pen() {
