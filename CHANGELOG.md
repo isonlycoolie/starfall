@@ -2,6 +2,12 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.4.1
+
+- Lessons go at the speed of a hand, with rests to look and think. Say "slower" or "faster" any time
+- The board stays in front while you learn, and can be minimised: the pen waits for you
+- Your notes fill their side first: the whole slide or page, large and without panes around it
+
 ## 0.4.0
 
 - Polaris 1: ask starfall to teach you anything, and it draws the lesson by hand on a board
