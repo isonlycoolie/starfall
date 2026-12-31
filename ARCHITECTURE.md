@@ -20,10 +20,17 @@ src/
   hand      the one pointer and keyboard, and noticing the person's own hand
   sight     pictures of a window, when words are not enough
   agents    who works with the person, and what each has learned
+  desk      the board the AI writes on and the person answers on
   history   past conversations, locked on this computer
   voice     listens, finds speech and turns it into words, on the computer
   app       the windows, the settings and the falling star
   machine   everything that differs between Windows and macOS
+crates/
+  board     lessons and exams as strokes of a pen, on one long sheet
+  answer    the words of an answer, as the parts they are drawn in
+  marks     what a hand draws around something to point it out
+  schedule  when an agent works by itself: due, taken, missed
+  spending  what agents may pay, in any currency
 ui/         the interface, in Slint
 scripts/    building, packaging, the voice download and trial runs
 ```
@@ -32,6 +39,18 @@ Two rules hold everywhere:
 
 - **No app is named in the engine.** It knows controls, not products. A fix for one app has to be a fix for the kind of control.
 - **Only `src/machine` knows the operating system.** `windows` and `macos` offer the same names. A third system would be a third folder.
+
+## A lesson
+
+The AI writes lines such as `text`, `draw` and `choose`. `crates/board` lays them out on one long sheet and turns them into strokes, a player draws the strokes with the pace of a hand, and `src/app/board.rs` shows them. Everything on a sheet comes from its lines, so a lesson is kept as those lines and can be opened again and gone on with.
+
+## Faster than the AI
+
+An AI needs seconds for an answer. What has to be faster runs on this computer:
+
+- **Ripple** (`src/sight/ripple.rs`) finds the few boxes in which two pictures differ.
+- **Stream** (`src/crew/stream.rs`) looks at a window 15 times a second and shows the AI one picture of the moments that changed.
+- **Reflex** (`src/crew/reflex.rs`) watches for what the AI wrote down beforehand, such as a price above a number, and acts when it is so. What needs a yes is asked before it starts.
 
 ## One turn
 
@@ -72,6 +91,28 @@ With Head start turned on in Settings, opening and scrolling may begin before th
 ## Parallel work
 
 The AI can start another worker for a separate job with `also`. Each worker has its own window and its own conversation. They share one pointer, so they take turns using it.
+
+## By itself
+
+An agent can have times at which it starts without being asked. `crates/schedule` decides what is due and knows nothing of windows, systems or the AI. `src/app/schedule.rs` looks at it once a second, tells the person who is about to begin, and hands over the job.
+
+- The system has one alarm, for the next time only. It is set again whenever the schedule is saved. It starts starfall with `--wake`, which opens no window.
+- A time is written down as taken before the work begins, so nothing is done twice if the computer goes off in the middle.
+- What was missed is not made up for, except the last one if it is not too late.
+- There is one pointer, so two agents never work at once. Whoever comes second waits, and the time it stands in line does not count as late.
+- While one works, the alarm is always set a few minutes ahead. If the computer or starfall goes off in the middle, that is what brings it back. The job then goes on once, from the step that was written down, and for that run every message, deletion and payment needs a yes, because it may have been done already.
+- An agent may set another look for itself, at most ten in a row, with the same rights as before.
+- After three failures in a row it rests.
+
+Times are set, listed and cancelled in the conversation (`src/crew/later.rs`). The page only shows them.
+
+## Showing and teaching
+
+`src/crew/teach.rs` finds where something is on the screen, `crates/marks` turns that into dots, and the falling star's clear sheet shows them. Clicks pass through it. When it is the person's turn, starfall lets go of the pointer and waits until something came of what they did.
+
+## Spending
+
+`crates/spending` has one question to answer: may this button be pressed, here, at this price? Agents cannot spend until the person turns it on. Then there is a limit for each day, apps and websites with limits of their own, and rough rates to count other currencies, always a little against the agent. A payment is written down before the press.
 
 ## Consent
 

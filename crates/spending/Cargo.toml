@@ -1,0 +1,10 @@
+[package]
+name = "starfall-spending"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "What agents may pay by themselves, and what they paid"
+license = "Apache-2.0"
+
+[dependencies]
+serde_json = "1"

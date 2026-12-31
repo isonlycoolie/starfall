@@ -1,0 +1,187 @@
+import { Theme } from "theme.slint";
+import { Icon, IconButton, Icons, Switch, TextButton, Words } from "parts.slint";
+import { Card, Lit, Row, Rule, Wide } from "cards.slint";
+import { Doll } from "doll.slint";
+import { Orb } from "logo.slint";
+
+// Somebody who does things by themselves.
+export struct Hand {
+    // 0 is starfall itself.
+    id: int,
+    name: string,
+    look: int,
+    // When they work next, or what needs the person.
+    note: string,
+    wrong: bool,
+    works: int,
+    // At least one of their times is on.
+    on: bool,
+}
+
+// One thing they do, and what they may do meanwhile.
+export struct PlanRow {
+    id: int,
+    job: string,
+    note: string,
+    // It needs the person.
+    wrong: bool,
+    on: bool,
+}
+export struct Rights { asks: bool, send: bool, erase: bool }
+
+component Face inherits VerticalLayout {
+    in property <Hand> hand;
+    alignment: center;
+    if root.hand.id > 0: Doll { look: root.hand.look; still: !root.hand.on; opacity: root.hand.on ? 1 : 0.45; }
+    if root.hand.id == 0: Orb { width: 32px; height: 32px; mark: 15px; opacity: root.hand.on ? 1 : 0.45; }
+}
+
+component Entry inherits Lit {
+    in property <Hand> hand;
+    callback clicked;
+    height: 72px;
+    lit: touch.has-hover;
+    accessible-role: button;
+    accessible-label: root.hand.name + ", " + root.hand.note;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        Face { hand: root.hand; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Words { text: root.hand.name; font-weight: 500; overflow: elide; }
+            Words { text: root.hand.note; color: root.hand.wrong ? Theme.wrong : Theme.faint; font-size: Theme.small; overflow: elide; }
+        }
+        Words { text: root.hand.works; color: Theme.faint; font-size: 13px; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Icon { source: Icons.next; width: 16px; height: 16px; tint: Theme.faint; } }
+    }
+}
+
+export component SchedulePage inherits Rectangle {
+    in property <[Hand]> hands;
+    in property <bool> wakes: true;
+    callback open(int);
+    callback tell;
+
+    if root.hands.length == 0: Rectangle {
+        y: 0;
+        height: parent.height - 52px;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 86px;
+                    height: 134px;
+                    Doll { width: 86px; height: 134px; look: 3; asleep: true; still: false; }
+                }
+            }
+            Rectangle { height: 18px; }
+            Words { text: "Nothing is scheduled"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; horizontal-alignment: center; }
+            Rectangle { height: 6px; }
+            Words {
+                text: "Just say it in the chat, like\n“Check my orders every weekday at 9”.";
+                color: Theme.soft;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 20px; }
+            HorizontalLayout {
+                alignment: center;
+                TextButton { icon: Icons.chat; text: "Open the chat"; strong: true; clicked => { root.tell(); } }
+            }
+        }
+    }
+    if root.hands.length > 0: Wide {
+        VerticalLayout {
+            spacing: 2px;
+            padding-bottom: 8px;
+            Words { text: "Schedule"; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; }
+            Words { text: root.wakes ? "Who works by themselves, and when." : "Keep starfall open, this computer cannot start it by itself."; color: root.wakes ? Theme.soft : Theme.wrong; font-size: 13px; }
+        }
+        Card {
+            for h[i] in root.hands: VerticalLayout {
+                if i > 0: Rule { }
+                Entry { hand: h; first: i == 0; last: i == root.hands.length - 1; clicked => { root.open(h.id); } }
+            }
+        }
+    }
+}
+
+component Work inherits HorizontalLayout {
+    in property <PlanRow> plan;
+    callback flip;
+    callback forget;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 13px;
+    padding-bottom: 13px;
+    spacing: 14px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Words { text: root.plan.job; color: root.plan.on ? Theme.ink : Theme.soft; wrap: word-wrap; }
+        Words { text: root.plan.note; color: root.plan.wrong ? Theme.wrong : Theme.faint; font-size: Theme.small; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton { icon: Icons.bin; icon-size: 16px; tint: Theme.faint; warns: Theme.wrong; label: "Delete " + root.plan.job; clicked => { root.forget(); } }
+    }
+    VerticalLayout { alignment: center; Switch { on: root.plan.on; label: root.plan.job; flip => { root.flip(); } } }
+}
+
+export component WorksPage inherits Wide {
+    in property <Hand> hand;
+    in property <[PlanRow]> plans;
+    in property <Rights> rights;
+    callback tell;
+    callback flip(int);
+    callback forget(int);
+    callback allow(Rights);
+
+    HorizontalLayout {
+        spacing: 14px;
+        padding-bottom: 8px;
+        Face { hand: root.hand; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Words { text: root.hand.name; font-size: Theme.title; font-weight: 500; line-height-factor: 1.033; overflow: elide; }
+            Words { text: root.hand.note; color: root.hand.wrong ? Theme.wrong : Theme.soft; font-size: 13px; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; TextButton { icon: Icons.chat; text: "Change in chat"; clicked => { root.tell(); } } }
+    }
+    Card {
+        for p[i] in root.plans: VerticalLayout {
+            if i > 0: Rule { }
+            Work { plan: p; flip => { root.flip(p.id); } forget => { root.forget(p.id); } }
+        }
+    }
+    Rectangle { height: 6px; }
+    Words { text: "When it works by itself"; color: Theme.soft; font-size: 13px; font-weight: 500; }
+    Card {
+        Row {
+            name: "Ask me first";
+            note: root.rights.asks ? "It waits for your yes each time" : "It tells you, then starts";
+            Switch { on: root.rights.asks; label: "Ask me first"; flip => { root.allow({ asks: !root.rights.asks, send: root.rights.send, erase: root.rights.erase }); } }
+        }
+        Rule { }
+        Row {
+            name: "Send without asking";
+            note: "Messages, posts and forms";
+            Switch { on: root.rights.send; label: "Send without asking"; flip => { root.allow({ asks: root.rights.asks, send: !root.rights.send, erase: root.rights.erase }); } }
+        }
+        Rule { }
+        Row {
+            name: "Delete without asking";
+            note: "Files, messages and other things of yours";
+            Switch { on: root.rights.erase; label: "Delete without asking"; flip => { root.allow({ asks: root.rights.asks, send: root.rights.send, erase: !root.rights.erase }); } }
+        }
+    }
+}

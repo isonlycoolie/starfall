@@ -1,6 +1,7 @@
 import { Beat, Motion, Still, Theme } from "theme.slint";
 import { Mood, Shape } from "logo.slint";
 import { Arrive, IconButton, Icons, Notice } from "parts.slint";
+import { Part } from "answer.slint";
 import { Composer } from "composer.slint";
 import { Connect, Example, Examples, Hello, Message, Talk, Wanted, Welcome } from "talk.slint";
 import { Connection, Settings } from "settings.slint";
@@ -9,18 +10,24 @@ import { Item } from "dropdown.slint";
 import { News, NewVersion } from "update.slint";
 import { AgentForm, AgentRow, AgentsPage, Cast, Form } from "agents.slint";
 import { AddApart, Apart, ApartPage } from "apart.slint";
+import { Hand, PlanRow, Rights, SchedulePage, WorksPage } from "schedule.slint";
+import { PaidRow, Purse, SpendApp, SpendingPage, SpendOne } from "spending.slint";
 import { History, Past } from "history.slint";
+import { Board, Place, Tile } from "board.slint";
 import { Ask, Note, Question, Toast } from "over.slint";
 
-export { AgentRow, Apart, Beat, Bubble, Connection, Example, Form, Item, Line, Message, Mood, Still, News, Note, Past, Question, Shape, Stance, Telling, Theme, Wanted }
+export { AgentRow, Apart, Beat, Board, Bubble, Connection, Example, Form, Hand, Item, Line, Message, Mood, Still, News, Note, PaidRow, Part, Past, Place, PlanRow, Purse, Question, Rights, Shape, SpendApp, Stance, Telling, Theme, Tile, Wanted }
 
-export enum Page { home, settings, hello, agents, agent, apart }
+export enum Page { home, settings, hello, agents, agent, apart, schedule, works, spending }
 
 export component App inherits Window {
     in-out property <Page> page: Page.home;
     in-out property <string> words <=> composer.text;
     in property <[Message]> messages;
     in property <bool> busy;
+    // A board belongs to this conversation.
+    in property <bool> board;
+    callback open-board;
     in property <string> step;
     in property <duration> step-time;
     // It was stopped, and can go on.
@@ -150,6 +157,43 @@ export component App inherits Window {
     callback apart-file;
     callback apart-let-in(string);
 
+    // What agents do by themselves, and the one whose page is open.
+    in property <[PlanRow]> plans;
+    in property <int> plans-on;
+    // The system starts us when it is time.
+    in property <bool> plans-wake: true;
+    in property <[Hand]> hands;
+    // The one whose works are open.
+    in property <Hand> hand;
+    in property <Rights> rights;
+    callback open-schedule;
+    callback open-works(int);
+    callback flip-plan(int);
+    callback forget-plan(int);
+    callback allow-works(Rights);
+    // The chat with the one whose works are open, or with starfall.
+    callback tell-hand;
+
+    // What they may pay, and the app whose rules are open.
+    in property <Purse> purse;
+    in-out property <string> spend-cap;
+    in property <[Item]> currencies;
+    in property <[SpendApp]> spend-apps;
+    in property <[PaidRow]> spend-paid;
+    in property <SpendApp> spend-one;
+    in-out property <string> spend-one-cap;
+    callback open-spending;
+    callback flip-spending;
+    callback spend-limit(string);
+    callback spend-limit-done;
+    callback spend-currency(int);
+    callback spend-add;
+    callback spend-edit(string);
+    callback spend-one-limit(string);
+    callback spend-one-unseen(int);
+    callback spend-one-remove;
+    callback spend-one-done;
+
     // What was asked before.
     in-out property <bool> history;
     in property <[Past]> past;
@@ -171,6 +215,7 @@ export component App inherits Window {
 
     callback copy-message(int);
     callback share(int);
+    callback open-page(string);
     callback like(int, int);
     callback better(int, string);
     callback go-on-job;
@@ -322,6 +367,11 @@ export component App inherits Window {
                         clicked => { root.start-over(); }
                     }
                     Rectangle { horizontal-stretch: 1; }
+                    if root.page == Page.home && root.board: IconButton {
+                        icon: Icons.board;
+                        label: "Open the board";
+                        clicked => { root.open-board(); }
+                    }
                     if root.page == Page.home || root.page == Page.hello: IconButton {
                         icon: Icons.settings;
                         label: "Settings";
@@ -400,6 +450,10 @@ export component App inherits Window {
                     look-for-update => { root.look-for-update(); }
                     agents: root.agents;
                     open-agents => { root.show-agents(); }
+                    plans: root.plans-on;
+                    spends: root.purse.on ? root.purse.most : "";
+                    open-schedule => { root.open-schedule(); }
+                    open-spending => { root.open-spending(); }
                     open-apart => { root.page = Page.apart; }
                 }
             }
@@ -439,6 +493,7 @@ export component App inherits Window {
                     delete => { root.form-delete(); }
                     cancel => { root.form-cancel(); }
                     save => { root.form-save(); }
+                    open-schedule => { root.open-works(root.form.id); }
                 }
             }
             if root.page == Page.apart: Arrive {
@@ -451,6 +506,47 @@ export component App inherits Window {
                     add => { root.apart-add(); }
                     put(name) => { root.apart-put(name); }
                     let-in(name) => { root.apart-let-in(name); }
+                }
+            }
+
+            if root.page == Page.schedule: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                SchedulePage {
+                    hands: root.hands;
+                    wakes: root.plans-wake;
+                    open(id) => { root.open-works(id); }
+                    tell => { root.tell-hand(); }
+                }
+            }
+            if root.page == Page.works: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                WorksPage {
+                    hand: root.hand;
+                    plans: root.plans;
+                    rights: root.rights;
+                    tell => { root.tell-hand(); }
+                    flip(id) => { root.flip-plan(id); }
+                    forget(id) => { root.forget-plan(id); }
+                    allow(rights) => { root.allow-works(rights); }
+                }
+            }
+            if root.page == Page.spending: Arrive {
+                y: 46px;
+                height: parent.height - 46px;
+                SpendingPage {
+                    purse: root.purse;
+                    most <=> root.spend-cap;
+                    currencies: root.currencies;
+                    apps: root.spend-apps;
+                    paid: root.spend-paid;
+                    flip => { root.flip-spending(); }
+                    set-most(words) => { root.spend-limit(words); }
+                    most-done => { root.spend-limit-done(); }
+                    set-currency(i) => { root.spend-currency(i); }
+                    add => { root.spend-add(); }
+                    edit(name) => { root.spend-edit(name); }
                 }
             }
 
@@ -506,6 +602,7 @@ export component App inherits Window {
                     help(i) => { root.help(i); }
                     copy(i) => { root.copy-message(i); }
                     share(i) => { root.share(i); }
+                    open(page) => { root.open-page(page); }
                     like(i, n) => { root.like(i, n); }
                     better(i, words) => { root.better(i, words); }
                     go-on => { root.go-on-job(); }
@@ -581,6 +678,16 @@ export component App inherits Window {
             to-own => { root.apart-to-own(); }
             choose-file => { root.apart-file(); }
             done => { root.apart-done(); }
+        }
+        if root.spend-one.name != "": SpendOne {
+            border-radius: 14px;
+            one: root.spend-one;
+            currency: root.currencies[root.purse.currency].name;
+            most <=> root.spend-one-cap;
+            set-most(words) => { root.spend-one-limit(words); }
+            set-unseen(i) => { root.spend-one-unseen(i); }
+            remove => { root.spend-one-remove(); }
+            done => { root.spend-one-done(); }
         }
         if root.question.title != "": Ask {
             border-radius: 14px;

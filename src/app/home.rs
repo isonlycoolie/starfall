@@ -1,6 +1,8 @@
 //! Puts the parts together: what the person does, and what they see.
 use super::agents::Helpers;
+use super::answer::parts_of;
 use super::apart::Aparts;
+use super::board::Teaching;
 use super::bubble::Pod;
 use super::connect::{Connecting, Health};
 use super::drawing;
@@ -12,26 +14,30 @@ use super::over::Over;
 use super::own_key::OwnKey;
 use super::past::Before;
 use super::permissions::are_missing;
+use super::schedule::Plans;
 use super::settings::{Settings, PLANS};
 use super::shape::give_to;
+use super::showing::Showing;
 use super::star::Star;
 use super::telling::{time, took};
 use super::updating::Updating;
-use super::{words_of, App, Beat, Bubble, Message, Page, Still, Tray};
+use super::{App, Beat, Bubble, Message, Page, Still, Tray};
 use crate::brain::{program, Kind, Trouble};
 use crate::crew::{Outcome, Question, Report};
 use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
-use crate::machine::{own_window as window, replace, shortcut};
+use crate::machine::{own_window as window, replace, shortcut, WAKE};
+use crate::schedule::How;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use starfall_answer::{plain, tidy};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Our windows, for the thread of the hand: its clicks must pass through both.
-pub(super) static OURS: [AtomicIsize; 2] = [AtomicIsize::new(0), AtomicIsize::new(0)];
+/// Our windows, for the thread of the hand: its clicks must pass through them.
+pub(super) static OURS: [AtomicIsize; 3] = [const { AtomicIsize::new(0) }; 3];
 /// The card in app.slint and the room for its shadow.
 const SIZE: (f32, f32) = (748.0, 588.0);
 /// On a small screen it is smaller, but below this nothing could be read.
@@ -79,6 +85,9 @@ pub(super) struct Home {
     pub before: Before,
     pub aparts: Aparts,
     pub draft: Draft,
+    pub plans: Plans,
+    pub showing: Showing,
+    pub teaching: Teaching,
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
@@ -137,11 +146,13 @@ pub(super) fn on_window(act: impl FnOnce(&Rc<Home>) + Send + 'static) {
 
 /// One starfall at a time, and with a window on every computer.
 pub fn start() {
-    if window::is_open_already(std::env::args().any(|a| a == replace::AGAIN)) {
+    let told = |word: &str| std::env::args().any(|a| a == word);
+    // The one that runs looks at the clock itself, and nobody asked for its window.
+    if told(WAKE) && window::is_running() || window::is_open_already(told(replace::AGAIN)) {
         return;
     }
     drawing::prepare();
-    match run() {
+    match run(!told(WAKE)) {
         Ok(()) => drawing::works(),
         Err(e) => {
             eprintln!("starfall could not open its window: {e}");
@@ -152,7 +163,8 @@ pub fn start() {
     }
 }
 
-fn run() -> Result<(), slint::PlatformError> {
+/// `shown`: somebody wants to see it.
+fn run(shown: bool) -> Result<(), slint::PlatformError> {
     use_real_pixels();
     let program = std::env::current_exe();
     let (app, bubble, tray, settings) = (App::new()?, Bubble::new()?, Tray::new()?, Settings::load());
@@ -164,6 +176,7 @@ fn run() -> Result<(), slint::PlatformError> {
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
+    let teaching = Teaching::new()?;
     let star = Star::start(settings.star, Home::it_flies);
     let falls = star.clone();
     let tell = Arc::new(|news: News| on_window(|h| h.hear(news)));
@@ -186,6 +199,9 @@ fn run() -> Result<(), slint::PlatformError> {
         before: Default::default(),
         aparts: Default::default(),
         draft: Default::default(),
+        plans: Default::default(),
+        showing: Default::default(),
+        teaching,
         own_key: Default::default(),
         listening,
         updating: Default::default(),
@@ -217,6 +233,7 @@ fn run() -> Result<(), slint::PlatformError> {
     window::follow_command(home.bubble.window());
     home.connect();
     home.connect_bubble();
+    home.connect_board();
     home.connect_over();
     home.connect_talk();
     home.connect_past();
@@ -226,6 +243,8 @@ fn run() -> Result<(), slint::PlatformError> {
     home.connect_updates();
     home.connect_helping();
     home.connect_agents();
+    home.connect_schedule();
+    home.connect_spending();
     home.connect_listening();
     home.refresh_settings();
     home.show_faces();
@@ -257,8 +276,14 @@ fn run() -> Result<(), slint::PlatformError> {
             window::answer_opened()
         })
     });
-    home.open();
+    if shown {
+        home.open()
+    } else {
+        home.keep_still()
+    }
     let ended = slint::run_event_loop_until_quit();
+    home.quit_plan();
+    home.close_board();
     home.end_past();
     // Last of all, so that only one of us is there.
     if let (true, Ok(program)) = (home.updating.again.get(), program) {
@@ -326,7 +351,9 @@ impl Home {
     /// Nothing of the conversation that was open is left.
     pub fn begin_anew(&self) {
         self.said.clear();
+        self.turn_board(0);
         self.before.open.set(0);
+        self.leave_plan_run();
         self.paused.set(false);
         self.asks.take();
         self.answered.take();
@@ -345,7 +372,9 @@ impl Home {
     fn back(&self) {
         match self.app.get_page() {
             Page::Agent => self.leave_form(|h| h.app.set_page(Page::Agents)),
-            Page::Apart => self.app.set_page(Page::Settings),
+            Page::Apart | Page::Spending => self.app.set_page(Page::Settings),
+            Page::Works => self.app.set_page(self.plans.works_from.take().unwrap_or(Page::Schedule)),
+            Page::Schedule => self.app.set_page(self.plans.from.take().unwrap_or(Page::Settings)),
             Page::Agents => self.app.set_page(self.agents_from.take().unwrap_or(Page::Home)),
             Page::Settings => self.app.invoke_leave_settings(),
             _ => self.app.set_page(Page::Home),
@@ -462,7 +491,7 @@ impl Home {
         }
     }
     /// What it is at now. Thinking is no news: it only stands there.
-    fn set_step(&self, step: &str) {
+    pub fn set_step(&self, step: &str) {
         *self.step.borrow_mut() = step.into();
         self.show_state();
         self.refresh_bubble();
@@ -480,7 +509,7 @@ impl Home {
         self.ask(words, if self.paused.get() { INSTEAD } else { "" })
     }
     /// `about` is for the AI alone.
-    pub fn ask(&self, words: &str, about: &'static str) {
+    pub fn ask(&self, words: &str, about: &str) {
         let words = words.trim();
         if words.is_empty() {
             return;
@@ -503,7 +532,7 @@ impl Home {
         self.keep_past();
         self.begin(&job, about)
     }
-    pub fn begin(&self, words: &str, about: &'static str) {
+    pub fn begin(&self, words: &str, about: &str) {
         self.paused.set(false);
         self.asks.take();
         self.answered.take();
@@ -513,9 +542,11 @@ impl Home {
             self.asked.set(self.asked.get() + 1);
             self.engine.left();
             self.forget_trouble();
-            self.engine.ask(self.asked.get(), words.into(), about, self.agent_begins());
+            let about = format!("{about}{}", self.about_board());
+            self.engine.ask(self.asked.get(), words.into(), &about, self.agent_begins());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
+            self.wipe_marks();
             self.taken.set(false);
             self.aside.set(false);
             self.how_far.take();
@@ -550,6 +581,8 @@ impl Home {
         self.forget_early();
         // The step it was on is where the next time begins.
         self.agent_ended(&self.asking.borrow(), &format!("(stopped before the end) {}", self.aim.borrow()));
+        self.plan_ended(How::Stopped, "");
+        self.wipe_marks();
         self.paused.set(true);
         self.set_step("");
         if self.window_open() {
@@ -589,7 +622,8 @@ impl Home {
             News::Plan(of, done, all, aim) if now == Some(of) => {
                 self.how_far.set((done, all));
                 if !aim.is_empty() {
-                    self.set_step(&aim)
+                    self.set_step(&aim);
+                    self.plan_reached(&aim)
                 }
                 *self.aim.borrow_mut() = aim
             }
@@ -597,7 +631,8 @@ impl Home {
                 if !self.aside.get() {
                     self.step_aside()
                 }
-                if self.aim.borrow().is_empty() {
+                // While it teaches, only what it says to them is told.
+                if self.aim.borrow().is_empty() && !crate::desk::with(|d| d.open) {
                     self.set_step(&words)
                 }
             }
@@ -605,7 +640,19 @@ impl Home {
                 self.set_step("I'll remember that");
                 self.agent_learned(line, notes)
             }
-            News::Aside(of, words) if now == Some(of) => self.set_step(&words),
+            News::Scheduled(when, job) => {
+                self.set_step("It is set");
+                self.set_plan(when, &job)
+            }
+            News::Unscheduled(id) => {
+                self.set_step("It is cancelled");
+                self.unset_plan(id)
+            }
+            News::Again(at) => self.look_again(at),
+            News::Board(beside) => self.open_board(beside),
+            News::Show(shown) if now.is_some() => self.show_mark(shown),
+            // Said twice, it would only blink.
+            News::Aside(of, words) if now == Some(of) && *self.step.borrow() != words => self.set_step(&words),
             News::Ended(of, Outcome::Failed(t), _) if now == Some(of) && self.is_early(&t) => {
                 self.set_step("Looking for your AI");
                 if !self.is_looking() {
@@ -636,14 +683,21 @@ impl Home {
             self.learned(Health::Fine)
         }
         self.set_step("");
+        self.marks_end();
         let said = match &outcome {
             Outcome::Done(x) => x.clone(),
             Outcome::Asks(q) => q.text.clone(),
             Outcome::Stopped | Outcome::Failed(_) => format!("(stopped before the end) {}", self.aim.borrow()),
         };
         let kept = self.agent_ended(&self.asking.borrow(), &said);
+        match &outcome {
+            Outcome::Done(x) => self.plan_ended(How::Done, x),
+            Outcome::Asks(q) => self.plan_ended(How::Asks, &q.text),
+            Outcome::Failed(t) => self.plan_ended(How::Failed, &t.sentence()),
+            Outcome::Stopped => self.plan_ended(How::Stopped, ""),
+        }
         let (text, asks) = match outcome {
-            Outcome::Done(x) => (x, None),
+            Outcome::Done(x) => (tidy(&x), None),
             Outcome::Asks(q) => (q.text.clone(), Some(q)),
             Outcome::Stopped => return,
             Outcome::Failed(t) => return self.failed(t),
@@ -657,7 +711,8 @@ impl Home {
             };
         }
         let took = if asks.is_some() { String::new() } else { took(time) };
-        let note = [took, kept].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let note =
+            [took, kept, self.plans_changed()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
         *self.asks.borrow_mut() = asks;
         self.answer_with(&text, note);
         self.tuck_away(text.chars().count());
@@ -665,18 +720,17 @@ impl Home {
         if self.window_open() {
             self.refresh_bubble()
         } else {
-            self.tell_end(&text)
+            self.tell_end(&plain(&text))
         }
     }
     /// It joins the conversation, and its words come up softly where it is read first.
     fn answer_with(&self, text: &str, note: String) {
-        let (softly, count) = words_of(text);
         let run = self.run.borrow();
         let answers = self.asks.borrow().as_ref().map(|q| super::agents::strings(&q.answers)).unwrap_or_default();
         self.said.push(Message {
             text: text.into(),
-            softly,
-            count,
+            parts: parts_of(text),
+            fresh: true,
             note: note.into(),
             fixes: answers,
             who: run.name.as_str().into(),
@@ -750,13 +804,15 @@ impl Home {
         self.make_bubble();
         self.keep_beating();
         // They took the window up again from the taskbar.
-        if self.pod.there.get() && self.window_open() {
+        if self.pod.there.get() && self.window_open() && !self.has_turn() {
             self.put_away()
         }
         let w = self.app.window();
         if w.is_visible() && w.scale_factor() != self.scale.get() && self.pod.dragged.get().is_none() {
             self.fit(false)
         }
+        self.watch_clock();
+        self.watch_marks();
         self.look_from_time_to_time();
         self.refresh_permissions();
         self.follow_drag()

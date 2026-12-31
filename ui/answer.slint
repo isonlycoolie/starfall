@@ -1,0 +1,81 @@
+import { Motion, Theme } from "theme.slint";
+import { Words } from "parts.slint";
+import "../assets/fonts/InterAnswers-Regular.ttf";
+import "../assets/fonts/InterAnswers-SemiBold.ttf";
+
+// A paragraph, or a point of a list.
+export struct Part {
+    styled: styled-text,
+    plain: string,
+    // What stands before a point.
+    mark: string,
+    depth: int,
+    code: bool,
+    // How far it stays below the one before.
+    gap: length,
+}
+
+component One inherits HorizontalLayout {
+    in property <Part> part;
+    in property <color> ink: Theme.ink;
+    callback open(string);
+    padding-left: root.part.depth * 18px;
+    if root.part.mark != "": Words {
+        width: root.part.mark == "•" ? 17px : 23px;
+        text: root.part.mark;
+        color: root.part.mark == "•" ? root.ink : Theme.soft;
+    }
+    if !root.part.code: StyledText {
+        horizontal-stretch: 1;
+        text: root.part.styled;
+        default-color: root.ink;
+        default-font-family: Theme.reads;
+        default-font-size: Theme.text;
+        link-color: Theme.mark;
+        accessible-role: text;
+        accessible-label: root.part.plain;
+        link-clicked(page) => { root.open(page); }
+    }
+    if root.part.code: Rectangle {
+        horizontal-stretch: 1;
+        border-radius: 10px;
+        background: Theme.well;
+        VerticalLayout {
+            padding: 11px;
+            Words { text: root.part.plain; color: root.ink; font-size: 13px; wrap: word-wrap; }
+        }
+    }
+}
+
+// What starfall or an agent says, as wide as there is room.
+export component Answered inherits VerticalLayout {
+    in property <[Part]> parts;
+    // It just came: its parts come up softly, one after the other.
+    in property <bool> fresh;
+    callback open(string);
+    property <duration> began;
+    property <bool> comes: root.fresh && !Motion.calm;
+    property <duration> pace: min(110ms, 500ms / max(1, root.parts.length));
+    function begin() {
+        root.began = animation-tick();
+        root.comes = root.fresh && !Motion.calm;
+    }
+    init => { root.begin(); }
+    changed parts => { root.begin(); }
+    Timer {
+        interval: 1200ms;
+        running: root.comes;
+        triggered => { root.comes = false; }
+    }
+    for part[i] in root.parts: VerticalLayout {
+        property <float> age: root.comes ? clamp((animation-tick() - root.began - root.pace * i) / 520ms, 0, 1) : 1;
+        property <float> eased: 1 - pow(1 - self.age, 3);
+        padding-top: i == 0 ? 0px : part.gap;
+        opacity: self.eased;
+        One {
+            part: part;
+            ink: parent.eased < 1 ? Theme.ink.mix(Theme.mark, parent.eased) : Theme.ink;
+            open(page) => { root.open(page); }
+        }
+    }
+}

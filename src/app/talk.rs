@@ -3,30 +3,17 @@ use super::home::{on_window, Home};
 use super::Message;
 use crate::history::title;
 use crate::machine::run::{choose_place, show_page};
-use slint::{Model, ModelRc, SharedString, Timer, VecModel};
+use slint::{Model, SharedString, Timer};
+use starfall_answer::plain;
 use std::time::Duration;
 
 /// How long it says that it was copied.
 const COPIED: Duration = Duration::from_millis(1400);
-/// Longer ones would each be a thing of its own on the screen: they stand there at once.
-const SOFTLY: usize = 260;
 /// A mail program takes only so much from another one.
 const MAIL: usize = 1900;
 
 /// The AI is told what the words are about.
 const NOT_RIGHT: &str = "\nTHEY SAY YOUR LAST ANSWER WAS NOT RIGHT. This is what was wrong, or what they want instead: do the job again with it.\n";
-
-type Lines = ModelRc<ModelRc<SharedString>>;
-
-/// An answer as its words, line by line, for those that come up one after the other.
-pub fn words_of(text: &str) -> (Lines, i32) {
-    let count = text.split_whitespace().count();
-    if count > SOFTLY {
-        return Default::default();
-    }
-    let line = |l: &str| ModelRc::new(VecModel::from(l.split_whitespace().map(SharedString::from).collect::<Vec<_>>()));
-    (ModelRc::new(VecModel::from(text.lines().map(line).collect::<Vec<_>>())), count as i32)
-}
 
 /// Letters that mean something else in an address are written as numbers.
 fn in_address(text: &str) -> String {
@@ -37,8 +24,16 @@ fn in_address(text: &str) -> String {
     };
     text.bytes().map(one).collect()
 }
+/// As one would write them: without the marks an AI puts around them.
+fn words(m: &Message) -> SharedString {
+    if m.mine {
+        m.text.clone()
+    } else {
+        plain(&m.text).into()
+    }
+}
 /// A name every system takes for a file.
-fn file_name(title: &str) -> String {
+pub fn file_name(title: &str) -> String {
     let fits = |c: &char| !c.is_control() && !"\\/:*?\"<>|…".contains(*c);
     let name: String = title.chars().filter(fits).take(60).collect();
     let name = name.trim().trim_end_matches('.');
@@ -53,6 +48,7 @@ impl Home {
     pub fn connect_talk(&self) {
         let app = &self.app;
         app.on_copy_message(|i| on_window(move |h| h.copy_message(i as usize)));
+        app.on_open_page(|page| show_page(&page));
         app.on_share(|how| on_window(move |h| h.share(how)));
         app.on_like(|i, n| on_window(move |h| h.like(i as usize, n)));
         app.on_better(|i, words| on_window(move |h| h.better(i as usize, words.trim())));
@@ -67,7 +63,7 @@ impl Home {
 
     fn copy_message(&self, i: usize) {
         let Some(m) = self.said.row_data(i) else { return };
-        self.app.invoke_copy(m.text);
+        self.app.invoke_copy(words(&m));
         self.change_message(i, |m| m.copied = true);
         Timer::single_shot(COPIED, move || on_window(move |h| h.change_message(i, |m| m.copied = false)))
     }
@@ -79,7 +75,7 @@ impl Home {
                 "" => "starfall",
                 name => name,
             };
-            format!("{who}: {}", m.text)
+            format!("{who}: {}", words(&m))
         };
         self.said.iter().filter(|m| !m.text.is_empty()).map(one).collect::<Vec<_>>().join("\n\n")
     }
@@ -92,7 +88,7 @@ impl Home {
                 self.toast("The conversation is copied")
             }
             1 => drop(std::thread::spawn(move || {
-                let Some(place) = choose_place(&file_name(&first)) else { return };
+                let Some(place) = choose_place(&file_name(&first), "txt") else { return };
                 let kept = std::fs::write(place, text.replace('\n', if cfg!(windows) { "\r\n" } else { "\n" }));
                 on_window(move |h| {
                     h.toast(if kept.is_ok() { "The file is saved" } else { "It could not be saved there" })
@@ -133,13 +129,6 @@ impl Home {
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_answer_is_its_lines_and_their_words() {
-        let (lines, count) = words_of("Your budget\n\nis ready");
-        assert_eq!((lines.row_count(), count), (3, 4));
-        assert_eq!(lines.row_data(1).unwrap().row_count(), 0);
-        assert_eq!(words_of(&"word ".repeat(SOFTLY + 1)).1, 0);
-    }
     #[test]
     fn a_text_fits_into_an_address_and_a_title_into_a_name() {
         assert_eq!(in_address("Hi & bye?\né"), "Hi%20%26%20bye%3F%0D%0A%C3%A9");

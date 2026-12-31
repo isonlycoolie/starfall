@@ -1,6 +1,6 @@
 //! Carrying out one action.
-use super::{action::*, aim::Aim, consent::*, team::Question, worker::*};
-use crate::feed::{cut, is_surface, middle, Control, Kind};
+use super::{action::*, aim::Aim, consent::Risk, worker::*};
+use crate::feed::{is_surface, middle, Control, Kind};
 use crate::hand::held;
 use crate::hand::person::{self, quiet};
 use crate::machine::desktop::{self, frame, front, launch, open, pid, title, visible};
@@ -10,7 +10,12 @@ use std::time::{Duration, Instant};
 
 impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
+        if !matches!(a, Action::Show(Some(_)) | Action::Pause(_) | Action::Wait(..) | Action::Expect(..)) {
+            // What it was about may not be there any more.
+            self.unmark()
+        }
         match a {
+            Action::Show(None) => return Ok(()),
             Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
             Action::Wait(words, _) | Action::Gone(words, _) if !worth_waiting_for(words) => {
                 return Err(
@@ -60,7 +65,9 @@ impl Worker {
             Action::Key(combo) => {
                 self.ready_for_keys()?;
                 self.typed.sent = combo.to_lowercase().contains("enter");
-                self.hand()?.keys(combo)?
+                let risk = if super::pay::presses(combo) { self.may_press_focused()? } else { None };
+                self.hand()?.keys(combo)?;
+                risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
             }
             Action::Drag(points) => self.drag(points)?,
             Action::Hold(names, ms) => {
@@ -127,6 +134,7 @@ impl Worker {
                 }
                 risk.into_iter().for_each(|r| self.team.consent.lock().unwrap().used(r))
             }
+            Action::Show(Some(mark)) => self.show(mark)?,
             Action::Set(t, text) => {
                 let c = self.control(t)?;
                 self.typed.last = text.trim().to_lowercase();
@@ -187,7 +195,7 @@ impl Worker {
         self.go_to(w)
     }
 
-    /// The last look before a press that cannot be taken back. Without the person's yes it is not made.
+    /// The button that is aimed at, by its name.
     fn may_press(&mut self, aim: &Aim) -> Result<Option<Risk>, String> {
         let button = |c: &&Control| matches!(c.kind, Kind::Button | Kind::Link | Kind::Menu);
         let name = match aim {
@@ -201,21 +209,7 @@ impl Worker {
                 r.and_then(|r| r.controls.iter().filter(button).filter(there).last().map(|c| c.name.clone()))
             }
         };
-        let Some((name, risk)) = name.and_then(|n| risk_of(&n).map(|r| (n, r))) else { return Ok(None) };
-        // Deleting in new work that this job opened is editing it.
-        let opened_here = !self.team.theirs.lock().unwrap().contains(&self.window);
-        if risk == Risk::Delete && opened_here && is_new_work(&title(self.window)) {
-            return Ok(None);
-        }
-        let mut consent = self.team.consent.lock().unwrap();
-        if !consent.allows(risk) {
-            consent.ask_about(risk);
-            // The button by its own name, and then where it is.
-            let (name, place) = (cut(&name, 40), cut(&title(self.window), 60));
-            self.needs_yes = Some(Question::new(format!("Shall I press {name:?}?\nIn {place}"), risk.answers()));
-            return Err("it needs their yes".into());
-        }
-        Ok(Some(risk))
+        name.map_or(Ok(None), |n| self.may(&n))
     }
 
     /// Keys go to whatever the last press opened, so let it open first.

@@ -2,6 +2,28 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.4.0
+
+- Polaris 1: ask starfall to teach you anything, and it draws the lesson by hand on a board
+- Questions stand on the board, and a wrong answer takes you back to where it was explained
+- Take an exam made from your own notes, with a clock that ends it and marks at once
+- Every lesson stays in your history: open it, go on where it ended, or save it as a PDF
+- Gen X1 Ultra: starfall can act the moment a price or a word changes, without asking the AI again
+- It sees movement as one picture of what changed, and never sends the same picture twice
+
+## 0.3.1
+
+- Answers are short, warm and easy to read, with real bold words and clean lists
+- Set, see and cancel schedules by just saying so, and see who works when on one clean page
+- If the computer goes off in the middle of a job, it goes on where it stopped, and nothing is done twice
+- Say "teach me" or "show me": starfall marks things on your screen and waits while you try
+
+## 0.3.0
+
+- Give an agent a time: it starts by itself, even if starfall was closed, and tells you first
+- Let it ask you before it starts, or say when you want it: "every weekday at 9"
+- Agents cannot spend until you turn it on, with a limit a day and one for each app or website
+
 ## 0.2.2
 
 - Opening history, settings and agents is smooth: on Windows it no longer stands still first

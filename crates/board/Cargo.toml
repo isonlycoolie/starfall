@@ -1,0 +1,13 @@
+[package]
+name = "starfall-board"
+version = "0.1.0"
+edition = "2021"
+description = "A board that is written and drawn on by hand, for lessons and exams"
+license = "Apache-2.0"
+
+[dependencies]
+serde_json = "1"
+miniz_oxide = "0.8"
+
+[dev-dependencies]
+png = "0.18"

@@ -15,6 +15,7 @@ static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 static SPEAKS: AtomicBool = AtomicBool::new(false);
 static MOVES: AtomicU32 = AtomicU32::new(0);
 static LAST_TOUCH: AtomicU64 = AtomicU64::new(0);
+static LAST_PRESS: AtomicU64 = AtomicU64::new(0);
 /// When each program last said something of its own changed.
 static CHANGED: Mutex<Option<HashMap<u32, u64>>> = Mutex::new(None);
 
@@ -28,6 +29,11 @@ pub fn quiet(pid: u32) -> u64 {
 /// Has the person used the mouse or keyboard in the last `ms`?
 pub fn active_within(ms: u64) -> bool {
     now().saturating_sub(LAST_TOUCH.load(SeqCst)) < ms
+}
+
+/// Have they pressed, scrolled or written anything in the last `ms`? Moving the mouse is none of that.
+pub fn pressed_within(ms: u64) -> bool {
+    now().saturating_sub(LAST_PRESS.load(SeqCst)) < ms
 }
 
 /// Nothing more of what is going on should be done.
@@ -104,6 +110,9 @@ pub fn wait_until_still(ms: u64, waiting: impl FnOnce()) -> bool {
 /// Their mouse moved, or did more than that.
 pub(crate) fn used_mouse(only_moved: bool) {
     LAST_TOUCH.store(now(), SeqCst);
+    if !only_moved {
+        LAST_PRESS.store(now(), SeqCst)
+    }
     // A bumped desk is a few events, a hand is many. A real press counts at once.
     let meant = !only_moved || MOVES.fetch_add(1, SeqCst) >= 6;
     if ACTING.load(SeqCst) && meant {
@@ -114,6 +123,7 @@ pub(crate) fn used_mouse(only_moved: bool) {
 /// They pressed a key. True if it must not reach any program.
 pub(crate) fn used_key(escape: bool) -> bool {
     LAST_TOUCH.store(now(), SeqCst);
+    LAST_PRESS.store(now(), SeqCst);
     if !ACTING.load(SeqCst) {
         if escape {
             stop()

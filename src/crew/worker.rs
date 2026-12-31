@@ -1,6 +1,7 @@
 //! One worker: its own conversation, its own window, its own eyes.
 use super::{
-    action::Action, direct::Early, long::*, pace::by_hand, plan::Plan, role::Role, team::*, track::*, words::in_words,
+    action::Action, direct::Early, lesson::Piece, long::*, pace::by_hand, plan::Plan, role::Role, team::*, track::*,
+    words::in_words,
 };
 use crate::brain::Brain;
 use crate::feed::{cut, in_menus, Known, Reader, Reading, Watch};
@@ -35,6 +36,8 @@ pub struct Worker {
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
+    /// The AI has the last picture in this conversation.
+    pub(super) shown: bool,
     /// The last press was on a menu: its window, and where it is.
     pub(super) on_menu: Option<(Window, Rect)>,
     /// It was pressed, and nothing opened.
@@ -55,11 +58,17 @@ pub struct Worker {
     pub(super) meanwhile: String,
     /// A press waits for the person's yes. This is the question.
     pub(super) needs_yes: Option<Question>,
+    /// Something is marked on the screen.
+    pub(super) marked: bool,
+    /// It teaches on the board.
+    pub(super) taught: bool,
+    /// What the AI says the next press costs.
+    pub(super) price: Option<String>,
     helpers: usize,
     /// Replies in a row without a single action.
     idle: usize,
     /// It has been told once that it can act.
-    tried: bool,
+    pub(super) tried: bool,
     /// What the person asked for, then what they answered along the way.
     pub(super) jobs: Vec<String>,
     pub(super) plan: Plan,
@@ -109,6 +118,10 @@ struct Turn {
     failed: Option<String>,
     /// The lines of a program so far, between play and end play.
     program: Option<String>,
+    /// The rules of a reflex, between reflex and end reflex.
+    rules: Option<String>,
+    /// What goes on the board, between board and end board.
+    piece: Option<Piece>,
 }
 
 /// What the person said in the middle of it, and where that left the work.
@@ -158,10 +171,14 @@ impl Worker {
             last: None,
             meanwhile: String::new(),
             needs_yes: None,
+            marked: false,
+            taught: false,
+            price: None,
             helpers: 0,
             idle: 0,
             sight: None,
             unsent: false,
+            shown: false,
             tried: false,
             jobs: vec![],
             plan: Plan::default(),
@@ -198,8 +215,10 @@ impl Worker {
         self.last = None; // "again" would now mean what the AI does
         loop {
             if self.room.is_full() {
+                self.shown = false;
+                let last = std::mem::take(&mut text);
                 text = match self.hand_over(brain) {
-                    Ok(fresh) => fresh,
+                    Ok(fresh) => fresh + &*self.lesson_so_far(&last),
                     Err(outcome) => return outcome,
                 };
             }
@@ -209,12 +228,17 @@ impl Worker {
             let mut turn = Turn::default();
             let unsent = std::mem::take(&mut self.unsent);
             let picture = self.sight.as_ref().filter(|_| unsent).map(|s| s.png.clone());
+            self.shown |= picture.is_some();
             let said = brain.ask(&text, picture.as_deref(), &mut |words| {
                 first.get_or_insert_with(|| start.elapsed());
                 size += words.len();
                 turn.hear(words, self)
             });
             turn.hear("\n", self);
+            // Someone forgot to end it.
+            if turn.piece.is_some() && turn.end.is_none() {
+                turn.end = Some(Action::Board)
+            }
             self.report.turns += 1;
             self.room.size += size;
             if person::gave_up() {
@@ -238,14 +262,17 @@ impl Worker {
         let list = |v: Vec<String>| v.iter().map(|x| cut(x, 60)).collect::<Vec<_>>().join(" | ");
         let windows = list(open().iter().map(|w| format!("{} ({})", title(*w), program_of(*w))).collect());
         let done = std::mem::take(&mut self.meanwhile);
+        let now = crate::schedule::now();
+        let now = format!("NOW {} {now}", now.name_of_day());
         // A program that was opened ahead of the AI. It is as new to the person.
         let opened = !done.is_empty() && !self.team.theirs.lock().unwrap().contains(&self.window);
         let state = self.news(opened);
         if !first {
-            return format!("OPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
+            return format!("{now}\nOPEN WINDOWS, front first: {windows}\n{state}{done}THE PERSON SAYS {job}");
         }
         let programs = list(self.team.programs.iter().map(|p| p.name.clone()).collect());
-        format!("PROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{state}{done}JOB {job}")
+        let planned = self.planned();
+        format!("{now}\nPROGRAMS {programs}\nOPEN WINDOWS, front first: {windows}\n{planned}{state}{done}JOB {job}")
     }
 
     /// What changed in its window since it last looked costs a few words, and a whole turn if it has to ask.
@@ -269,6 +296,9 @@ impl Worker {
         if !said.is_empty() {
             (turn.end, turn.failed, self.needs_yes) = (None, None, None);
             self.team.consent.lock().unwrap().hear(&said.join("\n"));
+            if self.taught {
+                return Ok(interrupted(&said, &turn) + &*super::lesson::not_drawn());
+            }
             return Ok(interrupted(&said, &turn) + &*self.state(None, false));
         }
         if let Some(question) = self.needs_yes.take() {
@@ -284,10 +314,29 @@ impl Worker {
         let gave_up = matches!(&turn.end, Some(Action::Done(x) | Action::Ask(x, _)) if !x.is_empty());
         let clarifies = matches!(&turn.end, Some(Action::Ask(..))) && self.may_clarify();
         // Keeping what they said may be all there was to do.
-        let kept = turn.acts.iter().any(|l| l.starts_with("remember "));
-        if gave_up && !clarifies && !kept && !self.tried && self.report.actions == 0 {
+        let kept = turn
+            .acts
+            .iter()
+            .any(|l| ["remember ", "schedule ", "unschedule ", "again "].iter().any(|v| l.starts_with(v)));
+        if gave_up && !self.taught && !clarifies && !kept && !self.tried && self.report.actions == 0 {
             self.tried = true;
             return Ok("You have not done anything yet, and you can: your lines move the real pointer and keys. Start with use \"window title\" or open \"App\". Only if the job needs nothing on the computer, say the same again.\n".into());
+        }
+        if self.taught && matches!(turn.end, Some(Action::Done(_))) {
+            self.let_it_dry();
+        }
+        if let (Some(Action::Board), None) = (&turn.end, &turn.failed) {
+            self.idle = 0;
+            let heard = self.at_board(&turn.piece.take().unwrap_or_default()).ok_or_else(|| self.they_went())?;
+            // They said something, which comes first, or pressed stop.
+            if !heard.is_empty() {
+                return Ok(heard);
+            }
+            if person::gave_up() {
+                return Err(Outcome::Stopped);
+            }
+            let said = self.team.mail.take();
+            return Ok(interrupted(&said, &turn) + &*super::lesson::not_drawn());
         }
         let silent = !turn.acted && turn.end.is_none() && turn.failed.is_none();
         self.idle = if silent { self.idle + 1 } else { 0 };
@@ -309,7 +358,8 @@ impl Worker {
                 return Ok(left + &*self.plan.header() + &*self.state(None, false));
             }
         }
-        let (mut join, mut find, mut read, mut see, mut watch) = (false, None, None, None, None);
+        let (mut join, mut find, mut read, mut see, mut watch, mut stream) = (false, None, None, None, None, None);
+        let mut news = String::new();
         match turn.end {
             Some(Action::Ask(text, answers)) => {
                 self.team.consent.lock().unwrap().question(&text);
@@ -326,14 +376,22 @@ impl Worker {
             Some(Action::Read(t, from)) => read = Some((t, from)),
             Some(Action::See(part)) => see = Some(part),
             Some(Action::Watch(plan)) => watch = Some(plan),
+            Some(Action::Stream(seconds, part)) => stream = Some((seconds, part)),
+            Some(Action::Schedules) => news = self.schedules(),
+            Some(Action::Lesson(title, notes)) if turn.failed.is_none() => return Ok(self.lesson(&title, notes)),
+            Some(Action::Reflex(rules)) if turn.failed.is_none() => news = self.reflex(&rules)?,
+            Some(Action::Yours(what)) if turn.failed.is_none() => news = self.their_turn(&what),
             _ => {}
         }
-        let mut text = self.state(find.as_deref(), join);
+        let mut text = news + &*self.state(find.as_deref(), join);
         if let Some((t, from)) = read.filter(|_| turn.failed.is_none() && self.window != 0) {
             text += &self.read(t.as_ref(), &from)
         }
         if let Some(part) = see.filter(|_| turn.failed.is_none() && self.window != 0) {
             text += &self.see(&part)
+        }
+        if let Some((seconds, part)) = stream.filter(|_| turn.failed.is_none()) {
+            text += &self.stream(seconds, &part)
         }
         if let Some(plan) = watch.filter(|_| turn.failed.is_none()) {
             text += &self.watch(&plan)
@@ -426,6 +484,19 @@ impl Worker {
         if matches!(a, Action::Remember(..)) {
             return self.learn(a);
         }
+        if let Action::Price(price) = a {
+            self.price = Some(price.clone());
+            return Ok(());
+        }
+        if let Action::Schedule(when, job) = a {
+            return self.schedule(when, job);
+        }
+        if let Action::Unschedule(id) = a {
+            return self.unschedule(*id);
+        }
+        if let Action::Again(when) = a {
+            return self.look_again(when);
+        }
         if let Action::Also(job) = a {
             if self.id != 1 {
                 return Err("only the first worker can start others".into());
@@ -476,6 +547,25 @@ impl Turn {
             *x = format!("{x}\n{}", line.trim_end_matches('"')).trim_end().to_string();
             return;
         }
+        if line == "board" && self.piece.is_none() && self.program.is_none() {
+            self.piece = Some(Piece::default());
+            return;
+        }
+        let ends = line == "end board" || ["done ", "ask ", "lesson "].iter().any(|v| line.starts_with(v));
+        if let Some(piece) = self.piece.as_mut().filter(|_| self.end.is_none() && !ends) {
+            if !line.is_empty() && !person::stopped() {
+                self.acted = true;
+                w.chalk(piece, line)
+            }
+            return;
+        }
+        if line == "reflex" && self.rules.is_none() && self.program.is_none() {
+            self.rules = Some(String::new());
+            return;
+        }
+        if let Some(rules) = self.rules.as_mut().filter(|_| line != "end reflex") {
+            return *rules += &format!("{line}\n");
+        }
         if let Some(code) = &mut self.program {
             if line != "end play" {
                 return *code += &format!("{line}\n");
@@ -490,9 +580,10 @@ impl Turn {
         if person::stopped() || w.needs_yes.is_some() {
             return self.undone.push(line.into());
         }
-        let read = match self.program.take() {
-            Some(code) => Ok(Some(Action::Play(Some(code)))),
-            None => Action::read(line),
+        let read = match (self.program.take(), self.rules.take()) {
+            (Some(code), _) => Ok(Some(Action::Play(Some(code)))),
+            (_, Some(rules)) => Ok(Some(Action::Reflex(rules))),
+            _ => Action::read(line),
         };
         let result = match read {
             Ok(None) => return self.prose += line,

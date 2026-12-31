@@ -4518,7 +4518,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "starfall"
-version = "0.2.2"
+version = "0.4.0"
 dependencies = [
  "base64",
  "block2 0.6.2",
@@ -4538,9 +4538,48 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "starfall-answer",
+ "starfall-board",
+ "starfall-marks",
+ "starfall-schedule",
+ "starfall-spending",
  "starfall-watch",
  "ureq",
  "windows",
+]
+
+[[package]]
+name = "starfall-answer"
+version = "0.1.0"
+dependencies = [
+ "pulldown-cmark",
+]
+
+[[package]]
+name = "starfall-board"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "png",
+ "serde_json",
+]
+
+[[package]]
+name = "starfall-marks"
+version = "0.1.0"
+
+[[package]]
+name = "starfall-schedule"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "starfall-spending"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

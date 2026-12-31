@@ -43,7 +43,7 @@ pub fn strings(all: &[String]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(all.iter().map(SharedString::from).collect::<Vec<_>>()))
 }
 
-fn row(a: &Agent) -> AgentRow {
+pub fn row(a: &Agent) -> AgentRow {
     AgentRow { id: a.id as i32, name: a.name.as_str().into(), look: a.look as i32, learned: a.notes.len() as i32 }
 }
 fn rows(all: Vec<&Agent>) -> ModelRc<AgentRow> {
@@ -234,12 +234,18 @@ impl Home {
         self.agent_role()
     }
     pub fn agent_role(&self) -> Option<Role> {
-        let h = &self.helpers;
+        let (h, alone) = (&self.helpers, self.plan_may());
+        let (cut, looks) = if alone.is_some() { self.plan_state() } else { (false, false) };
         if h.working.get() == 0 {
-            return None;
+            // starfall itself, at a set time.
+            return alone.map(|_| Role { alone, cut, looks, ..Role::default() });
         }
         let agents = self.agents().borrow();
-        agents.get(h.working.get()).map(|a| a.role(!h.anew.get() || h.begun.get()))
+        let role = agents.get(h.working.get()).map(|a| a.role(!h.anew.get() || h.begun.get()));
+        role.map(|r| Role { alone, cut, looks, ..r })
+    }
+    pub fn working_agent(&self) -> u64 {
+        self.helpers.working.get()
     }
     pub fn agent_learned(&self, line: String, notes: Vec<String>) {
         if let Some(a) = self.agents().borrow_mut().get_mut(self.helpers.working.get()) {

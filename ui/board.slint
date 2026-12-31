@@ -1,0 +1,273 @@
+import "../assets/fonts/Hand-Regular.ttf";
+import { Motion, Theme } from "theme.slint";
+import { IconButton, Icons, TextButton, Words } from "parts.slint";
+
+// A piece of the long sheet, or the stroke that is being drawn.
+export struct Tile { y: length, w: length, h: length, image: image }
+// Something to answer in: 0 is one of several answers, 1 a gap, 2 lines for their own words.
+export struct Place { id: int, part: int, kind: int, x: length, y: length, w: length, h: length, size: length, text: string, chosen: bool, many: bool }
+
+component Piece inherits Path { width: 60px; height: 60px; viewbox-width: 60; viewbox-height: 60; }
+
+component Pen inherits Rectangle {
+    in property <color> tip;
+    width: 60px;
+    height: 60px;
+    Piece { commands: "M8.88 46.10 L6.00 54.00 L12.97 49.30 Z"; fill: root.tip; }
+    Piece { commands: "M12.13 37.22 L8.88 46.10 L12.97 49.30 L20.80 43.99 Z"; fill: #e9e9ea; stroke: #00000028; stroke-width: 0.7px; }
+    Piece { commands: "M32.45 11.21 L41.12 17.99 L20.80 43.99 L12.13 37.22 Z"; fill: white; stroke: #00000038; stroke-width: 0.8px; }
+    Piece { commands: "M19.52 27.76 L28.19 34.53 L24.49 39.26 L15.83 32.49 Z"; fill: root.tip; }
+}
+
+export component Board inherits Window {
+    in property <length> wide: 620px;
+    in property <length> tall: 780px;
+    in property <string> name;
+    // The time that is left in an exam or a break.
+    in property <string> clock;
+    in property <bool> hurry;
+    in property <bool> large;
+
+    // All of it, how far it is scrolled, and where the sheet begins from the left.
+    in property <length> whole;
+    in-out property <length> at <=> area.content-y;
+    in property <length> sheet;
+    in property <[Tile]> tiles;
+    in property <image> live;
+    in property <length> live-x;
+    in property <length> live-y;
+    in property <length> live-w;
+    in property <length> live-h;
+    // A marker goes under what is written.
+    in property <bool> live-under;
+    in property <bool> writes;
+    in property <length> pen-x;
+    in property <length> pen-y;
+    in property <color> ink: Theme.mark;
+    in property <[Place]> places;
+
+    // The one line at the lower edge, and what one can press there.
+    in property <string> says;
+    in property <string> does;
+    in property <string> or;
+
+    callback drag;
+    callback resize;
+    callback keep;
+    callback leave;
+    // They scrolled by themselves.
+    callback scrolled;
+    callback choose(int, int);
+    callback write(int, int, string);
+    callback enter;
+    callback act;
+    callback other;
+
+    title: "starfall board";
+    icon: @image-url("../assets/star-small.png");
+    no-frame: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    width: root.wide;
+    height: root.tall;
+
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        border-radius: 14px;
+        background: Theme.canvas;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.shade;
+        drop-shadow-offset-y: 1px;
+
+        view := Rectangle {
+            x: 1px;
+            y: 44px;
+            width: parent.width - 2px;
+            height: parent.height - 45px;
+            clip: true;
+            area := Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: max(self.height, root.whole);
+                mouse-drag-pan-enabled: false;
+                flicked => { root.scrolled(); }
+                Rectangle {
+                    x: root.sheet;
+                    y: 0px;
+                    width: 1px;
+                    height: 1px;
+                    if root.live-w > 0px && root.live-under: Image {
+                        x: root.live-x; y: root.live-y; width: root.live-w; height: root.live-h;
+                        source: root.live;
+                    }
+                    for t in root.tiles: Image {
+                        x: 0px;
+                        y: t.y;
+                        width: t.w;
+                        height: t.h;
+                        source: t.image;
+                    }
+                    if root.live-w > 0px && !root.live-under: Image {
+                        x: root.live-x; y: root.live-y; width: root.live-w; height: root.live-h;
+                        source: root.live;
+                    }
+                    for p in root.places: Rectangle {
+                        x: p.x;
+                        y: p.y;
+                        width: p.w;
+                        height: p.h;
+                        if p.kind == 0: Rectangle {
+                            x: -6px;
+                            width: parent.width + 6px;
+                            border-radius: 10px;
+                            background: over.has-hover ? Theme.mark.with-alpha(0.08) : transparent;
+                            accessible-role: checkbox;
+                            accessible-checkable: true;
+                            accessible-checked: p.chosen;
+                            accessible-label: p.text;
+                            accessible-action-default => { root.choose(p.id, p.part); }
+                            if p.chosen: Rectangle {
+                                x: 6px + p.size * 0.4 - self.width / 2;
+                                y: p.size * 0.5 - self.height / 2;
+                                width: p.size * 0.32;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: Theme.mark;
+                            }
+                            over := TouchArea { mouse-cursor: pointer; clicked => { root.choose(p.id, p.part); } }
+                        }
+                        if p.kind != 0: Rectangle {
+                            border-radius: 8px;
+                            background: words.has-focus ? Theme.mark.with-alpha(0.07) : reach.has-hover ? Theme.mark.with-alpha(0.05) : transparent;
+                            animate background { duration: Motion.quick; }
+                            reach := TouchArea { mouse-cursor: text; clicked => { words.focus(); } }
+                            words := TextInput {
+                                x: 4px;
+                                y: 0px;
+                                width: parent.width - 8px;
+                                height: parent.height;
+                                text: p.text;
+                                single-line: p.kind == 1;
+                                wrap: p.kind == 1 ? no-wrap : word-wrap;
+                                horizontal-alignment: p.kind == 1 ? center : left;
+                                vertical-alignment: p.kind == 1 ? center : top;
+                                font-family: "starfall Hand";
+                                font-size: p.size;
+                                color: Theme.mark;
+                                selection-background-color: Theme.selection;
+                                selection-foreground-color: Theme.ink;
+                                accessible-label: "Your answer";
+                                edited => { root.write(p.id, p.part, self.text); }
+                                accepted => { root.enter(); }
+                            }
+                        }
+                    }
+                    if root.writes: Pen {
+                        x: root.pen-x - 6px;
+                        y: root.pen-y - 54px;
+                        tip: root.ink;
+                    }
+                }
+            }
+            if root.whole > parent.height + 1px: Rectangle {
+                property <length> over: root.whole - view.height;
+                x: parent.width - 12px;
+                width: 12px;
+                thumb := Rectangle {
+                    x: 4px;
+                    y: 4px + (view.height - 8px - self.height) * (-root.at / parent.over);
+                    width: 4px;
+                    height: max(36px, view.height * view.height / root.whole - 8px);
+                    border-radius: 2px;
+                    background: pull.has-hover || pull.pressed ? Theme.focus : Theme.pressed;
+                }
+                pull := TouchArea {
+                    property <length> from;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down {
+                            self.from = self.mouse-y < thumb.y || self.mouse-y > thumb.y + thumb.height ? thumb.height / 2 : self.mouse-y - thumb.y;
+                        }
+                    }
+                    moved => {
+                        root.at = -parent.over * clamp((self.mouse-y - self.from - 4px) / (view.height - 8px - thumb.height), 0, 1);
+                        root.scrolled();
+                    }
+                }
+            }
+        }
+
+        // The upper edge: what it is about, the clock, and what one can do with all of it.
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 43px;
+            TouchArea { moved => { root.drag(); } }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 7px;
+                padding-top: 6px;
+                padding-bottom: 5px;
+                spacing: 2px;
+                Words {
+                    text: root.name;
+                    color: Theme.soft;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if root.clock != "": VerticalLayout {
+                    alignment: center;
+                    padding-right: 6px;
+                    Rectangle {
+                        height: 26px;
+                        width: time.preferred-width + 22px;
+                        border-radius: 13px;
+                        background: root.hurry ? Theme.wrong.with-alpha(0.14) : Theme.hover;
+                        time := Words { text: root.clock; font-size: 13px; font-weight: 500; color: root.hurry ? Theme.wrong : Theme.ink; }
+                    }
+                }
+                IconButton { icon: Icons.down-to; label: "Save as PDF"; clicked => { root.keep(); } }
+                IconButton { icon: Icons.expand; label: root.large ? "Smaller" : "Larger"; on: root.large; clicked => { root.resize(); } }
+                IconButton { icon: Icons.close; label: "Close the board"; clicked => { root.leave(); } }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; opacity: root.at < -2px ? 1 : 0; animate opacity { duration: Motion.quick; } }
+        }
+
+        if root.says != "" || root.does != "": Rectangle {
+            property <bool> there;
+            init => { self.there = true; }
+            y: parent.height - self.height - (self.there ? 16px : 4px);
+            opacity: self.there ? 1 : 0;
+            animate y, opacity { duration: Motion.smooth; easing: Motion.ease; }
+            width: min(parent.width - 32px, line.preferred-width);
+            height: 50px;
+            border-radius: 25px;
+            background: Theme.menu;
+            border-width: 1px;
+            border-color: Theme.edge;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: Theme.shade;
+            TouchArea { }
+            line := HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                if root.says != "": HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    Words { text: root.says; font-size: 13.5px; vertical-alignment: center; overflow: elide; }
+                }
+                if root.or != "": TextButton { text: root.or; clicked => { root.other(); } }
+                if root.does != "": TextButton { text: root.does; strong: true; clicked => { root.act(); } }
+            }
+        }
+    }
+}

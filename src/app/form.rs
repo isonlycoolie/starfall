@@ -125,7 +125,7 @@ impl Home {
                 let title = format!("Delete {}?", h.draft.was.borrow().name);
                 let answers: [(&str, Act); 2] =
                     [("Keep it", Box::new(|_| {})), ("Delete", Box::new(|h| h.delete_agent()))];
-                h.question(&title, "What it learned goes with it.", answers)
+                h.question(&title, "What it learned and its schedule go with it.", answers)
             })
         });
         let ready: Vec<String> = ["Empty"].into_iter().chain(READY.iter().map(|r| r.name)).map(String::from).collect();
@@ -235,6 +235,8 @@ impl Home {
         };
         self.app.set_form(Form {
             old,
+            id: was.id as i32,
+            works: if old { self.works_of(was.id) as i32 } else { 0 },
             title: was.name.into(),
             from: READY.iter().position(|r| r.key == a.ready).map_or(0, |i| i as i32 + 1),
             look: a.look as i32,
@@ -308,13 +310,14 @@ impl Home {
     fn delete_agent(&self) {
         let id = self.draft.was.borrow().id;
         self.agents().borrow_mut().all.retain(|a| a.id != id);
+        self.forget_plans_of(id);
         self.refresh_chosen();
         self.save_agents();
         self.show_agents();
         self.app.set_page(Page::Agents)
     }
     /// Goes on to something else, once it is clear what becomes of the draft.
-    pub fn leave_form(&self, then: fn(&Home)) {
+    pub fn leave_form(&self, then: impl FnOnce(&Home) + Clone + 'static) {
         if self.app.get_page() != Page::Agent || !self.is_changed() {
             return then(self);
         }
@@ -324,9 +327,10 @@ impl Home {
         } else {
             (format!("Save the changes to {}?", was.name), "Otherwise it stays as it was.")
         };
+        let also = then.clone();
         let keep: Act = Box::new(move |h| {
             if h.save_form(false) {
-                then(h)
+                also(h)
             }
         });
         self.question(&title, text, [("Don't save", Box::new(move |h| then(h))), ("Save", keep)])

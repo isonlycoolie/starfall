@@ -186,10 +186,10 @@ export component AgentsPage inherits Wide {
     }
 }
 
-component Label inherits Words { font-size: 13px; font-weight: 500; }
+export component Label inherits Words { font-size: 13px; font-weight: 500; }
 
 // A field of the form, with a light around it while one writes in it.
-component Frame inherits Rectangle {
+export component Frame inherits Rectangle {
     in property <bool> has-focus;
     in property <bool> bad;
     border-radius: 10px;
@@ -200,7 +200,7 @@ component Frame inherits Rectangle {
     drop-shadow-color: root.has-focus ? Theme.focus.with-alpha(0.25) : transparent;
 }
 
-component OneLine inherits TextInput {
+export component OneLine inherits TextInput {
     vertical-alignment: center;
     single-line: true;
     color: Theme.ink;
@@ -211,7 +211,7 @@ component OneLine inherits TextInput {
 }
 
 // One that can be chosen: with an edge in ink when it is.
-component Option inherits Rectangle {
+export component Option inherits Rectangle {
     in property <bool> chosen;
     in property <string> label;
     callback clicked;
@@ -226,7 +226,7 @@ component Option inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component Place inherits Rectangle {
+export component Place inherits Rectangle {
     in property <string> name;
     callback remove;
     height: 26px;
@@ -276,6 +276,9 @@ component Offer inherits Rectangle {
 export struct Form {
     // It is there already, under this name.
     old: bool,
+    id: int,
+    // How many things it does by itself.
+    works: int,
     title: string,
     // What it starts from: 0 is empty, then ours in their order.
     from: int,
@@ -314,6 +317,7 @@ export component AgentForm inherits Rectangle {
     callback delete;
     callback cancel;
     callback save;
+    callback open-schedule;
     public function to-name() { page.at = 0px; naming.focus(); }
     public function to-does() { page.at = 0px; root.wants-does += 1; }
     property <int> wants-does;
@@ -490,6 +494,14 @@ export component AgentForm inherits Rectangle {
                     name: "Ask before sending";
                     note: "Every message, post or form waits for your yes";
                     Switch { on: root.form.asks; label: "Ask before sending"; flip => { root.set-asks(!root.form.asks); } }
+                }
+                if root.form.works > 0: Rule { }
+                if root.form.works > 0: Row {
+                    name: "Schedule";
+                    note: root.form.works == 1 ? "One thing it does by itself" : root.form.works + " things it does by itself";
+                    leads: true;
+                    last: true;
+                    clicked => { root.open-schedule(); }
                 }
             }
             if root.form.old: HorizontalLayout {

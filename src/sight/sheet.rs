@@ -44,7 +44,16 @@ pub fn grid(moments: &[&Picture], cell: (i32, i32), row: usize, shrunk: f64) -> 
         }
     }
     let png = shrink::png(&Picture { width, height, pixels })?;
-    Ok(Sight { png: STANDARD.encode(png), width, height, window: 0, shift: Default::default(), of: None, shrunk })
+    Ok(Sight {
+        png: STANDARD.encode(png),
+        width,
+        height,
+        window: 0,
+        shift: Default::default(),
+        of: None,
+        shrunk,
+        pixels: None,
+    })
 }
 
 #[cfg(test)]

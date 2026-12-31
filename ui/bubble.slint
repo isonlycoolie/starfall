@@ -3,7 +3,8 @@ import { Logo, Mood, Orb } from "logo.slint";
 import { Icon, IconButton, Icons, Scroller, TextButton, Words } from "parts.slint";
 import { Field } from "field.slint";
 import { Hearing } from "hearing.slint";
-import { Softly, Written } from "written.slint";
+import { Answered, Part } from "answer.slint";
+import { Written } from "written.slint";
 import { Head } from "doll.slint";
 
 // What the words under the bubble are: what it is at, something new it tells, what the person says, a question, or the
@@ -174,8 +175,7 @@ export component Bubble inherits Window {
     // The small box: what it says, what there is to read with it, and the answers.
     in-out property <bool> box;
     in property <string> said;
-    in property <[[string]]> said-softly;
-    in property <int> said-count;
+    in property <[Part]> said-parts;
     in property <string> quote-title;
     in property <string> quote;
     in property <[string]> answers;
@@ -195,6 +195,7 @@ export component Bubble inherits Window {
     callback send(string);
     callback listen;
     callback open;
+    callback open-page(string);
     callback shut;
     callback drag;
     callback shape-changed;
@@ -410,8 +411,7 @@ export component Bubble inherits Window {
                                 Head { look: max(0, root.look); }
                                 Words { text: root.who; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
                             }
-                            if root.said-count > 0: Softly { lines: root.said-softly; count: root.said-count; }
-                            if root.said-count == 0: Words { text: root.said; wrap: word-wrap; }
+                            Answered { parts: root.said-parts; fresh: true; open(page) => { root.open-page(page); } }
                             if root.quote != "": VerticalLayout {
                                 padding-top: 10px;
                                 Rectangle {

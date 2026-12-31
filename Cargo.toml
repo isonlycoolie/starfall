@@ -1,6 +1,6 @@
 [package]
 name = "starfall"
-version = "0.2.2"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Gives the AI you already pay for a pointer and a keyboard"
@@ -13,6 +13,11 @@ name = "starfall-cli"
 path = "src/bin/cli.rs"
 
 [dependencies]
+starfall-answer = { path = "crates/answer" }
+starfall-board = { path = "crates/board" }
+starfall-marks = { path = "crates/marks" }
+starfall-schedule = { path = "crates/schedule" }
+starfall-spending = { path = "crates/spending" }
 starfall-watch = { path = "crates/watch" }
 base64 = "0.23"
 rhai = { version = "1", features = ["no_module", "no_custom_syntax"] }
@@ -49,6 +54,7 @@ windows = { version = "0.62.2", features = [
   "Win32_System_LibraryLoader",
   "Win32_System_Ole",
   "Win32_System_Pipes",
+  "Win32_System_Power",
   "Win32_System_Registry",
   "Win32_System_StationsAndDesktops",
   "Win32_System_SystemInformation",
@@ -104,4 +110,4 @@ codegen-units = 1
 strip = true
 
 [workspace]
-members = ["crates/watch"]
+members = ["crates/answer", "crates/board", "crates/marks", "crates/schedule", "crates/spending", "crates/watch"]

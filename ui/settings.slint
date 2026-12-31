@@ -120,7 +120,12 @@ export component Settings inherits Wide {
     in property <bool> api-wrong;
     in property <bool> api-busy;
     in property <[AgentRow]> agents;
+    // How many work by themselves, and what they may pay: empty while they may not.
+    in property <int> plans;
+    in property <string> spends;
     callback open-agents;
+    callback open-schedule;
+    callback open-spending;
     callback open-apart;
     callback flip-sound;
     callback flip-keeps;
@@ -279,6 +284,24 @@ export component Settings inherits Wide {
                     height: 26px;
                 }
             }
+        }
+        Rule { }
+        Row {
+            icon: Icons.clock;
+            name: "Schedule";
+            note: "What they do by themselves";
+            leads: true;
+            clicked => { root.open-schedule(); }
+            Knows { text: root.plans == 0 ? "None" : root.plans; }
+        }
+        Rule { }
+        Row {
+            icon: Icons.wallet;
+            name: "Spending";
+            note: "What they may pay";
+            leads: true;
+            clicked => { root.open-spending(); }
+            Knows { text: root.spends == "" ? "Off" : root.spends + " a day"; }
         }
         Rule { }
         Row {

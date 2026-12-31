@@ -63,7 +63,12 @@ fn go(mut args: Vec<String>) {
                     println!("{told}")
                 }
             }
+            Event::Scheduled { when, job } => println!("{at:>6.2}s 1  [set {when}] {job}"),
+            Event::Unscheduled { id } => println!("{at:>6.2}s 1  [cancelled {id}]"),
+            Event::Again { at: then } => println!("{at:>6.2}s 1  [looks again {then}]"),
+            Event::Show(shown) => println!("{at:>6.2}s 1  [shows {:?}]", shown.map(|s| s.how)),
             Event::Learned { line, .. } => println!("{at:>6.2}s 1  [keeps] {line}"),
+            Event::Board { title, .. } => println!("{at:>6.2}s 1  [board] {title:?}"),
             Event::Plan { total: 0, .. } => {}
             Event::Plan { worker, done, total, now } => println!("{at:>6.2}s {worker}  [plan {done}/{total}] {now}"),
         }

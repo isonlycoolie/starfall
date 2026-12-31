@@ -3,16 +3,18 @@ import { Arrive, Fixes, Icon, IconButton, Icons, Scroller, Sheet, TextButton, Wo
 import { Services } from "services.slint";
 import { Mood, Orb } from "logo.slint";
 import { Doll, Head } from "doll.slint";
-import { Softly, Written } from "written.slint";
+import { Answered, Part } from "answer.slint";
+import { Written } from "written.slint";
 import { Pick } from "menu.slint";
 
 export struct Message {
     mine: bool,
     failed: bool,
     text: string,
-    // Its lines as words, while it has just come. Empty when it stands there at once.
-    softly: [[string]],
-    count: int,
+    // An answer as its paragraphs and points.
+    parts: [Part],
+    // It has just come.
+    fresh: bool,
     // How long it took, under an answer.
     note: string,
     // The buttons that help, when it did not work out.
@@ -157,6 +159,7 @@ component Answer inherits VerticalLayout {
     callback help(int);
     callback copy;
     callback share(int);
+    callback open(string);
     callback like(int);
     callback better(string);
     if root.message.who != "": Who { name: root.message.who; look: root.message.look; }
@@ -166,8 +169,8 @@ component Answer inherits VerticalLayout {
             alignment: start;
             Icon { source: Icons.alert; tint: Theme.wrong; }
         }
-        if root.message.count == 0: Words { text: root.message.text; wrap: word-wrap; horizontal-stretch: 1; }
-        if root.message.count > 0: Softly { lines: root.message.softly; count: root.message.count; horizontal-stretch: 1; }
+        if root.message.failed: Words { text: root.message.text; wrap: word-wrap; horizontal-stretch: 1; }
+        if !root.message.failed: Answered { horizontal-stretch: 1; parts: root.message.parts; fresh: root.message.fresh; open(page) => { root.open(page); } }
     }
     if root.newest && root.message.fixes.length > 0: VerticalLayout {
         padding-left: root.message.failed ? 28px : 0px;
@@ -288,6 +291,7 @@ export component Talk inherits Scroller {
     callback help(int);
     callback copy(int);
     callback share(int);
+    callback open(string);
     callback like(int, int);
     callback better(int, string);
     callback go-on;
@@ -316,6 +320,7 @@ export component Talk inherits Scroller {
                 help(n) => { root.help(n); }
                 copy => { root.down = false; root.copy(i); }
                 share(n) => { root.share(n); }
+                open(page) => { root.open(page); }
                 like(n) => { root.down = i == root.messages.length - 1; root.like(i, n); }
                 better(words) => { root.better(i, words); }
             }

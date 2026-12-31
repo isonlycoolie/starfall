@@ -1,11 +1,12 @@
 //! The bubble that stays on the screen while starfall works or listens: where it stands, what is told under it, when
 //! it opens into its small box, and when it can be clicked.
+use super::answer::parts_of;
 use super::home::{on_window, Home, Spot, OURS};
 use super::telling::{fits, fits_with, phrases, time, writes};
-use super::{words_of, Line, Mood, Stance, Telling};
+use super::{Line, Mood, Stance, Telling};
 use crate::crew::Question;
 use crate::hand::person;
-use crate::machine::{own_window as window, Rect};
+use crate::machine::{own_window as window, run::show_page, Rect};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
@@ -64,9 +65,10 @@ impl Home {
         b.set_lines(ModelRc::from(self.pod.lines.clone()));
         b.on_press(|| on_window(|h| h.press_bubble()));
         b.on_answer(|i| on_window(move |h| h.answer(i as usize)));
-        b.on_leave(|| on_window(|h| h.leave_job()));
+        b.on_leave(|| on_window(|h| if h.has_turn() { h.skip_turn(super::schedule::NOT_NOW) } else { h.leave_job() }));
         b.on_send(|words| on_window(move |h| h.send(&words)));
         b.on_listen(|| on_window(|h| h.listen()));
+        b.on_open_page(|page| show_page(&page));
         b.on_open(|| on_window(|h| h.open()));
         b.on_shut(|| on_window(|h| h.shut_box()));
         b.on_drag(|| on_window(|h| h.drag(Spot::Bubble)));
@@ -98,7 +100,13 @@ impl Home {
         }
     }
     pub fn place_bubble(&self) {
-        window::place(self.bubble.window(), SIZE, SIZE.1 - MIDDLE.1, self.settings.borrow().bubble)
+        let w = self.bubble.window();
+        // Under the page that stands beside a board, not over the board.
+        let under = self.under_page().map(|r| {
+            let real = |v: f32| (v * window::spot(w, 0.0, 0.0).1) as i32;
+            ((r.left + r.right - real(SIZE.0)) / 2, r.bottom - real(SIZE.1))
+        });
+        window::place(w, SIZE, SIZE.1 - MIDDLE.1, under.or(self.settings.borrow().bubble))
     }
 
     /// On the screen, with what there is to say.
@@ -158,6 +166,11 @@ impl Home {
             _ if hears => Mood::Listening,
             _ => Mood::Resting,
         });
+        if let Some((name, look)) = self.turn_of() {
+            b.set_who(name.into());
+            b.set_look(look);
+            return self.refresh_box();
+        }
         let run = self.run.borrow();
         let someone = !run.name.is_empty() && self.has_job();
         b.set_who(if someone { run.name.as_str().into() } else { "".into() });
@@ -177,9 +190,7 @@ impl Home {
             None => (answered.as_str(), ""),
         };
         if b.get_said() != said {
-            let (lines, count) = if asks.is_none() { words_of(said) } else { Default::default() };
-            b.set_said_softly(lines);
-            b.set_said_count(count);
+            b.set_said_parts(parts_of(said));
             b.set_said(said.into())
         }
         b.set_quote(quote.trim().into());
@@ -197,7 +208,9 @@ impl Home {
     }
 
     fn press_bubble(&self) {
-        if self.busy() {
+        if self.has_turn() {
+            self.offer_turn()
+        } else if self.busy() {
             self.stop()
         } else if self.is_listening() {
             self.stop_listening();
@@ -214,6 +227,9 @@ impl Home {
     }
     /// The answers beside the words, and those in the box.
     fn answer(&self, i: usize) {
+        if self.has_turn() {
+            return self.answer_turn(i);
+        }
         if self.paused.get() {
             return if i == 0 { self.open_box(true) } else { self.go_on() };
         }
@@ -255,7 +271,7 @@ impl Home {
 
     /// One line of words, from the start of a job to its end. It never closes in between: the old words melt into the
     /// new, and the line grows and shrinks with them.
-    fn tell(&self, line: Line) {
+    pub fn tell(&self, line: Line) {
         let (b, all) = (&self.bubble, &self.pod.lines);
         let first = !b.get_told();
         if first {
@@ -299,6 +315,10 @@ impl Home {
     pub fn tell_still(&self, words: &str) {
         self.be_quiet();
         self.tell(told(Telling::Still, words))
+    }
+    /// It has not said everything yet.
+    pub fn is_telling(&self) -> bool {
+        self.pod.next.running()
     }
     /// Something new, written a phrase at a time. What it is telling can be read first; of what comes meanwhile only
     /// the newest counts.

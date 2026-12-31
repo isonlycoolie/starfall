@@ -72,6 +72,9 @@ impl Agent {
             places: self.places.clone(),
             asks: self.asks,
             notes: self.notes.clone(),
+            alone: None,
+            cut: false,
+            looks: false,
             last: if last.is_empty() { last } else { format!("({}) {last}", self.stopped()) },
         }
     }
