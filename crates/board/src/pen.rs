@@ -142,3 +142,89 @@ pub fn curve(q: &[P]) -> Vec<P> {
     if q.len() < 3 {
         return q.to_vec();
     }
+    let mut out = vec![q[0]];
+    let mut from = q[0];
+    for w in q.windows(2).skip(1) {
+        let (lead, to) = (w[0], ((w[0].0 + w[1].0) / 2.0, (w[0].1 + w[1].1) / 2.0));
+        let long = (lead.0 - from.0).hypot(lead.1 - from.1) + (to.0 - lead.0).hypot(to.1 - lead.1);
+        let n = (long / 2.5).ceil().clamp(1.0, 24.0) as i32;
+        for i in 1..=n {
+            let t = i as f32 / n as f32;
+            let u = 1.0 - t;
+            let at = |a: f32, b: f32, c: f32| u * u * a + 2.0 * u * t * b + t * t * c;
+            out.push((at(from.0, lead.0, to.0), at(from.1, lead.1, to.1)))
+        }
+        from = to
+    }
+    out.push(q[q.len() - 1]);
+    out
+}
+
+impl Stroke {
+    pub fn free(points: Vec<P>, ink: Ink, wide: f32) -> Stroke {
+        Stroke { way: Way::Free(points), ink, wide }
+    }
+    pub fn points(&self) -> Vec<P> {
+        match &self.way {
+            Way::Free(p) => p.clone(),
+            Way::Letter(c, nth, at, size) => {
+                let z = size / 100.0;
+                let led = LETTERS.get(c).and_then(|l| l.strokes.get(*nth));
+                let led = led.map(|s| s.iter().map(|p| (at.0 + p.0 * z, at.1 + p.1 * z)).collect::<Vec<_>>());
+                curve(&led.unwrap_or_default())
+            }
+        }
+    }
+    pub(crate) fn lift(&mut self, by: f32) {
+        match &mut self.way {
+            Way::Free(all) => all.iter_mut().for_each(|p| p.1 -= by),
+            Way::Letter(_, _, at, _) => at.1 -= by,
+        }
+    }
+    pub fn area(&self) -> Rect {
+        Rect::around(&self.points()).wider(self.wide / 2.0)
+    }
+}
+
+pub fn long(points: &[P]) -> f32 {
+    points.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum()
+}
+
+/// Words on a line, which begins at `at`. Each letter stands a little higher or lower than the one before.
+pub fn write(s: &str, at: P, size: f32, ink: Ink, wide: f32, chance: &mut Chance) -> Vec<Stroke> {
+    let (mut x, mut all) = (at.0, vec![]);
+    for c in s.chars().map(known) {
+        let Some(letter) = LETTERS.get(&c) else { continue };
+        let y = at.1 + chance.next() * size * 0.03;
+        all.extend((0..letter.strokes.len()).map(|n| Stroke { way: Way::Letter(c, n, (x, y), size), ink, wide }));
+        x += letter.wide * size / 100.0
+    }
+    all
+}
+
+/// The small unevenness of a hand, from -0.5 to 0.5. The same board always comes out the same.
+#[derive(Clone, Debug)]
+pub struct Chance(pub u64);
+
+impl Chance {
+    pub fn next(&mut self) -> f32 {
+        self.0 = self.0 * 16807 % 2147483647;
+        self.0 as f32 / 2147483647.0 - 0.5
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letters_have_their_strokes() {
+        assert!(LETTERS.len() > 400);
+        assert!((width("API", 100.0) - 50.4).abs() < 90.0 && width("  ", 40.0) > 1.0);
+        let ink = write("Hi ∑√π", (10.0, 50.0), 40.0, Ink::Blue, 2.6, &mut Chance(7));
+        assert!(ink.len() > 8);
+        let area = ink.iter().map(Stroke::area).reduce(|a, b| a.with(&b)).unwrap();
+        assert!(area.x > 5.0 && area.y > 10.0 && area.bottom() < 65.0, "{area:?}");
+        assert!(!unknown("Café, π ≤ 4 → x²") && unknown("日本"));
+    }
+}
