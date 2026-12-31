@@ -68,3 +68,77 @@ struct Letter {
 /// The strokes of Caveat, an open handwriting font (its licence lies beside the file), and signs drawn to match.
 static LETTERS: LazyLock<HashMap<char, Letter>> = LazyLock::new(|| read(include_bytes!("../assets/letters.pen")));
 
+fn read(from: &[u8]) -> HashMap<char, Letter> {
+    let mut bytes = from.iter().copied();
+    let mut byte = move || bytes.next().unwrap_or(0) as i32;
+    let two = |b: &mut dyn FnMut() -> i32| b() | b() << 8;
+    let step = |b: &mut dyn FnMut() -> i32| {
+        let (mut n, mut by) = (0, 0);
+        loop {
+            let v = b();
+            n |= (v & 127) << by;
+            by += 7;
+            if v < 128 {
+                return (n >> 1) ^ -(n & 1);
+            }
+        }
+    };
+    let mut all = HashMap::new();
+    for _ in 0..two(&mut byte) {
+        let c = char::from_u32(two(&mut byte) as u32).unwrap_or(' ');
+        let wide = two(&mut byte) as f32 / 10.0;
+        let strokes = (0..byte()).map(|_| {
+            let (n, mut x, mut y) = (byte(), 0, 0);
+            let next = |_| {
+                x += step(&mut byte);
+                y += step(&mut byte);
+                (x as f32 / 10.0, y as f32 / 10.0)
+            };
+            (0..n).map(next).collect()
+        });
+        let strokes = strokes.collect();
+        all.insert(c, Letter { wide, strokes });
+    }
+    all
+}
+
+/// The same letter in signs the pen knows.
+fn known(c: char) -> char {
+    match c {
+        c if LETTERS.contains_key(&c) => c,
+        '‐' | '‑' | '—' | '―' => '–',
+        '⋅' => '·',
+        '✔' => '✓',
+        '′' => '\'',
+        c if c.is_whitespace() => ' ',
+        _ => '?',
+    }
+}
+/// Signs no pen here can write.
+pub fn unknown(s: &str) -> bool {
+    s.chars().any(|c| c != '?' && known(c) == '?')
+}
+
+pub fn width(s: &str, size: f32) -> f32 {
+    s.chars().filter_map(|c| LETTERS.get(&known(c))).map(|l| l.wide).sum::<f32>() * size / 100.0
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Way {
+    /// A stroke of a letter, by its number. Written out only when it is needed: a long lesson has a great many.
+    Letter(char, usize, P, f32),
+    Free(Vec<P>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stroke {
+    way: Way,
+    pub ink: Ink,
+    pub wide: f32,
+}
+
+/// A curve that is led by these points and goes through the middles between them.
+pub fn curve(q: &[P]) -> Vec<P> {
+    if q.len() < 3 {
+        return q.to_vec();
+    }
