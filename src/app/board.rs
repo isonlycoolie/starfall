@@ -291,3 +291,91 @@ impl Home {
         ((self.teaching.window.get_wide() - 2.0 * EDGE) / WIDE).min(LARGEST)
     }
 
+    /// One picture of it.
+    fn draw_board(&self) {
+        let t = &self.teaching;
+        let b = &t.window;
+        if let Some(w) = window::handle(b.window()) {
+            if OURS[2].swap(w, SeqCst) != w {
+                super::drawing::never_wait(b.window())
+            }
+        }
+        let zoom = self.zoom();
+        let (scale, dark) = (zoom * b.window().scale_factor(), self.app.global::<Theme>().get_dark());
+        if scale != t.scale.replace(scale) || dark != t.dark.replace(dark) {
+            b.global::<Theme>().set_dark(dark);
+            self.wipe_tiles()
+        }
+        let now = Instant::now();
+        let ms = now.duration_since(t.last.replace(now)).as_secs_f32() * 1000.0;
+        let high = (b.get_tall() - 2.0 * EDGE - HEAD) / zoom;
+        let at = -b.get_at() / zoom;
+        let busy = self.busy();
+        let happened = desk::with(|d| {
+            d.look_at_clock();
+            let area = d.sheet.items.get(d.player.at).map(|i| (i.area, i.aside));
+            let seen = |a: &Area| a.y < at + high && a.bottom() > at;
+            // Whoever looks something up misses nothing: the pen waits for them.
+            let waits = t.away.get() && area.as_ref().is_some_and(|a| !seen(&a.0));
+            if t.away.get() && !waits && area.is_some() {
+                t.away.set(false)
+            }
+            // Nobody is there to mark something on their page. That is no reason to stop.
+            if !busy && d.page.take().is_some() {
+                d.player.held = false
+            }
+            let happened = if waits { vec![] } else { d.advance(ms.min(60.0)) };
+            if !t.away.get() {
+                self.follow_pen(d, at, high, &happened)
+            }
+            self.turn_paper(d);
+            self.ink(d, at, high);
+            self.show_pen(d, zoom);
+            happened
+        });
+        self.scroll_board(ms, zoom);
+        self.say_whose_turn();
+        for h in happened {
+            match h {
+                Happens::Say(words) if self.busy() => self.set_step(&words),
+                Happens::Save => self.save_board(),
+                _ => {}
+            }
+        }
+        self.show_answers(zoom);
+        self.refresh_lower();
+        self.go_on_from_board();
+        let due = t.saved.get().is_none_or(|s| s.elapsed() > Duration::from_secs(5));
+        if due && desk::with(|d| d.unsaved) {
+            t.saved.set(Some(now));
+            self.keep_board()
+        }
+    }
+
+    /// Where the pen goes, the eye goes.
+    fn follow_pen(&self, d: &Desk, at: f32, high: f32, happened: &[Happens]) {
+        let mut area = d.sheet.items[..d.sheet.ready()].get(d.player.at).map(|i| (i.area, i.aside));
+        for h in happened {
+            match h {
+                Happens::Look(i) => area = Some((d.sheet.items[*i].area, true)),
+                Happens::Open(id) => area = Some((d.sheet.questions[*id].area, false)),
+                _ => {}
+            }
+        }
+        let at = self.teaching.to.get().unwrap_or(at);
+        if let Some(to) = area.and_then(|(a, aside)| follows(at, high, &a, aside)) {
+            self.teaching.to.set(Some(to))
+        }
+    }
+    /// Under the bubble, until the teacher says something there.
+    fn say_whose_turn(&self) {
+        let (t, writes) = (&self.teaching, self.teaching.window.get_writes());
+        let now = match () {
+            _ if writes => Whose::Pens,
+            _ if !t.open.borrow().is_empty() => Whose::Theirs,
+            _ => return,
+        };
+        if t.turn.replace(now) != now && self.busy() {
+            self.set_step(if now == Whose::Pens { "Watch the board" } else { "Your turn, on the board" })
+        }
+    }
