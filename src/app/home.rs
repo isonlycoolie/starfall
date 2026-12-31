@@ -2,6 +2,7 @@
 use super::agents::Helpers;
 use super::answer::parts_of;
 use super::apart::Aparts;
+use super::board::Teaching;
 use super::bubble::Pod;
 use super::connect::{Connecting, Health};
 use super::drawing;
@@ -35,8 +36,8 @@ use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Our windows, for the thread of the hand: its clicks must pass through both.
-pub(super) static OURS: [AtomicIsize; 2] = [AtomicIsize::new(0), AtomicIsize::new(0)];
+/// Our windows, for the thread of the hand: its clicks must pass through them.
+pub(super) static OURS: [AtomicIsize; 3] = [const { AtomicIsize::new(0) }; 3];
 /// The card in app.slint and the room for its shadow.
 const SIZE: (f32, f32) = (748.0, 588.0);
 /// On a small screen it is smaller, but below this nothing could be read.
@@ -86,6 +87,7 @@ pub(super) struct Home {
     pub draft: Draft,
     pub plans: Plans,
     pub showing: Showing,
+    pub teaching: Teaching,
     pub own_key: OwnKey,
     pub listening: Listening,
     pub updating: Updating,
@@ -174,6 +176,7 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
     for (plan, path) in PLANS.iter().zip(&settings.programs) {
         program::use_chosen(*plan, path)
     }
+    let teaching = Teaching::new()?;
     let star = Star::start(settings.star, Home::it_flies);
     let falls = star.clone();
     let tell = Arc::new(|news: News| on_window(|h| h.hear(news)));
@@ -198,6 +201,7 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
         draft: Default::default(),
         plans: Default::default(),
         showing: Default::default(),
+        teaching,
         own_key: Default::default(),
         listening,
         updating: Default::default(),
@@ -229,6 +233,7 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
     window::follow_command(home.bubble.window());
     home.connect();
     home.connect_bubble();
+    home.connect_board();
     home.connect_over();
     home.connect_talk();
     home.connect_past();
@@ -278,6 +283,7 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
     }
     let ended = slint::run_event_loop_until_quit();
     home.quit_plan();
+    home.close_board();
     home.end_past();
     // Last of all, so that only one of us is there.
     if let (true, Ok(program)) = (home.updating.again.get(), program) {
@@ -345,6 +351,7 @@ impl Home {
     /// Nothing of the conversation that was open is left.
     pub fn begin_anew(&self) {
         self.said.clear();
+        self.turn_board(0);
         self.before.open.set(0);
         self.leave_plan_run();
         self.paused.set(false);
@@ -484,7 +491,7 @@ impl Home {
         }
     }
     /// What it is at now. Thinking is no news: it only stands there.
-    fn set_step(&self, step: &str) {
+    pub fn set_step(&self, step: &str) {
         *self.step.borrow_mut() = step.into();
         self.show_state();
         self.refresh_bubble();
@@ -535,7 +542,8 @@ impl Home {
             self.asked.set(self.asked.get() + 1);
             self.engine.left();
             self.forget_trouble();
-            self.engine.ask(self.asked.get(), words.into(), about, self.agent_begins());
+            let about = format!("{about}{}", self.about_board());
+            self.engine.ask(self.asked.get(), words.into(), &about, self.agent_begins());
             *self.began.borrow_mut() = Some((self.asked.get(), Instant::now()));
             *self.asking.borrow_mut() = words.into();
             self.wipe_marks();
@@ -623,7 +631,8 @@ impl Home {
                 if !self.aside.get() {
                     self.step_aside()
                 }
-                if self.aim.borrow().is_empty() {
+                // While it teaches, only what it says to them is told.
+                if self.aim.borrow().is_empty() && !crate::desk::with(|d| d.open) {
                     self.set_step(&words)
                 }
             }
@@ -640,6 +649,7 @@ impl Home {
                 self.unset_plan(id)
             }
             News::Again(at) => self.look_again(at),
+            News::Board(beside) => self.open_board(beside),
             News::Show(shown) if now.is_some() => self.show_mark(shown),
             // Said twice, it would only blink.
             News::Aside(of, words) if now == Some(of) && *self.step.borrow() != words => self.set_step(&words),

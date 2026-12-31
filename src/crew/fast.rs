@@ -1,5 +1,5 @@
 //! The AI's own program for what is faster than it can answer, such as driving through traffic: written by the AI,
-//! run here on every picture of the window, about 20 a second, while the AI watches and writes it anew. It can only read
+//! run here on every picture of the window, up to 30 a second, while the AI watches and writes it anew. It can only read
 //! the pictures and press, hold and move, in a language that reaches nothing else on the computer.
 use crate::hand::{held, person};
 use crate::machine::desktop::Window;
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 /// One pixel of its pictures for so many of the window.
 const SCALE: f64 = 2.0;
-const RATE: f64 = 20.0;
+const RATE: f64 = 30.0;
 /// No program runs longer: the AI writes it again if the play goes on.
 const LONGEST: Duration = Duration::from_secs(180);
 /// What one picture's run may do, so a mistake cannot hang it.

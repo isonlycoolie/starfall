@@ -100,7 +100,13 @@ impl Home {
         }
     }
     pub fn place_bubble(&self) {
-        window::place(self.bubble.window(), SIZE, SIZE.1 - MIDDLE.1, self.settings.borrow().bubble)
+        let w = self.bubble.window();
+        // Under the page that stands beside a board, not over the board.
+        let under = self.under_page().map(|r| {
+            let real = |v: f32| (v * window::spot(w, 0.0, 0.0).1) as i32;
+            ((r.left + r.right - real(SIZE.0)) / 2, r.bottom - real(SIZE.1))
+        });
+        window::place(w, SIZE, SIZE.1 - MIDDLE.1, under.or(self.settings.borrow().bubble))
     }
 
     /// On the screen, with what there is to say.

@@ -38,7 +38,7 @@ impl Writer {
     }
 }
 
-fn row(p: &Past, now: u64, open: u64) -> (&'static str, Row) {
+fn row(p: &Past, now: u64, open: u64, board: bool) -> (&'static str, Row) {
     let (day, time) = when(p.at, now);
     let note = if p.agent.is_empty() { time } else { format!("@{} · {time}", p.agent) };
     let row = Row {
@@ -46,14 +46,15 @@ fn row(p: &Past, now: u64, open: u64) -> (&'static str, Row) {
         title: p.title.as_str().into(),
         note: note.into(),
         open: p.id == open,
+        board,
         ..Row::default()
     };
     (day, row)
 }
 /// Under the day each belongs to. The newest come first, so every day is there once.
-fn rows(all: Vec<&Past>, now: u64, open: u64) -> Vec<Row> {
+fn rows(all: Vec<&Past>, now: u64, open: u64, drawn: impl Fn(u64) -> bool) -> Vec<Row> {
     let (mut rows, mut last) = (vec![], "");
-    for (day, row) in all.into_iter().map(|p| row(p, now, open)) {
+    for (day, row) in all.into_iter().map(|p| row(p, now, open, drawn(p.id))) {
         if day != last {
             rows.push(Row { day: day.into(), ..Row::default() });
             last = day
@@ -100,7 +101,8 @@ impl Home {
         let h = self.history().borrow();
         self.app.set_past_count(h.all.len() as i32);
         if self.app.get_history() {
-            let rows = rows(h.with(&self.before.search.borrow()), now(), self.before.open.get());
+            let boards = &self.teaching.boards;
+            let rows = rows(h.with(&self.before.search.borrow()), now(), self.before.open.get(), |id| boards.has(id));
             self.app.set_past(ModelRc::new(VecModel::from(rows)))
         }
     }
@@ -113,6 +115,11 @@ impl Home {
     }
     /// The last of it is written before starfall ends.
     pub fn end_past(&self) {
+        // Only if it could be read at all.
+        if let Some(h) = self.before.kept.get().map(|h| h.borrow()).filter(|h| h.can_be_kept()) {
+            self.teaching.boards.keep_only(&h.all.iter().map(|p| p.id).collect())
+        }
+        self.teaching.boards.finish();
         if let Some(Writer(to, thread)) = self.before.writer.get() {
             to.lock().unwrap().take();
             if let Some(thread) = thread.lock().unwrap().take() {
@@ -128,7 +135,9 @@ impl Home {
             let first = self.said.iter().find(|m| m.mine);
             let Some(first) = first.filter(|_| self.settings.borrow().keeps) else { return };
             let agent = self.run.borrow().name.clone();
-            open.set(self.history().borrow_mut().begin(&first.text, &agent))
+            open.set(self.history().borrow_mut().begin(&first.text, &agent));
+            // A number that is used again must not bring back somebody else's board.
+            self.teaching.boards.forget(open.get())
         }
         let line = |m: Message| Said {
             mine: m.mine,
@@ -166,6 +175,7 @@ impl Home {
             ..Message::default()
         };
         self.said.set_vec(past.said.iter().map(line).collect::<Vec<_>>());
+        self.turn_board(id);
         self.before.open.set(id);
         self.call_by_name(&past.agent);
         self.show_past();
@@ -210,7 +220,7 @@ mod tests {
         let now = now();
         let mut all = vec![past(4, now), past(3, now), past(2, now - 40 * day), past(1, now - 80 * day)];
         all[1].agent = "Writer".into();
-        let rows = rows(all.iter().collect(), now, 3);
+        let rows = rows(all.iter().collect(), now, 3, |id| id == 4);
         let told: Vec<String> = rows.iter().map(|r| format!("{}{}", r.day, r.title)).collect();
         assert_eq!(told, ["Today", "4", "3", "Earlier", "2", "1"]);
         assert!(rows[2].note.starts_with("@Writer · ") && rows[2].open && !rows[1].open);

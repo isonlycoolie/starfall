@@ -8,6 +8,8 @@ export struct Past {
     title: string,
     note: string,
     open: bool,
+    // A lesson was drawn in it.
+    board: bool,
 }
 
 component Entry inherits Rectangle {
@@ -25,10 +27,11 @@ component Entry inherits Rectangle {
     VerticalLayout {
         alignment: center;
         padding-left: 8px;
-        padding-right: root.over ? 38px : 8px;
+        padding-right: root.over ? 38px : root.past.board ? 32px : 8px;
         Words { text: root.past.title; font-size: 13px; overflow: elide; }
         Words { text: root.past.note; color: Theme.faint; font-size: Theme.small; overflow: elide; }
     }
+    if root.past.board && !root.over: Icon { x: parent.width - 26px; width: 15px; height: 15px; source: Icons.board; tint: Theme.faint; }
     bin := IconButton {
         x: parent.width - 33px;
         width: 28px;

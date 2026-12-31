@@ -25,6 +25,16 @@ fn why(w: &Why) -> String {
     }
 }
 
+/// Before something is watched that ends in such a press: the moment itself leaves no time to ask.
+pub(super) fn ask_first(w: &Worker, name: &str, risk: Risk, rules: &str) -> Question {
+    w.team.consent.lock().unwrap().ask_about(risk);
+    let place = cut(&title(w.window), 60);
+    Question::new(
+        format!("Shall I press {:?} by myself as soon as it is due?\n{rules}\nIn {place}", cut(name, 40)),
+        risk.answers(),
+    )
+}
+
 impl Worker {
     fn here(&self) -> Vec<Control> {
         let r = self.eye.latest().filter(|r| r.window == self.window);

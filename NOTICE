@@ -12,6 +12,10 @@ Interface
     https://slint.dev
   Inter typeface, by The Inter Project Authors
     SIL Open Font License 1.1, see assets/fonts/LICENSE.txt
+  Caveat typeface, by The Caveat Project Authors: the letters on the board
+    SIL Open Font License 1.1, see assets/fonts/HAND-LICENSE.txt
+    Changed: renamed to starfall Hand, and drawn as strokes of a pen in
+    crates/board/assets/letters.pen
   Icons by Hugeicons, free set
     MIT License, see assets/icons/LICENSE.txt
   Drawings of service marks from lobehub/lobe-icons

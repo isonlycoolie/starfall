@@ -129,6 +129,17 @@ pub fn place(w: &slint::Window, (width, height): (f32, f32), grip: f32, wanted: 
     w.set_position(PhysicalPosition::new(x, y));
 }
 
+/// The part of the screen where this is that the taskbar leaves free. Without one, where the pointer is.
+pub fn free(at: Option<RECT>) -> RECT {
+    free_area(at.map_or_else(pointer, |r| POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }))
+}
+/// Moves our window so that it fills this. Gives back its size, as it is counted in the interface.
+pub fn fill(w: &slint::Window, r: RECT) -> (f32, f32) {
+    w.set_position(PhysicalPosition::new(r.left, r.top));
+    let scale = w.scale_factor();
+    ((r.right - r.left) as f32 / scale, (r.bottom - r.top) as f32 / scale)
+}
+
 /// Where a place in the window is on the desktop, and how many pixels of that one of the interface is.
 pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
     let (at, scale) = (w.position(), w.scale_factor());
