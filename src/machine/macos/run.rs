@@ -40,10 +40,11 @@ pub fn quietly(command: &mut Command) -> &mut Command {
 pub fn choose_program(title: &str) -> Option<PathBuf> {
     chosen(&format!("POSIX path of (choose file with prompt \"{title}\")"))
 }
-/// Where the person wants to keep a text, beginning with this name. Waits until they said so, or chose not to.
-pub fn choose_place(name: &str) -> Option<PathBuf> {
+/// Where the person wants to keep something, beginning with this name and ending with this. Waits until they said so,
+/// or chose not to.
+pub fn choose_place(name: &str, end: &str) -> Option<PathBuf> {
     let name: String = name.chars().filter(|c| !matches!(c, '"' | '\\')).collect();
-    chosen(&format!("POSIX path of (choose file name default name \"{name}.txt\")"))
+    chosen(&format!("POSIX path of (choose file name default name \"{name}.{end}\")"))
 }
 fn chosen(ask: &str) -> Option<PathBuf> {
     let said = Command::new("/usr/bin/osascript").args(["-e", ask]).output().ok()?;
