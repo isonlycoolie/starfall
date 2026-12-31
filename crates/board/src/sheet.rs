@@ -340,7 +340,9 @@ impl Sheet {
             let area = Rect { x: s.area.x + width(before, s.size), w: width(it, s.size), ..s.area };
             Some(Spot { words: it.into(), area, size: s.size })
         };
-        let written = self.spots.iter().rev().filter(|_| !low.is_empty()).find_map(part);
+        // What is called exactly that, such as a thing in a drawing, before a sentence that only says it.
+        let exact = self.spots.iter().rev().filter(|s| s.words.trim().to_lowercase() == low).find_map(part);
+        let written = exact.or_else(|| self.spots.iter().rev().filter(|_| !low.is_empty()).find_map(part));
         let drawn = || {
             let now = self.drawing.as_ref().and_then(|d| d.0.place_of(&low));
             now.or_else(|| self.named.iter().rev().find(|n| n.0 == low).map(|n| n.1))
