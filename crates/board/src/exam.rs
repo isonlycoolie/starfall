@@ -223,3 +223,89 @@ impl Sheet {
         }
         Ok(())
     }
+
+    /// The answer as the person gave it, written with their pen.
+    fn answered(&mut self, id: usize, said: Vec<String>) {
+        let q = self.questions[id].clone();
+        let in_exam = self.exam.as_ref().is_some_and(|e| (e.from..e.to).contains(&id) && !e.closed);
+        self.questions[id].answer = Some(said.clone());
+        match &q.kind {
+            Kind::Choose(all, _) => {
+                for a in said.iter().filter_map(|s| all.iter().position(|a| a == s)) {
+                    let r = q.places[a];
+                    let m = (r.x + 16.0, r.y + 20.0);
+                    let dot = Stroke::free(round(m, 3.6, 3.6, 1.4, self.c()), Ink::Blue, 6.0);
+                    self.put(vec![dot], 1.0, r, true)
+                }
+            }
+            Kind::Fill(_) => {
+                for (r, s) in q.places.iter().zip(&said) {
+                    let mut size = q.size;
+                    while size > 18.0 && width(s, size) > r.w - 8.0 {
+                        size -= 1.0
+                    }
+                    let x = r.x + (r.w - width(s, size)).max(0.0) / 2.0;
+                    let strokes = write(s, (x, r.y + 30.0), size, Ink::Blue, 2.6, self.c());
+                    self.put(strokes, 2.4, *r, true)
+                }
+            }
+            Kind::Write(lines, _) => {
+                let (r, text) = (q.places[0], said.join("\n"));
+                let mut size = 30.0;
+                let mut rows = wrap(&text, size, r.w - 8.0);
+                while rows.len() > *lines && size > 17.0 {
+                    size -= 1.0;
+                    rows = wrap(&text, size, r.w - 8.0)
+                }
+                // Smaller letters stand on more lines than there are.
+                let step = if rows.len() > *lines { r.h / rows.len() as f32 } else { 40.0 };
+                for (i, row) in rows.iter().enumerate() {
+                    let y = r.y + step * (i as f32 + 1.0) - step * 0.2;
+                    let strokes = write(row, (r.x + 4.0, y), size, Ink::Blue, 2.3, self.c());
+                    self.put(strokes, 4.0, r, true)
+                }
+            }
+        }
+        if !in_exam {
+            self.check(id)
+        }
+    }
+
+    /// Right or wrong, where that can be said without the AI.
+    fn check(&mut self, id: usize) {
+        let q = &self.questions[id];
+        if q.got.is_some() {
+            return;
+        }
+        if let Some(share) = q.share() {
+            let got = q.worth.map_or(share, |w| (share * w * 2.0).round() / 2.0);
+            self.marked(id, got, "")
+        }
+    }
+
+    fn marked(&mut self, id: usize, got: f32, why: &str) {
+        let q = self.questions[id].clone();
+        let most = q.worth.unwrap_or(1.0);
+        let got = got.clamp(0.0, most);
+        self.questions[id].got = Some(got);
+        let full = got >= most - 0.01;
+        let good = if full { Ink::Green } else { Ink::Red };
+        if q.worth.is_some() {
+            let s = points(got);
+            let at = (q.margin.0 - width(&s, 32.0) - 2.0, q.margin.1);
+            let strokes = write(&s, at, 32.0, good, 3.0, self.c());
+            self.put(strokes, 1.1, Rect::new(at.0, at.1 - 24.0, 34.0, 32.0), true)
+        }
+        let said = q.answer.clone().unwrap_or_default();
+        match &q.kind {
+            Kind::Choose(all, right) => {
+                for (i, a) in all.iter().enumerate() {
+                    let r = q.places[i];
+                    let end = r.x + 40.0 + width(&wrap(a, 34.0, r.w - 40.0)[0], 34.0) + 12.0;
+                    let at = (end.min(LEFT + ROOM - 34.0), r.y + 30.0);
+                    match (right.contains(&i), said.contains(a)) {
+                        (true, true) => self.put(vec![tick(at, 28.0)], 0.8, r, true),
+                        (false, true) => {
+                            let strokes = self.crossed((at.0 + 8.0, at.1 - 10.0));
+                            self.put(strokes, 0.9, r, true)
+                        }
