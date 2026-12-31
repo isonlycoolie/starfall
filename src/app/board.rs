@@ -463,3 +463,79 @@ impl Home {
             }
         }
     }
+    /// The stroke that is being drawn, and the pen at the end of it.
+    fn show_pen(&self, d: &Desk, zoom: f32) {
+        let (t, p) = (&self.teaching, &d.player);
+        let b = &t.window;
+        let stroke = d.sheet.items.get(p.at).and_then(|i| match &i.does {
+            Does::Ink(all, _) => all.get(p.stroke),
+            _ => None,
+        });
+        let live = stroke.filter(|_| p.part > 0.0).map(|s| {
+            let mut tile = Tile::around(s, t.scale.get());
+            tile.draw(s, p.part, t.scale.get(), Colours { dark: t.dark.get() });
+            (tile, s.ink == Ink::Marker)
+        });
+        let unit = b.window().scale_factor();
+        match live {
+            Some((tile, under)) => {
+                b.set_live(picture(&tile));
+                b.set_live_x(tile.left as f32 / unit);
+                b.set_live_y(tile.top as f32 / unit);
+                b.set_live_h(tile.high as f32 / unit);
+                b.set_live_under(under);
+                b.set_live_w(tile.wide as f32 / unit)
+            }
+            None => b.set_live_w(0.0),
+        }
+        if b.get_writes() != p.writes {
+            b.set_writes(p.writes)
+        }
+        if p.writes {
+            b.set_pen_x(p.pen.0 * zoom);
+            b.set_pen_y(p.pen.1 * zoom);
+            let ([r, g, bl], _) = Colours { dark: t.dark.get() }.of(stroke.map(|s| s.ink).unwrap_or_default());
+            b.set_ink(slint::Color::from_rgb_u8(r, g, bl))
+        }
+    }
+
+    /// Everything that can be answered now.
+    fn show_answers(&self, zoom: f32) {
+        let t = &self.teaching;
+        desk::with(|d| {
+            let written = |id: usize| {
+                let at = d.sheet.items.iter().position(|i| i.does == Does::Open(id));
+                at.is_some_and(|at| at < d.player.at)
+            };
+            let open: Vec<usize> = (0..d.sheet.questions.len()).filter(|id| d.is_open(*id) && written(*id)).collect();
+            if *t.open.borrow() == open {
+                return;
+            }
+            let mut all = vec![];
+            for id in &open {
+                let (q, said) = (&d.sheet.questions[*id], d.draft(*id));
+                for (part, r) in q.places.iter().enumerate() {
+                    let (kind, size, text) = match &q.kind {
+                        Kind::Choose(a, _) => (0, 40.0, a[part].clone()),
+                        Kind::Fill(_) => (1, q.size, said.get(part).cloned().unwrap_or_default()),
+                        Kind::Write(..) => (2, 40.0 / LINE, said.first().cloned().unwrap_or_default()),
+                    };
+                    all.push(Place {
+                        id: *id as i32,
+                        part: part as i32,
+                        kind,
+                        x: r.x * zoom,
+                        y: r.y * zoom,
+                        w: r.w * zoom,
+                        h: r.h * zoom,
+                        size: size * zoom,
+                        chosen: kind == 0 && said.contains(&text),
+                        many: matches!(&q.kind, Kind::Choose(_, right) if right.len() > 1),
+                        text: text.into(),
+                    })
+                }
+            }
+            *t.open.borrow_mut() = open;
+            t.places.set_vec(all)
+        })
+    }
