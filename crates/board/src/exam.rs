@@ -302,7 +302,7 @@ impl Sheet {
                 for (i, a) in all.iter().enumerate() {
                     let r = q.places[i];
                     let end = r.x + 40.0 + width(&wrap(a, 34.0, r.w - 40.0)[0], 34.0) + 12.0;
-                    let at = (end.min(LEFT + ROOM - 34.0), r.y + 30.0);
+                    let at = (end.min(crate::WIDE - 34.0), r.y + 30.0);
                     match (right.contains(&i), said.contains(a)) {
                         (true, true) => self.put(vec![tick(at, 28.0)], 0.8, r, true),
                         (false, true) => {
@@ -323,7 +323,9 @@ impl Sheet {
                 for (i, r) in q.places.iter().enumerate() {
                     let forms = &gaps[i];
                     if said.get(i).is_some_and(|s| forms.iter().any(|f| crate::quiz::same(s, f))) {
-                        self.put(vec![tick((r.right() - 27.0, r.y + 24.0), 24.0)], 0.8, *r, true)
+                        let end = r.middle().0 + said.get(i).map_or(0.0, |s| width(s, q.size)) / 2.0;
+                        let at = ((r.right() - 18.0).max(end + 16.0), r.y + 18.0);
+                        self.put(vec![tick(at, 24.0)], 0.8, *r, true)
                     } else {
                         let y = r.y + 22.0;
                         let way = straight((r.x + 6.0, y), (r.right() - 6.0, y - 4.0), 0.0, self.c());
