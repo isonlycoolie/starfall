@@ -224,3 +224,86 @@ impl Desk {
     pub fn rests(&self) -> bool {
         self.player.idle(&self.sheet) && !self.player.held && self.rest.is_none()
     }
+    /// What they said comes first: the pen stops, and what was not drawn is given back.
+    pub fn stop(&mut self) -> Vec<String> {
+        self.page = None;
+        self.end_rest();
+        if self.exam().is_some() {
+            return vec![];
+        }
+        self.player.held = false;
+        self.asks = false;
+        self.unsaved = true;
+        self.player.cut(&mut self.sheet)
+    }
+
+    /// What the AI hears next, once there is something to hear.
+    pub fn news(&mut self) -> Option<String> {
+        self.look_at_clock();
+        if self.handed_in {
+            // The marks that can be given here are on the board, or on their way.
+            self.handed_in = false;
+            self.last = Some(Instant::now());
+            return Some(self.paper());
+        }
+        if self.exam().is_some() || self.rest.is_some() || self.page.is_some() {
+            return None;
+        }
+        if !self.answered.is_empty() && !self.asks {
+            self.last = Some(Instant::now());
+            let ids = std::mem::take(&mut self.answered);
+            return Some(ids.into_iter().map(|id| self.told(id)).collect());
+        }
+        // What comes after a break is not thought about before it.
+        let breaks = |i: &starfall_board::Item| matches!(i.does, starfall_board::Does::Rest(_));
+        if self.asks
+            || self.player.left(&self.sheet) >= AHEAD
+            || self.sheet.items.iter().skip(self.player.at).any(breaks)
+        {
+            return None;
+        }
+        let back = if std::mem::take(&mut self.back) { "THE BREAK IS OVER, they are back. " } else { "" };
+        Some(format!("{back}{}DRAWN. Go on.\n", self.ungraded()))
+    }
+    /// An exam has no result before every answer has its points.
+    fn ungraded(&self) -> String {
+        let Some(e) = self.sheet.exam.as_ref().filter(|e| e.closed) else { return String::new() };
+        let open = |id: &usize| self.sheet.questions[*id].answer.is_some() && self.sheet.questions[*id].got.is_none();
+        let all: Vec<String> = (e.from..e.to).filter(open).map(|id| format!("Q{}", id + 1)).collect();
+        match all.is_empty() {
+            true => String::new(),
+            false => format!("STILL TO GRADE, or the exam has no result: {}. ", all.join(", ")),
+        }
+    }
+    /// The same, when no AI is at work: only what they did, never that a pen is ready.
+    pub fn answer_for_nobody(&mut self) -> Option<String> {
+        if self.handed_in || !self.answered.is_empty() && !self.asks {
+            self.news()
+        } else {
+            None
+        }
+    }
+    fn told(&self, id: usize) -> String {
+        let Some(q) = self.sheet.questions.get(id) else { return String::new() };
+        let said = q.answer.clone().unwrap_or_default().join(" | ");
+        let said = if said.is_empty() { "nothing".into() } else { format!("{said:?}") };
+        let head = format!("Q{} {:?} THEIR ANSWER {said}", id + 1, q.words);
+        let of = q.worth.map(|w| format!(" of {}", starfall_board::points(w))).unwrap_or_default();
+        let right = match &q.kind {
+            Kind::Choose(_, right) if right.is_empty() => return head + "\n",
+            Kind::Choose(all, right) => right.iter().map(|i| all[*i].as_str()).collect::<Vec<_>>().join(" | "),
+            Kind::Fill(gaps) => gaps.iter().map(|g| g.join(" or ")).collect::<Vec<_>>().join(" | "),
+            Kind::Write(_, full) => full.clone(),
+        };
+        match (q.got, q.worth) {
+            (Some(got), Some(_)) => format!("{head} got {}{of}, right is {right:?}\n", starfall_board::points(got)),
+            (Some(got), None) if got >= 0.99 => format!("{head} RIGHT\n"),
+            (Some(_), None) => format!("{head} WRONG, right is {right:?}\n"),
+            (None, _) => format!("{head} GRADE IT{of}, a full answer is {right:?}\n"),
+        }
+    }
+    fn paper(&self) -> String {
+        let Some(e) = &self.sheet.exam else { return String::new() };
+        let all: String = (e.from..e.to).map(|id| self.told(id)).collect();
+        format!("THE EXAM IS OVER. It is closed and nothing in it can change.\n{all}")
+    }
