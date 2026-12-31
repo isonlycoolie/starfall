@@ -304,7 +304,8 @@ impl Sheet {
         self.items[item].area.h = d.low - d.at.1;
         // A drawing is understood as a whole.
         self.pause(2600.0);
-        self.y = d.low + 30.0;
+        // With room for a new name under the lowest one.
+        self.y = d.low + 54.0;
         self.named.extend(d.named());
         Ok(())
     }
