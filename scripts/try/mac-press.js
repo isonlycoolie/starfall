@@ -3,7 +3,9 @@ function run([name, program]) {
   const app = Application("System Events").processes.byName(program ?? "starfall");
   const seen = [];
   const look = (e, deep) => {
-    for (const c of deep < 12 ? e.uiElements() : []) {
+    let inside = []; // what moves may be gone before it is asked
+    try { inside = deep < 12 ? e.uiElements() : [] } catch {}
+    for (const c of inside) {
       const said = [c.name, c.description, c.title].map((f) => { try { return f() } catch { return "" } }).filter(Boolean);
       seen.push(said.join(" / "));
       if (name && said.includes(name)) { c.actions.byName("AXPress").perform(); return true }

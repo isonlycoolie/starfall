@@ -72,7 +72,7 @@ Set-Clipboard 'Bank'; $r = ((Root).FindAll('Descendants', $has) | Where-Object {
 Click ($r.X + 60) ($r.Y + $r.Height / 2); Keys '^a'; Keys '^v'; Press 'Create agent'; Shot 'no-work'; Keys 'Counts the money.'; Press 'Create agent'; Shot 'made'; Is 'the new one is in the list' ((Names) -contains 'Bank'); Shot 'list'
 Press 'Back'; Press 'Back'; Keys '@bank hello~' 6000; Is 'it is called by its new name' ((Log) -match 'YOU WORK AS Bank')
 Open; Press 'Settings'; Down 4; Press 'Agents'; Press 'Bank'; Down 12; Press 'Delete this agent'; Shot 'delete'; Press 'Delete'; Start-Sleep 1; Shot 'deleted'; Is 'the deleted one is gone' (-not ((Names) -contains 'Bank')); Shot 'list-after'
-Press 'Back'; Down 15; Press 'Stays out of'; Shot 'apart-none'; Press 'Stay out of Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
+Press 'Back'; Down 30; Press 'Stays out of'; Shot 'apart-none'; Press 'Stay out of Banking'; Shot 'apart'; Press 'Add'; Start-Sleep 2; Shot 'apart-add'; Keys '{ESC}'; Press 'Back'; Press 'Back'
 Press 'History'; Shot 'history'; Is 'the first one is in the list' ((Names) -contains 'what does it cost'); Press 'Hide history'
 Keys 'slowly~' 5000; $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $c)
 # A key from a script is not the person's, so it is stopped with its button.
