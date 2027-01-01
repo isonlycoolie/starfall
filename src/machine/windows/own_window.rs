@@ -4,12 +4,14 @@ use crate::machine::{until, Point};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::PhysicalPosition;
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, LPARAM, POINT, RECT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetFocus, VK_LBUTTON};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub fn handle(w: &slint::Window) -> Option<Window> {
@@ -229,6 +231,28 @@ pub fn only(w: Window, parts: [RECT; 2]) {
         let _ = DeleteObject(more.into());
         SetWindowRgn(hwnd(w), Some(all), false);
     }
+}
+
+/// What nothing is drawn on shows what is behind it. Asked for once when a window is made, which Windows forgets when its
+/// painter is started anew, as it is when the memory ran out: then the bubble stood in a black block.
+fn be_clear(w: HWND) {
+    unsafe {
+        let nothing = CreateRectRgn(0, 0, -1, -1);
+        let dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+        let clear = DWM_BLURBEHIND { dwFlags, fEnable: true.into(), hRgnBlur: nothing, ..Default::default() };
+        let _ = DwmEnableBlurBehindWindow(w, &clear);
+        let _ = DeleteObject(nothing.into());
+    }
+}
+unsafe extern "system" fn on_new_painter(w: HWND, m: u32, a: WPARAM, b: LPARAM, _: usize, _: usize) -> LRESULT {
+    if m == WM_DWMCOMPOSITIONCHANGED {
+        be_clear(w)
+    }
+    DefSubclassProc(w, m, a, b)
+}
+/// For a window that is made see-through: it stays so. Said once for each, by the thread that made it.
+pub fn stay_clear(w: Window) {
+    let _ = unsafe { SetWindowSubclass(hwnd(w), Some(on_new_painter), 1, 0) };
 }
 
 /// The mark never has the keyboard here: Windows gives it to the program behind.
