@@ -17,8 +17,9 @@ use std::time::{Duration, Instant};
 
 const IDLE: &str = "The AI answered, but did nothing. Say it in other words, or choose another model.";
 
-/// Before an answer that was given from a window that was not finished.
-const MORE: &str = "MORE CAME in the window after you looked. Answer again with what it shows now.\n";
+/// Instead of an answer that was given from a window that was not finished.
+const MORE: &str =
+    "MORE CAME in the window while you wrote, so nothing of that was done. Write it again from what it shows now.\n";
 
 pub struct Worker {
     pub(super) id: usize,
@@ -133,6 +134,10 @@ struct Turn {
     rules: Option<String>,
     /// What goes on the board, between board and end board.
     piece: Option<Piece>,
+    /// It answered from a window that was not finished: none of it is done, and this is told again.
+    late: Option<Action>,
+    /// Only what the turn before asked to see, once more.
+    repeats: bool,
 }
 
 /// What the person said in the middle of it, and where that left the work.
@@ -256,6 +261,7 @@ impl Worker {
                 turn.hear(words, self)
             });
             turn.hear("\n", self);
+            self.cut = None;
             // Someone forgot to end it.
             if turn.piece.is_some() && turn.end.is_none() {
                 turn.end = Some(Action::Board)
@@ -269,8 +275,15 @@ impl Worker {
                 return Outcome::Failed(e);
             }
             let reading = Instant::now();
-            text = match self.after(turn) {
-                Ok(next) => next,
+            let again = turn.late.take().map(|wanted| Turn {
+                end: Some(wanted),
+                repeats: true,
+                acted: true,
+                ..Turn::default()
+            });
+            let more = if again.is_some() { MORE } else { "" };
+            text = match self.after(again.unwrap_or(turn)) {
+                Ok(next) => more.to_string() + &*next,
                 Err(outcome) => return outcome,
             };
             let thought = first.unwrap_or_default();
@@ -314,8 +327,8 @@ impl Worker {
     fn after(&mut self, mut turn: Turn) -> Result<String, Outcome> {
         // What the person says meanwhile comes before anything the AI meant to do.
         let said = if self.id == 1 { self.team.mail.take() } else { vec![] };
-        if said.is_empty() && turn.end.is_some() && turn.failed.is_none() {
-            self.rest(true)
+        if said.is_empty() && turn.failed.is_none() {
+            self.rest_to_look(turn.end.as_ref())
         }
         (self.spare, self.patient) = (None, None);
         if !said.is_empty() {
@@ -373,16 +386,15 @@ impl Worker {
         if silent {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
-        self.remember_done(&turn.acts);
-        let plainly = matches!(turn.end, None | Some(Action::Look | Action::Done(_))) && turn.failed.is_none();
-        self.end_stage(plainly);
+        if !turn.repeats {
+            self.remember_done(&turn.acts);
+            let plainly = matches!(turn.end, None | Some(Action::Look | Action::Done(_))) && turn.failed.is_none();
+            self.end_stage(plainly)
+        }
         if matches!(&turn.end, Some(Action::Ask(..))) && !clarifies && turn.failed.is_none() {
             if let Some(back) = self.sends_back() {
                 return Ok(back + &*self.plan.header());
             }
-        }
-        if self.came_late() && turn.acts.is_empty() && matches!(&turn.end, Some(Action::Done(_) | Action::Ask(..))) {
-            return Ok(format!("{MORE}{}", self.state(None, false)));
         }
         if matches!(&turn.end, Some(Action::Done(_))) && turn.failed.is_none() && self.helpers == 0 {
             if let Some(left) = self.steps_left() {
@@ -546,7 +558,6 @@ impl Worker {
         }
         self.report.by_hand += by_hand(a);
         self.report.actions += 1;
-        self.came_late();
         for _ in 0..5 {
             self.began = Instant::now();
             match self.act(a) {
@@ -572,7 +583,12 @@ impl Turn {
         self.heard += words;
         while let Some(end) = self.heard.find('\n') {
             let line: String = self.heard.drain(..=end).collect();
-            self.line(line.trim(), w)
+            if !line.trim().is_empty() && w.cut.is_some() {
+                self.late = w.came_late()
+            }
+            if self.late.is_none() {
+                self.line(line.trim(), w)
+            }
         }
     }
     fn line(&mut self, line: &str, w: &mut Worker) {
