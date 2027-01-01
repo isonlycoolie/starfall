@@ -9,20 +9,11 @@ permissions:
 concurrency: { group: sure-trial, cancel-in-progress: true }
 env: { CARGO_TERM_COLOR: never, GH_TOKEN: "${{ github.token }}" }
 jobs:
-  mac:
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-15, macos-26], how: [voice, claude], app: [new, published] }
+  tests:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-15] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: gh release download v0.5.0 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
-      - if: matrix.app == 'new'
-        uses: actions/download-artifact@v4
-        with: { name: fixed, path: /tmp/fixed, run-id: 53141063839, github-token: "${{ github.token }}" }
-      - run: bash scripts/try/mac-session.sh tried ${{ matrix.how }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "mac-${{ matrix.os }}-${{ matrix.how }}-${{ matrix.app }}", path: tried, retention-days: 3 }
+      - run: cargo test --locked --workspace
