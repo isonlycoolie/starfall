@@ -1,5 +1,5 @@
 name: sure trial
-# Never merged.
+# The next version as a person would use it, on both systems. It may only read. Never merged.
 on:
   push:
     branches: [test/sure-trial]
@@ -24,30 +24,64 @@ jobs:
       - run: cargo build --profile dist --locked --bins
       - uses: actions/upload-artifact@v4
         with: { name: built, path: "target/dist/*.exe", retention-days: 3 }
-  painter:
+  windows:
     needs: build-windows
     runs-on: windows-latest
-    timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { app: [new, published] } }
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { what: [lesson, programs, agents, painter] } }
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
-        with: { name: built, path: new }
-      - shell: bash
-        run: mkdir published && gh release download v0.5.0 -R "$GITHUB_REPOSITORY" -p starfall-windows-update.tar.gz && tar -xzf starfall-windows-update.tar.gz -C published && find published
-      - shell: powershell
+        with: { name: built, path: target/dist }
+      - if: matrix.what == 'lesson'
+        shell: powershell
+        run: ./scripts/try/lesson/windows.ps1 "$PWD\tried"
+      - if: matrix.what == 'programs'
+        shell: powershell
         run: |
-          $exe = (Get-ChildItem ${{ matrix.app }} -Recurse -Filter starfall.exe | Select-Object -First 1).FullName; $exe
-          ./scripts/try/painter/app.ps1 $exe "$PWD\tried"
+          ./scripts/try/new/windows.ps1 "$PWD\tried" target\dist\starfall-cli.exe
+          ./scripts/try/windows.ps1 "$PWD\tried-before"
+      - if: matrix.what == 'agents'
+        shell: powershell
+        run: ./scripts/try/agents/session.ps1 "$PWD\tried"
+      - if: matrix.what == 'painter'
+        shell: powershell
+        run: ./scripts/try/painter/app.ps1 "$PWD\target\dist\starfall.exe" "$PWD\tried"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "painter-${{ matrix.app }}", path: tried, retention-days: 3 }
-  tests:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-15] } }
-    runs-on: ${{ matrix.os }}
+        with: { name: "windows-${{ matrix.what }}", path: "tried*/*.*", retention-days: 3 }
+  build-mac:
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: cargo test --locked --workspace
+      - run: cargo build --profile dist --locked --bins
+      - run: cp target/dist/starfall target/dist/starfall-cli .
+      - uses: actions/upload-artifact@v4
+        with: { name: fixed, path: "starfall*", retention-days: 3 }
+      - run: cargo test --profile dist --locked --lib
+      - run: bash scripts/try/new/mac.sh tried target/dist/starfall-cli
+        timeout-minutes: 8
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: mac-programs, path: tried, retention-days: 3 }
+  mac:
+    needs: build-mac
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26], how: [voice, claude], app: [new] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: gh release download v0.5.0 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+      - if: matrix.app == 'new'
+        uses: actions/download-artifact@v4
+        with: { name: fixed, path: /tmp/fixed }
+      - run: bash scripts/try/mac-session.sh tried ${{ matrix.how }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "mac-${{ matrix.os }}-${{ matrix.how }}-${{ matrix.app }}", path: tried, retention-days: 3 }

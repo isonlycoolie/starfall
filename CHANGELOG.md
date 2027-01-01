@@ -9,6 +9,7 @@ starfall shows the points of a version when it offers it, so each is one short l
 - By voice it asks when it is not sure of a word, instead of guessing
 - Talk in the room, or a plain "okay", no longer starts a job
 - While you speak the bubble shows just "Listening"
+- No black block around the bubble any more after Windows ran out of memory
 
 ## 0.5.0
 
