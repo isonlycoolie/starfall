@@ -1,19 +1,17 @@
 name: sure trial
-# The next version as a person would use it, on both systems. It may only read. Never merged.
+# Never merged.
 on:
   push:
     branches: [test/sure-trial]
 permissions:
   contents: read
-  actions: read
 concurrency: { group: sure-trial, cancel-in-progress: true }
-env: { CARGO_TERM_COLOR: never, GH_TOKEN: "${{ github.token }}" }
 jobs:
-  tests:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-15] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+  painter:
+    runs-on: windows-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: cargo test --locked --workspace
+      - shell: powershell
+        run: ./scripts/try/painter/probe.ps1
