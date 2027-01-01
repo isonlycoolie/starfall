@@ -9,7 +9,7 @@ const TASKS = {
   3: ['open "TextEdit"\nwait "TextEdit|Open|Untitled"\nlook', 'key "cmd+n"\nwait "Untitled"\ntype "Line one\\nLine two é\\n"\nlook',
     "wait 3000\nlook", "wait 3000\nlook", "wait 3000\nlook", 'done "Notes written."'],
   4: ['type "And this\\n"\nlook', 'done "Added."'],
-  5: [...Array(30).fill("wait 3000\nlook"), 'done "Never stopped."'],
+  5: [...Array(30).keys()].map((n) => `wait ${3000 + n}\nlook`).concat( 'done "Never stopped."'),
   6: ['ask "Which account should I sign in to?"', 'ask "Which account should I sign in to?"', 'done "Good choice."'],
   8: ['open "Safari"\nwait "Safari|Start Page|Favourites|Favorites"\nkey "cmd+l"\ntype "https://example.com\\n"\nwait "Example Domain"\nscroll -3\nlook',
     'done "The page is open."'],
@@ -22,7 +22,7 @@ function answer(told) {
   told = told.replaceAll("(?)", "");
   const newest = Math.max(0, ...[...told.matchAll(/\btask (\d+)/gi)].map((m) => +m[1]));
   if (newest > task) [task, part] = [newest, 0];
-  if (task >= 100) return "wait 30\nlook\n"; // over and over, until they stop it
+  if (task >= 100) return `wait ${300 + part++}\nlook\n`; // never the same twice, until they stop it
   if (task >= 20 && task % 10 === 7) return 'done "' + "A long answer, with é, 日本語 and 🎉. ".repeat(60) + '"\n';
   const parts = TASKS[task] ?? [`done "Task ${task} is done."`];
   return parts[Math.min(part++, parts.length - 1)] + "\n"; // told to say it again, it does
