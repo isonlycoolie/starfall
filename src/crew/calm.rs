@@ -14,8 +14,8 @@ const MOST: u64 = 3000;
 const WORTH: u64 = 120;
 /// Nothing is calm before it was still for so long.
 const LEAST: u64 = 150;
-/// A program that is not known yet has to be still for half of what was asked, and at least for this.
-const UNKNOWN: u64 = 400;
+/// The same for a program that is not known yet.
+const UNKNOWN: u64 = 250;
 /// It is known after so many pauses, and so many of them are remembered.
 const ENOUGH: usize = 3;
 const KEPT: usize = 10;
@@ -40,20 +40,29 @@ struct Rhythm(VecDeque<u64>);
 
 impl Rhythm {
     fn learn(&mut self, gap: u64) {
-        self.0.push_back(gap);
-        if self.0.len() > KEPT {
-            self.0.pop_front();
+        self.whole = self.whole.saturating_sub(1);
+        self.gaps.push_back(gap);
+        if self.gaps.len() > KEPT {
+            self.gaps.pop_front();
         }
     }
     /// How long it has to be still before nothing more is to be expected.
     fn needs(&self, asked: u64) -> u64 {
-        let longest = self.0.iter().max().map_or(0, |gap| gap * 5 / 4 + 100);
-        let least = if self.0.len() < ENOUGH { UNKNOWN.max(asked / 2) } else { LEAST };
+        if self.whole > 0 {
+            return asked;
+        }
+        let longest = self.gaps.iter().max().map_or(0, |gap| gap * 5 / 4 + 100);
+        let least = if self.gaps.len() < ENOUGH { UNKNOWN } else { LEAST };
         longest.max(least).min(asked)
     }
 }
 
 static RHYTHMS: Mutex<Option<HashMap<String, Rhythm>>> = Mutex::new(None);
+    /// An answer was given too early, which costs a turn. That may happen once in so many pauses, not more.
+    fn was_late(&mut self, gap: u64) {
+        self.learn(gap);
+        self.whole = KEPT
+    }
 
 fn rhythm<T>(program: &str, with: impl FnOnce(&mut Rhythm) -> T) -> T {
     let mut all = RHYTHMS.lock().unwrap_or_else(|e| e.into_inner());
@@ -176,7 +185,7 @@ mod tests {
     #[test]
     fn a_program_nobody_knows_gets_time() {
         let mut r = Rhythm::default();
-        assert_eq!((r.needs(1500), r.needs(3000), r.needs(500), r.needs(300)), (750, 1500, 400, 300));
+        assert_eq!((r.needs(1500), r.needs(200)), (UNKNOWN, 200));
         (0..ENOUGH).for_each(|_| r.learn(0));
         assert_eq!((r.needs(1500), r.needs(120)), (LEAST, 120));
     }
@@ -191,3 +200,13 @@ mod tests {
         assert_eq!(r.needs(3000), LEAST);
     }
 }
+    #[test]
+    fn a_turn_is_lost_once_and_not_again_soon() {
+        let mut r = Rhythm::default();
+        r.was_late(300);
+        for _ in 0..KEPT {
+            assert_eq!(r.needs(1500), 1500);
+            r.learn(0)
+        }
+        assert_eq!(r.needs(1500), LEAST);
+    }
