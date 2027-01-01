@@ -107,6 +107,66 @@ impl Worker {
             self.rest(false)
         }
     }
+
+    /// Spends as much of the last pause as the window needs. `to_look`: the AI is told next what is there.
+    pub(super) fn rest(&mut self, to_look: bool) {
+        let Some(spare) = self.spare.take() else { return };
+        let before = self.before.clone();
+        let (mut last, mut changed, mut gap): (Option<Arc<Reading>>, Option<Instant>, u64) = (None, None, 0);
+        let mut needs = spare.asked;
+        let cut = loop {
+            if Instant::now() >= spare.until || person::stopped() || person::is_speaking() {
+                break false;
+            }
+            self.follow();
+            if self.window == 0 {
+                nap(15);
+                continue;
+            }
+            let program = pid(self.window);
+            let heard = person::changes(program);
+            let fresh = self.eye.latest().filter(|r| r.window == self.window && r.still_true());
+            let Some(r) = fresh.or_else(|| self.eye.since(self.window, Instant::now())) else { break false };
+            let differs = |old: &Arc<Reading>| !old.says_the_same(&r);
+            if last.as_ref().or(before.as_ref()).is_none_or(differs) {
+                gap = gap.max(changed.map_or(0, |c| r.since.duration_since(c).as_millis() as u64));
+                changed = Some(r.since);
+                needs = rhythm(&program_of(self.window), |x| x.needs(spare.asked))
+            }
+            let took = r.took;
+            let busy = is_busy(&r, before.as_deref());
+            last = Some(r);
+            let calm = changed.map_or(0, |c| c.elapsed().as_millis() as u64);
+            if changed.is_some() && !busy && calm >= needs {
+                break true;
+            }
+            let left = spare.until.saturating_duration_since(Instant::now()).as_millis() as u64;
+            let wait = if changed.is_some() && !busy { needs - calm } else { left };
+            // Reading costs the program time too.
+            nap((took.as_millis() as u64 / 2).clamp(5, 60).min(left));
+            person::await_change(program, heard, wait.min(left).min(100));
+        };
+        let (Some(told), Some(calm_from)) = (last, changed) else { return };
+        rhythm(&program_of(told.window), |x| x.learn(gap));
+        let (took, asked) = (spare.from.elapsed().as_millis() as u64, spare.asked);
+        self.note(format!("paused {} of {asked} ms, needed {needs} ms of calm, longest gap {gap} ms", took.min(asked)));
+        if cut && to_look {
+            self.cut = Some(Cut { told, calm_from, until: spare.until })
+        }
+    }
+
+    /// Did something come after all, that the whole pause would have shown? Then this program is given longer.
+    pub(super) fn came_late(&mut self) -> bool {
+        let Some(cut) = self.cut.take() else { return false };
+        let Some(r) = self.eye.latest().filter(|r| r.window == cut.told.window) else { return false };
+        if cut.told.says_the_same(&r) || r.since > cut.until {
+            return false;
+        }
+        let gap = r.since.saturating_duration_since(cut.calm_from).as_millis() as u64;
+        rhythm(&program_of(r.window), |x| x.learn(gap));
+        self.note(format!("something came {gap} ms after it was calm"));
+        true
+    }
 }
 
 #[cfg(test)]
