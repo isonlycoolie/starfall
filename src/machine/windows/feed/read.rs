@@ -2,7 +2,7 @@
 use super::element::{kind, plain, Element};
 use crate::feed::{middle, worth_telling, Control, Found, Kind, Limits};
 use crate::machine::desktop::{family, hwnd, Window};
-use crate::machine::{high, Point};
+use crate::machine::{high, Point, Rect};
 use std::time::Duration;
 
 /// A window that takes longer, or holds more, is told as far as it was read.
@@ -121,7 +121,16 @@ impl Reader {
             let all = el.FindAllBuildCache(TreeScope_Descendants, &self.any, &self.wanted).ok()?;
             let n = all.Length().ok().filter(|n| *n > 0 && *n as usize <= most)?;
             let each = (0..n).map(|i| control(all.GetElement(i)?, c.window));
-            Some(each.collect::<Result<Vec<_>>>().ok()?.into_iter().flatten().collect())
+            let mut found: Vec<Control> = each.collect::<Result<Vec<_>>>().ok()?.into_iter().flatten().collect();
+            if !found.iter().any(|f| f.key == c.key) {
+                // Some programs leave out the one that was asked about. Where it belongs is known only if it is first.
+                let now = control(c.el.here().ok()?.BuildUpdatedCache(&self.wanted).ok()?, c.window).ok()??;
+                if !found.iter().all(|f| comes_after(f.rect, now.rect)) {
+                    return None;
+                }
+                found.insert(0, now)
+            }
+            Some(found)
         }
     }
     /// Only what carries exactly this name. Much faster than everything.
@@ -187,6 +196,11 @@ impl Reader {
             item.CurrentBoundingRectangle().ok().filter(|r| r.right > r.left).map(middle)
         })
     }
+}
+
+/// To the right of it, or below, as one reads.
+fn comes_after(r: Rect, first: Rect) -> bool {
+    r.left >= first.right - 1 || r.top >= first.bottom - 1
 }
 
 /// A part may vanish while it is read. That is no part that did not answer.
@@ -280,4 +294,17 @@ unsafe fn key(el: &IUIAutomationElement) -> Vec<i32> {
         x
     };
     (0..=SafeArrayGetUBound(array, 1).unwrap_or(-1).min(KEY_PARTS - 1)).map(part).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_is_first_only_if_nothing_stands_before_it() {
+        let at = |left, top, right, bottom| Rect { left, top, right, bottom };
+        let label = at(100, 50, 130, 70);
+        assert!(comes_after(at(130, 50, 160, 70), label) && comes_after(at(10, 70, 60, 90), label));
+        assert!(!comes_after(at(60, 50, 100, 70), label) && !comes_after(at(100, 20, 160, 40), label));
+    }
 }

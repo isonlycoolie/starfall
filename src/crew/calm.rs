@@ -41,19 +41,32 @@ pub(super) struct Cut {
 
 /// The longest stillness in each of the last pauses after which something still came.
 #[derive(Default)]
-struct Rhythm(VecDeque<u64>);
+struct Rhythm {
+    gaps: VecDeque<u64>,
+    /// So many more pauses are as long as they say, as something came late.
+    whole: usize,
+}
 
 impl Rhythm {
     fn learn(&mut self, gap: u64) {
-        self.0.push_back(gap);
-        if self.0.len() > KEPT {
-            self.0.pop_front();
+        self.whole = self.whole.saturating_sub(1);
+        self.gaps.push_back(gap);
+        if self.gaps.len() > KEPT {
+            self.gaps.pop_front();
         }
+    }
+    /// An answer was given too early, which costs a turn. That may happen once in so many pauses, not more.
+    fn was_late(&mut self, gap: u64) {
+        self.learn(gap);
+        self.whole = KEPT
     }
     /// How long it has to be still before nothing more is to be expected.
     fn needs(&self, asked: u64) -> u64 {
-        let longest = self.0.iter().max().map_or(0, |gap| gap * 5 / 4 + 100);
-        let least = if self.0.len() < ENOUGH { UNKNOWN } else { LEAST };
+        if self.whole > 0 {
+            return asked;
+        }
+        let longest = self.gaps.iter().max().map_or(0, |gap| gap * 5 / 4 + 100);
+        let least = if self.gaps.len() < ENOUGH { UNKNOWN } else { LEAST };
         longest.max(least).min(asked)
     }
 }
@@ -225,7 +238,7 @@ impl Worker {
             Some(r) => r.since.saturating_duration_since(cut.calm_from).as_millis() as u64,
             None => cut.asked,
         };
-        rhythm(&program_of(cut.told.window), |x| x.learn(gap));
+        rhythm(&program_of(cut.told.window), |x| x.was_late(gap));
         self.note(format!("more came {gap} ms after it was calm, so it is told again"));
         Some(cut.wanted)
     }
@@ -251,5 +264,15 @@ mod tests {
         // And is forgotten when it does not come again.
         (0..KEPT).for_each(|_| r.learn(0));
         assert_eq!(r.needs(3000), LEAST);
+    }
+    #[test]
+    fn a_turn_is_lost_once_and_not_again_soon() {
+        let mut r = Rhythm::default();
+        r.was_late(300);
+        for _ in 0..KEPT {
+            assert_eq!(r.needs(1500), 1500);
+            r.learn(0)
+        }
+        assert_eq!(r.needs(1500), LEAST);
     }
 }

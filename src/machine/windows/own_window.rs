@@ -151,6 +151,11 @@ pub fn is_away(w: Window) -> bool {
     unsafe { IsIconic(hwnd(w)) }.as_bool()
 }
 
+/// Here a window keeps what it is drawn on.
+pub fn loses_surface() -> bool {
+    false
+}
+
 /// The person asked Windows to keep still.
 pub fn calm() -> bool {
     let mut moves = windows::core::BOOL(1);

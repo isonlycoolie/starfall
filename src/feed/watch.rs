@@ -1,9 +1,8 @@
 //! A thread that only keeps the newest reading of one window, so nobody waits for one that could already exist.
-use super::{Control, Kind, Reader};
+use super::{Control, Reader};
 use crate::hand::person::quiet;
 use crate::machine::desktop::{exists, family, pid, Window};
 use crate::machine::feed::TRUST;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -27,14 +26,6 @@ impl Reading {
     /// The system has announced no change since this was read.
     pub fn still_true(&self) -> bool {
         !self.partial && self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
-    }
-    /// What there is to use in it, whatever it says: a clock or a film changes only words.
-    pub fn shape(&self) -> u64 {
-        let mut h = DefaultHasher::new();
-        let used = self.controls.iter().filter(|c| !matches!(c.kind, Kind::Text | Kind::Progress | Kind::Image));
-        used.for_each(|c| (&c.key, c.state, c.disabled).hash(&mut h));
-        (self.window, self.arriving, h.finish()).hash(&mut h);
-        h.finish()
     }
     /// Nothing in it differs from this other one.
     pub fn says_the_same(&self, other: &Reading) -> bool {
