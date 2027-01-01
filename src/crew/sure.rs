@@ -79,7 +79,15 @@ impl Worker {
             Press(_) | Double(_) | Right(_) | Key(_) | Type(_) | Drag(_) | Set(..) | Check(..) | Pick(..) | Open(_)
         );
         if proves {
-            (self.sure.pressed, self.sure.unproved) = (None, None)
+            // Words that were there before the press prove nothing. What a control is expected to be is how it has to be.
+            let now = self.eye.latest();
+            let came = self.sure.pressed.as_ref().is_none_or(|p| self.came_of(p, now.as_deref()));
+            if came {
+                self.sure.pressed = None
+            }
+            if came || matches!(a, Expect(..)) {
+                self.sure.unproved = None
+            }
         }
         let aimed = self.sure.aimed.take();
         if !acts {
@@ -199,7 +207,7 @@ impl Worker {
             ));
         }
         let r = self.eye.since(self.window, Instant::now()).ok_or("the window cannot be read")?;
-        let there = r.controls.iter().any(|c| !c.disabled && as_words(&c.name) == as_words(name));
+        let there = r.partial || r.controls.iter().any(|c| !c.disabled && still_called(&c.name, name));
         there.then_some(()).ok_or(format!("{name:?} is not there any more. Look again"))
     }
 
