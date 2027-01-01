@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
         if !matches!(a, Action::Pause(_) | Action::Exactly(_)) {
-            self.rest_before(a)
+            self.rest_before(a);
+            self.sure_of_last(a)?
         }
         use Action::{Exactly, Expect, Pause, Show, Wait};
         if !matches!(a, Show(Some(_)) | Pause(_) | Exactly(_) | Wait(..) | Expect(..)) {
@@ -111,6 +112,11 @@ impl Worker {
             Action::Select(t, from, to) => self.select(t.as_ref(), from, to.as_deref())?,
             Action::Press(t) | Action::Double(t) | Action::Right(t) | Action::Hover(t) => {
                 let aim = self.aim(t)?;
+                if let (Target::Id(id), Aim::Control(c)) = (t, &aim) {
+                    self.is_still(*id, c)?
+                }
+                let so = matches!(&aim, Aim::Control(c) if super::sure::is_so_already(c));
+                self.sure.aimed = (!so).then(|| super::sure::Around::of(self.window));
                 let was = self.on_menu.take();
                 if let Aim::Control(c) = &aim {
                     self.on_menu = (c.kind == Kind::Menu).then_some((c.window, c.rect))

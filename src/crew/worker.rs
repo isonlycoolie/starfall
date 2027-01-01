@@ -41,6 +41,8 @@ pub struct Worker {
     pub(super) patient: Option<Instant>,
     pub(super) cut: Option<super::calm::Cut>,
     pub(super) typed: Typed,
+    /// What is known of what it did.
+    pub(super) sure: super::sure::Sure,
     /// How this job is done, for the next time.
     pub(super) path: super::path::Path,
     /// The last picture it was shown.
@@ -180,6 +182,7 @@ impl Worker {
             patient: None,
             cut: None,
             typed: Typed::default(),
+            sure: Default::default(),
             path: Default::default(),
             on_menu: None,
             unopened: false,
@@ -410,7 +413,9 @@ impl Worker {
             }
             // "Done" counts only if everything before it held and what was typed is really there.
             Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
-                if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
+                if let Some(first) = self.unproved() {
+                    news = first
+                } else if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
                     self.keep_path();
                     return Err(Outcome::Done(answer));
                 }
@@ -462,6 +467,7 @@ impl Worker {
         }
         let answered = self.let_them_answer().err().unwrap_or_default();
         if self.window == 0 {
+            self.nothing_to_prove();
             return answered + "You have no window. Open a program or use an open window.\n";
         }
         if let Some(why) = self.reach_high() {
@@ -483,7 +489,7 @@ impl Worker {
         }
         self.screen = screen_of(&r);
         self.path.told = Some(super::path::says(&r));
-        let mut notes = answered + &*self.led_elsewhere();
+        let mut notes = answered + &*self.has_seen(&r) + &*self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
             self.release()
@@ -570,7 +576,14 @@ impl Worker {
                     let s = self.began.elapsed().as_secs();
                     return Err(format!("this took {s} s and was cut. Look again (see) and choose another way"));
                 }
-                done => return done,
+                done => {
+                    if done.is_ok() {
+                        // What is done without the AI has no line.
+                        let line = if line.is_empty() { &in_words(a, &self.known) } else { line };
+                        self.has_done(line, a)
+                    }
+                    return done;
+                }
             }
         }
         Err(TAKEN.into())

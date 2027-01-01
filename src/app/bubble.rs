@@ -93,6 +93,7 @@ impl Home {
         self.pod.made.set(true);
         OURS[1].store(w, SeqCst);
         window::be_a_tool(w);
+        window::stay_clear(w);
         window::only(w, self.pod.parts.get());
         if self.pod.there.get() {
             self.place_bubble();
@@ -344,11 +345,14 @@ impl Home {
         self.tell(Line { time: writes.as_millis() as i64, ..told(Telling::Tells, &phrase) });
         p.next.start(TimerMode::SingleShot, writes + if last { LAST } else { REST }, || on_window(|h| h.next_phrase()))
     }
-    /// The words of the person, as they are heard.
+    /// They speak. What is heard is not shown: it is sent once they are done.
     pub fn tell_heard(&self) {
+        self.tell_hearing("Listening")
+    }
+    pub fn tell_hearing(&self, words: &str) {
         if self.pod.there.get() && !self.bubble.get_box() {
             self.be_quiet();
-            self.tell(told(Telling::Hears, "Listening"))
+            self.tell(told(Telling::Hears, words))
         }
     }
     pub fn tell_stopped(&self) {

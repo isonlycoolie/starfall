@@ -245,6 +245,7 @@ impl Worker {
         let (start, mut minds) = (Instant::now(), vec![Mind::default(); rules.len()]);
         let (mut told, mut last): (Vec<String>, Option<Arc<Reading>>) = (vec![], None);
         let (mut looks, mut parts, mut tried): (_, Option<Vec<Part>>, Option<Instant>) = (0, None, None);
+        self.sure.agreed = true;
         let ended = 'all: loop {
             if person::stopped() {
                 break "the person came first".to_string();
@@ -331,6 +332,7 @@ impl Worker {
                 person::await_change(program, heard, SOON);
             }
         };
+        self.sure.agreed = false;
         self.note(format!("reflex: {ended}, {looks} readings in {:.1}s", start.elapsed().as_secs_f64()));
         if let Some(question) = self.needs_yes.take() {
             self.meanwhile = format!("REFLEX STOPPED at a press that needs their yes.\n{}\n", told.join("\n"));

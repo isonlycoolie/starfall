@@ -8,6 +8,7 @@ mod steps;
 mod tests;
 
 use super::action::Action;
+use crate::voice::is_unsure;
 pub(super) use early::Early;
 use pieces::{bare, pieces, Joint};
 
@@ -31,6 +32,9 @@ const DOUBTS: [&str; 18] = [
 ];
 
 fn in_doubt(words: &str) -> bool {
+    if is_unsure(words) {
+        return true;
+    }
     let low = words.to_lowercase().replace('’', "'");
     low.split(|c: char| !c.is_alphanumeric() && c != '\'').any(|w| DOUBTS.contains(&w))
 }

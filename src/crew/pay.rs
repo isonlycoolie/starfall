@@ -54,6 +54,7 @@ impl Worker {
         if risk == Risk::Delete && opened_here && is_new_work(&title(self.window)) {
             return Ok(None);
         }
+        self.look_first(name)?;
         let (yes, agent) = {
             let consent = self.team.consent.lock().unwrap();
             (consent.allows(risk), consent.agent.clone())

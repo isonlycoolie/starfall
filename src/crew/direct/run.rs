@@ -78,6 +78,11 @@ impl Worker {
             }
             return None;
         }
+        // Said only if something came of it. If not, the AI looks why.
+        if let Err(why) = self.sure_of_last(&Action::Look) {
+            self.meanwhile += &format!("BUT {why}\n");
+            return None;
+        }
         said.all.then(|| Outcome::Done("Done.".into()))
     }
 

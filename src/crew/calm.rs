@@ -16,9 +16,7 @@ const MOST: u64 = 3000;
 const WORTH: u64 = 120;
 /// Nothing is calm before it was still for so long.
 const LEAST: u64 = 150;
-/// The same for a program that is not known yet.
-const UNKNOWN: u64 = 250;
-/// It is known after so many pauses, and so many of them are remembered.
+/// Until so many pauses were seen whole, a program is not known and none is cut. So many of them are remembered.
 const ENOUGH: usize = 3;
 const KEPT: usize = 10;
 
@@ -62,12 +60,11 @@ impl Rhythm {
     }
     /// How long it has to be still before nothing more is to be expected.
     fn needs(&self, asked: u64) -> u64 {
-        if self.whole > 0 {
+        if self.whole > 0 || self.gaps.len() < ENOUGH {
             return asked;
         }
         let longest = self.gaps.iter().max().map_or(0, |gap| gap * 5 / 4 + 100);
-        let least = if self.gaps.len() < ENOUGH { UNKNOWN } else { LEAST };
-        longest.max(least).min(asked)
+        longest.max(LEAST).min(asked)
     }
 }
 
@@ -85,7 +82,7 @@ fn is_busy(r: &Reading, before: Option<&Reading>) -> bool {
 }
 
 /// Something one can type into, with the keyboard in it.
-fn takes_keys(c: &&Control) -> bool {
+pub(super) fn takes_keys(c: &&Control) -> bool {
     c.focused && matches!(c.kind, Kind::Field | Kind::Combo)
 }
 
@@ -251,7 +248,7 @@ mod tests {
     #[test]
     fn a_program_nobody_knows_gets_time() {
         let mut r = Rhythm::default();
-        assert_eq!((r.needs(1500), r.needs(200)), (UNKNOWN, 200));
+        assert_eq!((r.needs(1500), r.needs(200)), (1500, 200));
         (0..ENOUGH).for_each(|_| r.learn(0));
         assert_eq!((r.needs(1500), r.needs(120)), (LEAST, 120));
     }

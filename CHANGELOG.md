@@ -2,6 +2,15 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.5.1
+
+- Every press is checked: if nothing came of it, starfall stops and looks again instead of going on
+- It looks at what came of its work before it says "done", and once more before it sends, pays or deletes
+- By voice it asks when it is not sure of a word, instead of guessing
+- Talk in the room, or a plain "okay", no longer starts a job
+- While you speak the bubble shows just "Listening"
+- No black block around the bubble any more after Windows ran out of memory
+
 ## 0.5.0
 
 - Gen X6 Ultra Low: starfall goes on as soon as a window is ready, up to 4 times sooner after a wait

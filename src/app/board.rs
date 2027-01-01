@@ -331,6 +331,7 @@ impl Home {
         let b = &t.window;
         if let Some(w) = window::handle(b.window()) {
             if OURS[2].swap(w, SeqCst) != w {
+                window::stay_clear(w);
                 super::drawing::never_wait(b.window())
             }
             let minimised = window::is_away(w);
