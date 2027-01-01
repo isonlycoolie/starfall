@@ -21,23 +21,17 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      matrix:
-        os: [macos-15, macos-26]
-        what: [mac-board, mac-lesson, mac-change, mac-session]
-        time: [1]
-        include:
-          - { os: macos-26, what: mac-board, time: 2 }
-          - { os: macos-26, what: mac-board, time: 3 }
-          - { os: macos-26, what: mac-lesson, time: 2 }
+      matrix: { os: [macos-26], what: [now, depth, published], time: [1, 2, 3, 4] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
-      - run: gh release download v0.1.9 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
-      - uses: actions/download-artifact@v4
+      - run: gh release download ${{ matrix.what == 'published' && 'v0.4.0' || 'v0.1.9' }} -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+      - if: matrix.what != 'published'
+        uses: actions/download-artifact@v4
         with: { name: fixed, path: /tmp/fixed }
-      - run: bash scripts/try/${{ matrix.what }}.sh tried ${{ matrix.what == 'mac-session' && 'quick' || 'as-it-is' }}
+      - run: bash scripts/try/mac-board.sh tried ${{ matrix.what }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "tried-${{ matrix.os }}-${{ matrix.what }}-${{ matrix.time }}", path: tried, retention-days: 3 }
+        with: { name: "board-${{ matrix.what }}-${{ matrix.time }}", path: tried, retention-days: 3 }

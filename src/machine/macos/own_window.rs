@@ -179,6 +179,52 @@ pub fn is_away(w: Window) -> bool {
     MainThreadMarker::new().and_then(|here| ours(w, here)).is_some_and(|w| w.isMiniaturized())
 }
 
+/// Only in the trials: what the window is drawn on, and if wanted never more than eight bits a colour.
+pub fn eight_bits(w: Window, set: bool) -> String {
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSString;
+    let Some(w) = MainThreadMarker::new().and_then(|here| ours(w, here)) else { return String::new() };
+    fn layers(l: &AnyObject, set: bool, deep: usize, said: &mut String) {
+        unsafe {
+            if set {
+                let _: () = msg_send![l, setContentsFormat: &*NSString::from_str("RGBA8")];
+            }
+            let format: Option<Retained<NSString>> = msg_send![l, contentsFormat];
+            let contents: Option<Retained<AnyObject>> = msg_send![l, contents];
+            let contents = contents.map(|c| {
+                let d: Retained<NSString> = msg_send![&c, description];
+                d.to_string().chars().take(200).collect::<String>()
+            });
+            *said += &format!(
+                " {}{}:{:?}:{:?}",
+                ">".repeat(deep),
+                l.class().name().to_string_lossy(),
+                format.map(|f| f.to_string()),
+                contents
+            );
+            let inside: Option<Retained<objc2_foundation::NSArray<AnyObject>>> = msg_send![l, sublayers];
+            if let Some(all) = inside.filter(|_| deep < 5) {
+                all.iter().for_each(|l| layers(&l, set, deep + 1, said))
+            }
+        }
+    }
+    unsafe {
+        if set {
+            // 24 bits for red, green and blue together.
+            let _: () = msg_send![&w, setDepthLimit: 520i32];
+        }
+        let depth: i32 = msg_send![&w, depthLimit];
+        let mut said = format!("depth {depth}");
+        if let Some(view) = w.contentView() {
+            let l: Option<Retained<AnyObject>> = msg_send![&view, layer];
+            if let Some(l) = l {
+                layers(&l, set, 0, &mut said)
+            }
+        }
+        said
+    }
+}
+
 /// From macOS 26 a window that stands still may lose what it is drawn on, and then shows stripes or nothing until it gets
 /// another size.
 pub fn loses_surface() -> bool {

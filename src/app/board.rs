@@ -331,7 +331,10 @@ impl Home {
         let b = &t.window;
         if let Some(w) = window::handle(b.window()) {
             if OURS[2].swap(w, SeqCst) != w {
-                super::drawing::never_wait(b.window())
+                super::drawing::never_wait(b.window());
+                if std::env::var("STARFALL_BOARD").as_deref() == Ok("depth") {
+                    window::eight_bits(w, true);
+                }
             }
             let minimised = window::is_away(w);
             if t.minimised.replace(minimised) && !minimised {
@@ -350,6 +353,13 @@ impl Home {
         }
         if t.renewed.get().is_some_and(|last| last.elapsed() >= RENEWED) && !t.minimised.get() {
             t.renewed.set(Some(Instant::now()));
+            // Only in the trial: say what it is drawn on, and with "depth" keep it at eight bits.
+            if let Some(w) = window::handle(b.window()) {
+                let set = std::env::var("STARFALL_BOARD").as_deref() == Ok("depth");
+                eprintln!("{:.0} s {}", t.opened.get().elapsed().as_secs_f32(), window::eight_bits(w, set));
+            }
+        }
+        if false {
             let tall = b.get_tall();
             b.set_tall(if tall.fract() == 0.0 { tall - UNSEEN } else { tall.ceil() })
         }

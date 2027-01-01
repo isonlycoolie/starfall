@@ -151,6 +151,10 @@ pub fn is_away(w: Window) -> bool {
     unsafe { IsIconic(hwnd(w)) }.as_bool()
 }
 
+pub fn eight_bits(_: Window, _: bool) -> String {
+    String::new()
+}
+
 /// Here a window keeps what it is drawn on.
 pub fn loses_surface() -> bool {
     false
