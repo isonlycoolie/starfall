@@ -301,6 +301,7 @@ impl Home {
         let t = &self.teaching;
         let there = t.window.window().is_visible() && !t.large.get();
         t.beside.get().filter(|b| there && exists(b.0)).map(|b| frame(b.0))
+        t.place.set(at);
     }
     fn wipe_tiles(&self) {
         self.teaching.tiles.borrow_mut().clear();
@@ -323,19 +324,28 @@ impl Home {
             }
         }
         // A Mac takes the new size only now, and moves the upper edge with it.
-        if let Some((at, more)) = t.stands.take() {
+        if let Some((at, more)) = t.stands.take().filter(|_| !t.minimised.get()) {
             window::fill(b.window(), at);
             t.stands.set((more > 1).then_some((at, more - 1)))
         }
         let front = self.board_in_front();
-        if front != b.get_front() {
+        if front != b.get_front() && !t.minimised.get() {
             b.set_front(front)
         }
         let zoom = self.zoom();
+            let minimised = window::is_away(w);
+            if t.minimised.replace(minimised) && !minimised {
+                // It comes back with the size of what it was put away to.
+                t.stands.set(Some((t.place.get(), SETTLES)))
+            }
         let (scale, dark) = (zoom * b.window().scale_factor(), self.app.global::<Theme>().get_dark());
         if scale != t.scale.replace(scale) || dark != t.dark.replace(dark) {
             b.global::<Theme>().set_dark(dark);
             self.wipe_tiles()
+            let size = slint::LogicalSize::new(b.get_wide(), b.get_tall()).to_physical(b.window().scale_factor());
+            if b.window().size() != size {
+                b.window().set_size(size)
+            }
         }
         let now = Instant::now();
         let ms = now.duration_since(t.last.replace(now)).as_secs_f32() * 1000.0;
@@ -347,7 +357,7 @@ impl Home {
             let area = d.sheet.items.get(d.player.at).map(|i| (i.area, i.aside));
             let seen = |a: &Area| a.y < at + high && a.bottom() > at;
             // Whoever looks something up misses nothing: the pen waits for them.
-            let hidden = b.window().is_minimized() || t.saving.get();
+            let hidden = t.minimised.get() || t.saving.get();
             let waits = hidden || t.away.get() && area.as_ref().is_some_and(|a| !seen(&a.0));
             if t.away.get() && !waits && area.is_some() {
                 t.away.set(false)
