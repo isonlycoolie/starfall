@@ -167,6 +167,7 @@ impl Home {
             Heard::Saying(words) => {
                 self.listening.hearing.show(&words);
                 if !words.is_empty() {
+                    self.make_room();
                     self.tell_heard()
                 }
                 if self.settings.borrow().ahead && !self.busy() {
@@ -203,6 +204,14 @@ impl Home {
             self.show_bubble()
         } else if self.pod.there.get() && !self.bubble.get_box() {
             self.show_bubble()
+        }
+    }
+    /// They speak: an answer they have read makes room, and only that it listens stands there. A question stays, as it
+    /// is what they answer.
+    fn make_room(&self) {
+        let b = &self.bubble;
+        if b.get_box() && !self.is_writing() && self.asks.borrow().is_none() {
+            b.set_box(false)
         }
     }
     /// They have begun to write in the small box.
