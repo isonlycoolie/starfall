@@ -14,5 +14,6 @@ rows = range(int(tall * 0.10), int(tall * 0.72))
 dark = sum(is_dark(x, y) for y in rows for x in range(int(wide * 0.63), int(wide * 0.97)))
 # A picture that is put together wrong is dark and light in turns, all the way down. Nothing that is drawn is.
 turns = max(sum(is_dark(x, y) != is_dark(x, y + 1) for y in rows) for x in range(int(wide * 0.63), int(wide * 0.97)))
+most = len(rows) * len(range(int(wide * 0.63), int(wide * 0.97))) // 4  # so much is never drawn: then it is black
 print(f"{dark} drawn points, {turns} turns from light to dark")
-sys.exit(dark < 150 or turns > 90)
+sys.exit(dark < 150 or dark > most or turns > 90)
