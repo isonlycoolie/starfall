@@ -66,6 +66,49 @@ fn is_busy(r: &Reading, before: Option<&Reading>) -> bool {
     r.arriving || r.controls.iter().any(|c| c.kind == Kind::Progress && !c.out_of_view && !was(c))
 }
 
+impl Worker {
+    /// Nothing is waited for yet. Keys that are held and games go on meanwhile, so there a pause is what it says.
+    pub(super) fn pause(&mut self, asked: u64) {
+        let asked = asked.min(MOST);
+        if asked < WORTH || self.window == 0 || !held::now().is_empty() || !super::fast::now().is_empty() {
+            return self.exactly(asked);
+        }
+        self.rest(false); // the one before it
+        let from = Instant::now();
+        self.spare = Some(Spare { from, until: from + Duration::from_millis(asked), asked })
+    }
+    pub(super) fn exactly(&mut self, ms: u64) {
+        self.rest(false);
+        until(ms.min(MOST), person::stopped);
+    }
+
+    /// Before the next line: does it prove itself, or does the window have to be calm first?
+    pub(super) fn rest_before(&mut self, a: &Action) {
+        let Some(spare) = &self.spare else { return };
+        let before = self.before.as_ref().filter(|r| r.window == self.window);
+        // Of a way through menus, the first is the one to find.
+        let first = |n: &str| n.split(" > ").next().unwrap_or(n).to_string();
+        let is_new = match a {
+            Action::Press(Target::Name(n))
+            | Action::Double(Target::Name(n))
+            | Action::Right(Target::Name(n))
+            | Action::Hover(Target::Name(n))
+            | Action::Set(Target::Name(n), _)
+            | Action::Check(Target::Name(n), _)
+            | Action::Pick(Target::Name(n), _) => before.is_some_and(|r| pick(&r.controls, &first(n)).is_none()),
+            Action::Expect(t, value) => before.is_some_and(|r| !self.is_so(t, value.as_deref(), r)),
+            _ => false,
+        };
+        if is_new {
+            // It is looked for at once, and for as long as it would have been.
+            self.patient = Some(spare.until);
+            self.spare = None
+        } else {
+            self.rest(false)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
