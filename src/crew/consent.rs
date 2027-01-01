@@ -1,6 +1,7 @@
 //! What sends, pays or deletes waits for the person's yes, unless they asked for exactly that. The AI is told to ask by
 //! itself; this holds even when it does not.
 use super::role::Role;
+use crate::voice::is_unsure;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -113,6 +114,14 @@ const YES: [&str; 13] = [
 /// After these a yes is not a plain one.
 const BUT: [&str; 6] = ["but", "first", "wait", "change", "instead", "except"];
 
+/// What somebody said, as far as it may allow anything. With one word unsure, "don't" may be that word.
+fn surely(said: &str) -> Vec<String> {
+    if is_unsure(said) {
+        vec![]
+    } else {
+        words(said)
+    }
+}
 fn words(s: &str) -> Vec<String> {
     let plain = s.to_lowercase().replace('’', "'");
     let inside = |c: char| c.is_alphanumeric() || c == '\'';
@@ -237,7 +246,7 @@ pub(super) struct Consent {
 impl Consent {
     /// A new job: what was agreed to before counts no more.
     pub fn begin(&mut self, job: &str, strict: bool) {
-        *self = Consent { said: words(job), strict, ..Default::default() }
+        *self = Consent { said: surely(job), strict, ..Default::default() }
     }
     /// One of the person's agents does this job.
     pub fn works_as(&mut self, role: &Role) {
@@ -252,11 +261,11 @@ impl Consent {
     /// They said more.
     pub fn hear(&mut self, more: &str) {
         self.said.push("|".into());
-        self.said.extend(words(more))
+        self.said.extend(surely(more))
     }
     /// They answered the last question.
     pub fn answer(&mut self, reply: &str) {
-        let (mut about, said) = (std::mem::take(&mut self.asked), words(reply));
+        let (mut about, said) = (std::mem::take(&mut self.asked), surely(reply));
         if !is_yes(&said) {
             about.retain(|risk| risk.agrees().contains(&said.join(" ").as_str()))
         }
@@ -400,6 +409,18 @@ mod tests {
             c.answer(reply);
             assert!(!c.allows(Send), "{reply}");
         }
+    }
+    #[test]
+    fn what_was_not_surely_heard_allows_nothing() {
+        let mut c = Consent::default();
+        c.begin("Don't(?) send it to Asha", false);
+        assert!(!c.allows(Send));
+        c.ask_about(Send);
+        c.answer("yes(?)");
+        assert!(!c.allows(Send));
+        c.ask_about(Send);
+        c.answer("yes");
+        assert!(c.allows(Send))
     }
     #[test]
     fn a_new_job_starts_without_any_consent() {

@@ -28,6 +28,7 @@ use crate::hand::person;
 use crate::machine::desktop::{use_real_pixels, Window};
 use crate::machine::{own_window as window, replace, shortcut, WAKE};
 use crate::schedule::How;
+use crate::voice;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use starfall_answer::{plain, tidy};
 use std::cell::{Cell, RefCell};
@@ -186,7 +187,6 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
     app.set_shortcut(shortcut::NAME.into());
     let listening = Listening::default();
     app.set_hearing(listening.hearing.model());
-    bubble.set_hearing(listening.hearing.model());
     let home = Rc::new(Home {
         app,
         bubble,
@@ -528,7 +528,7 @@ impl Home {
         } else {
             self.app.set_words("".into())
         }
-        self.said.push(Message { mine: true, text: words.into(), ..Default::default() });
+        self.said.push(Message { mine: true, text: voice::plain(words).into(), ..Default::default() });
         self.keep_past();
         self.begin(&job, about)
     }

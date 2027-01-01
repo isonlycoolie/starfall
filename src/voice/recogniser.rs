@@ -1,5 +1,5 @@
 //! sherpa-onnx, loaded when it is needed: it finds where someone speaks, and turns that into words.
-use super::{PIECE, RATE};
+use super::{Spoken, PIECE, RATE};
 use crate::machine::library::{self, PLACES, VOICE};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
@@ -48,6 +48,21 @@ struct Segment {
     n: i32,
 }
 
+/// The beginning of what was heard.
+#[repr(C)]
+struct Heard {
+    text: *const c_char,
+    times: *const f32,
+    count: i32,
+    joined: *const c_char,
+    parts: *const *const c_char,
+    /// The same as JSON, the language, the mood and the event.
+    others: [usize; 4],
+    lengths: *const f32,
+    /// How likely each part is, as a logarithm.
+    sure: *const f32,
+}
+
 macro_rules! library {
     ($($name:ident = $symbol:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
         struct Library { $($name: unsafe extern "C" fn($($arg),*) $(-> $out)?),* }
@@ -67,8 +82,8 @@ library! {
     end_stream = "DestroyOfflineStream" (Thing);
     feed = "AcceptWaveformOffline" (Thing, i32, *const f32, i32);
     decode = "DecodeOfflineStream" (Thing, Thing);
-    result = "GetOfflineStreamResult" (Thing) -> *const *const c_char;
-    end_result = "DestroyOfflineRecognizerResult" (*const *const c_char);
+    result = "GetOfflineStreamResult" (Thing) -> *const Heard;
+    end_result = "DestroyOfflineRecognizerResult" (*const Heard);
     new_silence = "CreateVoiceActivityDetector" (*const Silence, f32) -> Thing;
     end_silence = "DestroyVoiceActivityDetector" (Thing);
     hear = "VoiceActivityDetectorAcceptWaveform" (Thing, *const f32, i32);
@@ -174,15 +189,21 @@ impl Recogniser {
             Some(sound)
         }
     }
-    pub fn words(&self, sound: &[f32]) -> String {
+    pub fn words(&self, sound: &[f32]) -> Spoken {
         let l = &self.library;
         unsafe {
             let stream = (l.new_stream)(self.words);
             (l.feed)(stream, RATE as i32, sound.as_ptr(), sound.len() as i32);
             (l.decode)(self.words, stream);
-            // The text is the first thing in the result.
             let result = (l.result)(stream);
-            let said = CStr::from_ptr(*result).to_string_lossy().trim().to_string();
+            let Heard { text, count, parts, sure, .. } = *result;
+            let read = |words: *const c_char| CStr::from_ptr(words).to_string_lossy();
+            let said = if parts.is_null() || sure.is_null() {
+                Spoken::from(&*read(text))
+            } else {
+                let parts: Vec<_> = (0..count as usize).map(|i| (read(*parts.add(i)), *sure.add(i))).collect();
+                Spoken::of(parts.iter().map(|(part, sure)| (&**part, *sure)))
+            };
             (l.end_result)(result);
             (l.end_stream)(stream);
             said

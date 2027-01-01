@@ -1,6 +1,6 @@
 //! Whose turn it is. Voice projects agree on this much: someone who seems to speak gets silence at once, but nothing
 //! is given up until there are words. Without words it was only noise, and the work goes on as if nothing had been.
-use super::Heard;
+use super::{Heard, Spoken};
 use std::time::{Duration, Instant};
 
 /// A shorter sound is a click or a cough.
@@ -18,7 +18,7 @@ pub struct Turns {
     waiting: bool,
     words: bool,
     /// The first part of a sentence that goes on.
-    so_far: String,
+    so_far: Spoken,
     until: Option<Instant>,
 }
 
@@ -40,26 +40,26 @@ impl Turns {
         }
     }
     /// What the whole sentence seems to be so far.
-    pub fn saying(&mut self, words: String, tell: &dyn Fn(Heard)) {
+    pub fn saying(&mut self, words: Spoken, tell: &dyn Fn(Heard)) {
         if !words.is_empty() {
             self.words = true;
             tell(Heard::Saying(words))
         }
     }
     /// They paused. `words`: the whole sentence until here, read again as one.
-    pub fn paused(&mut self, words: String, now: Instant, tell: &dyn Fn(Heard)) {
+    pub fn paused(&mut self, words: Spoken, now: Instant, tell: &dyn Fn(Heard)) {
         self.since = None;
         // A cough has no words.
-        if words.chars().any(char::is_alphanumeric) {
+        if !words.is_empty() {
             self.so_far = words
         }
         self.words = false;
         if self.so_far.is_empty() {
-            tell(Heard::Saying(String::new()));
+            tell(Heard::Saying(Spoken::default()));
             return self.wait(false, tell);
         }
         // The recogniser puts a full stop only where a sentence sounds complete.
-        if self.so_far.ends_with(['.', '?', '!']) {
+        if self.so_far.text().ends_with(['.', '?', '!']) {
             self.finish(tell)
         } else {
             self.until = Some(now + REST)
@@ -67,7 +67,7 @@ impl Turns {
     }
 
     /// The sentence so far, while it is not over.
-    pub fn open(&self) -> &str {
+    pub fn open(&self) -> &Spoken {
         &self.so_far
     }
     /// The words come first, so that nothing starts again before they are known.
@@ -94,7 +94,7 @@ mod tests {
         let tell = |h: Heard| {
             log.borrow_mut().push(match h {
                 Heard::Speaking(on) => if on { "wait" } else { "go on" }.to_string(),
-                Heard::Said(s) => s,
+                Heard::Said(s) => s.text(),
                 _ => return,
             })
         };
@@ -115,7 +115,7 @@ mod tests {
     fn noise_only_makes_it_wait_a_moment() {
         let log = play(|t, at, tell| {
             (0..40).for_each(|i| t.sound(true, at(i * 100), tell));
-            t.paused(String::new(), at(4100), tell);
+            t.paused(Spoken::default(), at(4100), tell);
         });
         assert_eq!(log, ["wait", "go on"]);
     }
