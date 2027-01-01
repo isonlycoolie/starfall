@@ -219,8 +219,10 @@ impl Home {
         let (app, b) = (&self.app, &t.window);
         b.global::<Theme>().set_dark(app.global::<Theme>().get_dark());
         self.arrange_board();
-        b.window().set_minimized(false);
-        b.set_front(true);
+        if b.window().is_minimized() {
+            b.window().set_minimized(false)
+        }
+        // In front only once it is there, which draw_board sees to: a Mac stops drawing a window that begins with both.
         t.opened.set(Instant::now());
         if !b.window().is_visible() {
             let _ = b.show();
@@ -242,6 +244,7 @@ impl Home {
         t.timer.stop();
         self.keep_board();
         let _ = t.window.hide();
+        t.window.set_front(false);
         OURS[2].store(0, SeqCst);
         self.put_page_back();
         // It was empty when it opened.
