@@ -108,20 +108,48 @@ impl Reader {
     /// What stands around a control: all in the part of the window that is `up` steps above it. None if it is gone, if
     /// that is a whole page or window, or if there are more than `most`.
     pub(crate) fn near(&self, c: &Control, up: usize, most: usize) -> Option<Vec<Control>> {
+        let start = std::time::Instant::now();
+        let found = self.near_or_why(c, up, most);
+        // Only in the trials.
+        if let Some(mut f) = std::env::var("STARFALL_SAYS")
+            .ok()
+            .and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok())
+        {
+            use std::io::Write;
+            let said = match &found {
+                Ok(all) => all
+                    .iter()
+                    .map(|c| format!("{}={:?}/{:?}", c.kind.word(), c.name, c.value))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(300)
+                    .collect(),
+                Err(why) => format!("NO {why}"),
+            };
+            let _ = writeln!(f, "near {:?} up {up} in {:?}: {said}", c.name, start.elapsed());
+        }
+        found.ok()
+    }
+    fn near_or_why(&self, c: &Control, up: usize, most: usize) -> std::result::Result<Vec<Control>, String> {
+        let no = |step: &'static str| move |e: windows::core::Error| format!("{step}: {e}");
         unsafe {
-            // Parts that only hold others together are left out of every other view.
-            let walker = self.uia.RawViewWalker().ok()?;
-            let mut el = c.el.here().ok()?.clone();
-            for _ in 0..up {
-                el = walker.GetParentElement(&el).ok()?;
-                if [UIA_DocumentControlTypeId, UIA_WindowControlTypeId].contains(&el.CurrentControlType().ok()?) {
-                    return None;
+            let walker = self.uia.RawViewWalker().map_err(no("walker"))?;
+            let mut el = c.el.here().map_err(no("here"))?.clone();
+            for i in 0..up {
+                el = walker.GetParentElement(&el).map_err(no("parent"))?;
+                let kind = el.CurrentControlType().map_err(no("kind"))?;
+                if [UIA_DocumentControlTypeId, UIA_WindowControlTypeId].contains(&kind) {
+                    return Err(format!("step {i} is {}", kind.0));
                 }
             }
-            let all = el.FindAllBuildCache(TreeScope_Descendants, &self.any, &self.wanted).ok()?;
-            let n = all.Length().ok().filter(|n| *n > 0 && *n as usize <= most)?;
+            let all = el.FindAllBuildCache(TreeScope_Descendants, &self.any, &self.wanted).map_err(no("find"))?;
+            let n = all.Length().map_err(no("length"))?;
+            if n == 0 || n as usize > most {
+                return Err(format!("{n} in it"));
+            }
             let each = (0..n).map(|i| control(all.GetElement(i)?, c.window));
-            Some(each.collect::<Result<Vec<_>>>().ok()?.into_iter().flatten().collect())
+            Ok(each.collect::<Result<Vec<_>>>().map_err(no("control"))?.into_iter().flatten().collect())
         }
     }
     /// Only what carries exactly this name. Much faster than everything.
