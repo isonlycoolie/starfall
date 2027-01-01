@@ -8,7 +8,7 @@ Start-Process $edge "--user-data-dir=$Out\profile --no-first-run --no-default-br
 Start-Sleep 12
 $web = 'http://127.0.0.1:4600'
 function Invoke-Build([string]$Exe, [string]$Words, [string]$Log) {
-  $p = Start-Process $Exe "go --at $web/v1 -m pretend $Words" -PassThru -NoNewWindow -RedirectStandardOutput $Log
+  $p = Start-Process $Exe "go --at $web/v1 -m pretend $Words" -PassThru -NoNewWindow -RedirectStandardOutput $Log -RedirectStandardError "$Log.err.txt"
   $null = $p.Handle
   $most = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
   while (-not $p.WaitForExit(200)) {
@@ -27,10 +27,11 @@ foreach ($r in $From..($From + $Rounds - 1)) {
       Invoke-Build $exe '"send the slip in the lab"' "$Out\$name-$r-$job.txt"
       $said = (Get-Content "$Out\$name-$r-$job.txt" -Raw); $ms = 0
       if ($said -match '(?m)^([\d.,]+) s \(and') { $ms = [math]::Round(1000 * [double]$Matches[1]) }
-      $tail = [uri]::EscapeDataString($said.Substring([math]::Max(0, $said.Length - 400)))
+      $tail = [uri]::EscapeDataString(($said -split "\r?\n" | Select-Object -Last 5) -join " ")
       Invoke-WebRequest "$web/judge?ms=$ms&said=$tail" -UseBasicParsing | Out-Null
       if ($job -eq 'send') { Add-Type -AssemblyName System.Windows.Forms; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^w'); Start-Sleep 1 }
     }
+    if ($env:ONLY_BLIND) { continue }
     Invoke-WebRequest "$web/begin?who=$name&round=$r" -UseBasicParsing | Out-Null
     Invoke-Build $exe '"try the lab"' "$Out\$name-$r.txt"
     # The same job twice: in one program if it can, as the app does it, else in two.

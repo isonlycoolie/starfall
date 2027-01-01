@@ -1,7 +1,7 @@
 //! Nothing is done blindly. Of every press it is known whether anything came of it before the next step builds on it;
 //! what cannot be taken back is pressed only in a window the AI has seen as it is; and a job is done only once something
 //! proved it, or the AI has looked.
-use super::{action::Action, action::Target, calm::takes_keys, worker::*};
+use super::{action::Action, action::Target, calm::takes_keys, consent::risk_of, worker::*};
 use crate::feed::{as_words, Control, Kind, Reading};
 use crate::hand::person;
 use crate::machine::desktop::{exists, pid, title, Window};
@@ -50,6 +50,12 @@ fn still_called(was: &str, is: &str) -> bool {
     let letters = |s: &str| as_words(s).chars().filter(|c| c.is_alphabetic()).collect::<String>();
     let (was, is) = (letters(was), letters(is));
     was == is || (!was.is_empty() && !is.is_empty() && (was.starts_with(&is) || is.starts_with(&was)))
+}
+
+/// The same for what cannot be taken back: there a number may be what it costs or who gets it.
+fn still_exactly(was: &str, is: &str) -> bool {
+    let numbers = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+    still_called(was, is) && numbers(was) == numbers(is)
 }
 
 /// Does it say anything it did not say before? That the button which was pressed has the keyboard now is no answer: a
@@ -161,11 +167,19 @@ impl Worker {
     /// Someone waits for what the last press was to bring. Says so once it is plain that nothing came of it.
     pub(super) fn waits_for_nothing(&mut self, r: &Reading) -> Option<String> {
         let p = self.sure.pressed.as_ref()?;
+        // Until then it may only have flickered, so what counts is how the window stands at that moment.
+        if p.at.elapsed() < DEAD {
+            return None;
+        }
         if !p.can_tell() || self.came_of(p, Some(r)) {
+            let (a, b) = (&p.was.controls, &r.controls);
+            let diff = a.iter().zip(b).find(|(a, b)| (&a.key, &a.name, &a.value, a.state, a.disabled) != (&b.key, &b.name, &b.value, b.state, b.disabled));
+            let words = diff.map(|(a, b)| format!("{:?} {:?} {:?} -> {:?} {:?} {:?}", a.name, a.value, a.state, b.name, b.value, b.state));
+            eprintln!("CAME: {} {} controls, popups {} {}, title {:?} {:?}, {words:?}", a.len(), b.len(), p.was.popups, r.popups, p.title, title(p.window));
             self.sure.pressed = None;
             return None;
         }
-        (p.at.elapsed() > DEAD).then(|| p.nothing_came())
+        Some(p.nothing_came())
     }
 
     /// A new job: what was done before counts no more. Or there is no window to look at.
@@ -207,20 +221,22 @@ impl Worker {
             ));
         }
         let r = self.eye.since(self.window, Instant::now()).ok_or("the window cannot be read")?;
-        let there = r.partial || r.controls.iter().any(|c| !c.disabled && still_called(&c.name, name));
+        let there = r.partial || r.controls.iter().any(|c| !c.disabled && still_exactly(name, &c.name));
         there.then_some(()).ok_or(format!("{name:?} is not there any more. Look again"))
     }
 
     /// An id stands for what it was called when the AI was told of it. Lists put something else in the same place.
     pub(super) fn is_still(&self, id: usize, c: &Control) -> Result<(), String> {
         let now = self.eye.latest().filter(|r| r.window == c.window);
-        let now = now.iter().flat_map(|r| &r.controls).find(|o| o.key == c.key).map(|o| o.name.clone());
-        match now {
-            Some(name) if !still_called(&c.name, &name) => {
-                Err(format!("{id} was {:?} and is now {name:?}. Look again", c.name))
-            }
-            _ => Ok(()),
+        let all = || now.iter().flat_map(|r| &r.controls);
+        let Some(here) = all().find(|o| o.key == c.key) else { return Ok(()) };
+        // With only a number changed it may have counted on, or the list moved and what was meant stands elsewhere.
+        let moved = || here.name != c.name && all().any(|o| o.kind == c.kind && o.name == c.name);
+        let same = if risk_of(&c.name).is_some() { still_exactly } else { still_called };
+        if same(&c.name, &here.name) && !moved() {
+            return Ok(());
         }
+        Err(format!("{id} was {:?} and is now {:?}. Look again", c.name, here.name))
     }
 }
 
@@ -233,5 +249,6 @@ mod tests {
         assert!(still_called("Messages (3)", "Messages (4)") && still_called("0:07", "0:08"));
         assert!(still_called("Save", "Save as draft") && still_called("", ""));
         assert!(!still_called("Delete Asha", "Delete Juma") && !still_called("Reply", "Forward"));
+        assert!(still_exactly("Pay 20", "Pay 20") && !still_exactly("Pay 20", "Pay 50"));
     }
 }
