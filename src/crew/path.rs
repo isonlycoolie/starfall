@@ -56,6 +56,83 @@ fn lasts(job: &str, name: &str) -> bool {
     risk_of(name).is_none() && (!name.contains(|c: char| c.is_ascii_digit()) || theirs(job, name))
 }
 
+impl Worker {
+    /// The same step for another time, or nothing if it only made sense now.
+    fn again(&self, a: &Action) -> Option<Action> {
+        let job = &self.path.job;
+        let named = |t: &Target| -> Option<Target> {
+            let name = match t {
+                Target::Name(n) => n.clone(),
+                Target::Id(id) => {
+                    let (c, r) = (self.known.get(*id)?, self.eye.latest()?);
+                    // Only if the name leads to this one and no other.
+                    pick(&r.controls, &c.name).filter(|found| found.key == c.key && !c.name.is_empty())?.name
+                }
+                _ => return None,
+            };
+            lasts(job, &name).then_some(Target::Name(name))
+        };
+        Some(match a {
+            Action::Press(t) => Action::Press(named(t)?),
+            Action::Double(t) => Action::Double(named(t)?),
+            Action::Right(t) => Action::Right(named(t)?),
+            Action::Hover(t) => Action::Hover(named(t)?),
+            Action::Check(t, on) => Action::Check(named(t)?, *on),
+            Action::Pick(t, option) if lasts(job, option) => Action::Pick(named(t)?, option.clone()),
+            Action::Set(t, text) if theirs(job, text) => Action::Set(named(t)?, text.clone()),
+            Action::Expect(t, value) => Action::Expect(named(t)?, value.clone()),
+            Action::Type(text) if theirs(job, text) => a.clone(),
+            Action::Key(combo) if !combo.to_lowercase().contains("del") => a.clone(),
+            Action::Open(_) | Action::Use(_) | Action::Scroll(_) | Action::ScrollTo(None, _) => a.clone(),
+            Action::Pause(_) | Action::Exactly(_) | Action::Wait(..) | Action::Gone(..) => a.clone(),
+            _ => return None,
+        })
+    }
+
+    /// Only a job that begins with nothing open of its own begins the same way the next time.
+    pub(super) fn begin_path(&mut self, job: &str) {
+        let role = self.role.as_ref().map(|r| r.told()).unwrap_or_default();
+        let over = self.window != 0 || self.id != 1;
+        self.path = Path { job: format!("{}\n{role}", job.trim()), now: Some(vec![]), over, ..Path::default() }
+    }
+    /// What is about to be done. To be asked before it is, while its window still is as the AI saw it.
+    pub(super) fn step_of_path(&self, line: &str, a: &Action) -> Option<(String, Action)> {
+        if self.path.over {
+            return None;
+        }
+        self.again(a).map(|a| (line.to_string(), a))
+    }
+    pub(super) fn add_step(&mut self, step: Option<(String, Action)>) {
+        match (step, self.path.now.as_mut()) {
+            (Some(s), Some(now)) => now.push(s),
+            _ => self.path.now = None,
+        }
+    }
+    /// A turn is over. `plainly`: all of it held, and the AI goes on by what its window says and nothing else.
+    pub(super) fn end_stage(&mut self, plainly: bool) {
+        let path = &mut self.path;
+        let acts = path.now.replace(vec![]);
+        match acts.filter(|_| !path.over) {
+            Some(acts) => path.stages.push(Stage { sees: path.told, acts }),
+            None => path.over = true,
+        }
+        path.over |= !plainly
+    }
+    /// The job is done: this is how. One that took a single turn cannot get shorter.
+    pub(super) fn keep_path(&mut self) {
+        let path = std::mem::take(&mut self.path);
+        if path.stages.iter().filter(|s| !s.acts.is_empty()).count() > 1 {
+            ways(|all| {
+                all.retain(|(job, _)| *job != path.job);
+                all.push_back((path.job, path.stages));
+                if all.len() > KEPT {
+                    all.pop_front();
+                }
+            })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
