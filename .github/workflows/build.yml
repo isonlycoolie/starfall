@@ -24,8 +24,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -49,7 +49,7 @@ jobs:
           bash scripts/try/mac.sh tried
           bash scripts/try/mac-update.sh tried
       - if: always() && inputs.try
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: tried, path: tried, retention-days: 3 }
       - uses: ./.github/actions/keep
         with:
@@ -64,8 +64,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -78,7 +78,7 @@ jobs:
         shell: powershell
         run: ./scripts/try/windows.ps1 tried
       - if: always() && inputs.try
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: tried-windows, path: tried, retention-days: 3 }
       - shell: powershell
         run: ./scripts/package.ps1 -Native
