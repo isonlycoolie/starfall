@@ -17,6 +17,10 @@ use std::time::{Duration, Instant};
 
 const IDLE: &str = "The AI answered, but did nothing. Say it in other words, or choose another model.";
 
+/// Instead of an answer that was given from a window that was not finished.
+const MORE: &str =
+    "MORE CAME in the window while you wrote, so nothing of that was done. Write it again from what it shows now.\n";
+
 pub struct Worker {
     pub(super) id: usize,
     pub(super) team: Arc<Team>,
@@ -32,7 +36,13 @@ pub struct Worker {
     pub(super) before: Option<Arc<Reading>>,
     /// Its window is new and had next to nothing in it when it was read.
     pub(super) bare: bool,
+    /// A pause that is not spent yet, how long the next name may be looked for, and the last one that was cut.
+    pub(super) spare: Option<super::calm::Spare>,
+    pub(super) patient: Option<Instant>,
+    pub(super) cut: Option<super::calm::Cut>,
     pub(super) typed: Typed,
+    /// How this job is done, for the next time.
+    pub(super) path: super::path::Path,
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
@@ -124,6 +134,10 @@ struct Turn {
     rules: Option<String>,
     /// What goes on the board, between board and end board.
     piece: Option<Piece>,
+    /// It answered from a window that was not finished: none of it is done, and this is told again.
+    late: Option<Action>,
+    /// Only what the turn before asked to see, once more.
+    repeats: bool,
 }
 
 /// What the person said in the middle of it, and where that left the work.
@@ -162,7 +176,11 @@ impl Worker {
             acted: Instant::now(),
             before: None,
             bare: false,
+            spare: None,
+            patient: None,
+            cut: None,
             typed: Typed::default(),
+            path: Default::default(),
             on_menu: None,
             unopened: false,
             behind: None,
@@ -243,6 +261,7 @@ impl Worker {
                 turn.hear(words, self)
             });
             turn.hear("\n", self);
+            self.cut = None;
             // Someone forgot to end it.
             if turn.piece.is_some() && turn.end.is_none() {
                 turn.end = Some(Action::Board)
@@ -256,8 +275,15 @@ impl Worker {
                 return Outcome::Failed(e);
             }
             let reading = Instant::now();
-            text = match self.after(turn) {
-                Ok(next) => next,
+            let again = turn.late.take().map(|wanted| Turn {
+                end: Some(wanted),
+                repeats: true,
+                acted: true,
+                ..Turn::default()
+            });
+            let more = if again.is_some() { MORE } else { "" };
+            text = match self.after(again.unwrap_or(turn)) {
+                Ok(next) => more.to_string() + &*next,
                 Err(outcome) => return outcome,
             };
             let thought = first.unwrap_or_default();
@@ -301,8 +327,13 @@ impl Worker {
     fn after(&mut self, mut turn: Turn) -> Result<String, Outcome> {
         // What the person says meanwhile comes before anything the AI meant to do.
         let said = if self.id == 1 { self.team.mail.take() } else { vec![] };
+        if said.is_empty() && turn.failed.is_none() {
+            self.rest_to_look(turn.end.as_ref())
+        }
+        (self.spare, self.patient) = (None, None);
         if !said.is_empty() {
             (turn.end, turn.failed, self.needs_yes) = (None, None, None);
+            self.end_stage(false);
             self.team.consent.lock().unwrap().hear(&said.join("\n"));
             if self.taught {
                 return Ok(interrupted(&said, &turn) + &*super::lesson::not_drawn());
@@ -355,7 +386,11 @@ impl Worker {
         if silent {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
-        self.remember_done(&turn.acts);
+        if !turn.repeats {
+            self.remember_done(&turn.acts);
+            let plainly = matches!(turn.end, None | Some(Action::Look | Action::Done(_))) && turn.failed.is_none();
+            self.end_stage(plainly)
+        }
         if matches!(&turn.end, Some(Action::Ask(..))) && !clarifies && turn.failed.is_none() {
             if let Some(back) = self.sends_back() {
                 return Ok(back + &*self.plan.header());
@@ -376,6 +411,7 @@ impl Worker {
             // "Done" counts only if everything before it held and what was typed is really there.
             Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
                 if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
+                    self.keep_path();
                     return Err(Outcome::Done(answer));
                 }
             }
@@ -446,6 +482,7 @@ impl Worker {
             return format!("{answered}{}. You have no window now.\n", super::kept::refusal(&out));
         }
         self.screen = screen_of(&r);
+        self.path.told = Some(super::path::says(&r));
         let mut notes = answered + &*self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
@@ -546,7 +583,12 @@ impl Turn {
         self.heard += words;
         while let Some(end) = self.heard.find('\n') {
             let line: String = self.heard.drain(..=end).collect();
-            self.line(line.trim(), w)
+            if !line.trim().is_empty() && w.cut.is_some() {
+                self.late = w.came_late()
+            }
+            if self.late.is_none() {
+                self.line(line.trim(), w)
+            }
         }
     }
     fn line(&mut self, line: &str, w: &mut Worker) {
@@ -603,7 +645,9 @@ impl Turn {
                 }
                 self.acted = true;
                 self.acts.push(line.into());
+                let step = w.step_of_path(line, &a);
                 let done = w.perform(line, &a);
+                w.add_step(step.filter(|_| done.is_ok()));
                 self.ticked |= done.is_ok() && matches!(a, Action::Step(_, None));
                 if done.is_err() && (person::stopped() || w.needs_yes.is_some()) {
                     return self.undone.push(line.into());

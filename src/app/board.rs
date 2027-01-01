@@ -56,6 +56,9 @@ enum Whose {
 
 /// Pictures until a window has its new size.
 const SETTLES: u32 = 20;
+/// Where a window loses what it is drawn on, this often it gets another size, by less than anyone sees.
+const RENEWED: Duration = Duration::from_secs(2);
+const UNSEEN: f32 = 0.5;
 
 pub struct Teaching {
     pub window: Board,
@@ -86,11 +89,15 @@ pub struct Teaching {
     large: Cell<bool>,
     /// Where the window should stand, and for how many pictures more that is seen to.
     stands: Cell<Option<(Rect, u32)>>,
+    /// Its place, and whether it was put away when it was last looked at.
+    place: Cell<Rect>,
+    minimised: Cell<bool>,
+    /// When it last got another size, if it needs that.
+    renewed: Cell<Option<Instant>>,
     lower: Cell<Lower>,
     /// They choose where to keep it, in a window that must not lie behind this one.
     saving: Cell<bool>,
     opened: Cell<Instant>,
-    renewed: Cell<Instant>,
     /// Said for a moment at the lower edge.
     note: RefCell<Option<(String, Instant)>>,
     saved: Cell<Option<Instant>>,
@@ -122,9 +129,11 @@ impl Teaching {
             beside: Default::default(),
             large: Default::default(),
             stands: Default::default(),
+            place: Default::default(),
+            minimised: Default::default(),
+            renewed: Cell::new(window::loses_surface().then(Instant::now)),
             saving: Default::default(),
             opened: Cell::new(Instant::now()),
-            renewed: Cell::new(Instant::now()),
             lower: Default::default(),
             note: Default::default(),
             saved: Default::default(),
@@ -292,6 +301,7 @@ impl Home {
         };
         let (wide, tall) = window::fill(t.window.window(), at);
         t.stands.set(Some((at, SETTLES)));
+        t.place.set(at);
         t.window.set_wide(wide);
         t.window.set_tall(tall);
         t.window.set_large(t.large.get());
@@ -321,20 +331,30 @@ impl Home {
         let b = &t.window;
         if let Some(w) = window::handle(b.window()) {
             if OURS[2].swap(w, SeqCst) != w {
-                super::drawing::never_wait(b.window());
-                // Only in the trial: "now" and "size" are without the hook, "hook" has it and never renews.
-                if !matches!(std::env::var("STARFALL_BOARD").as_deref(), Ok("now" | "size" | "plain")) {
-                    super::drawing::hold(b.window())
-                }
+                super::drawing::never_wait(b.window())
+            }
+            let minimised = window::is_away(w);
+            if t.minimised.replace(minimised) && !minimised {
+                // It comes back with the size of what it was put away to.
+                t.stands.set(Some((t.place.get(), SETTLES)))
             }
         }
         // A Mac takes the new size only now, and moves the upper edge with it.
-        if let Some((at, more)) = t.stands.take() {
+        if let Some((at, more)) = t.stands.take().filter(|_| !t.minimised.get()) {
             window::fill(b.window(), at);
+            let size = slint::LogicalSize::new(b.get_wide(), b.get_tall()).to_physical(b.window().scale_factor());
+            if b.window().size() != size {
+                b.window().set_size(size)
+            }
             t.stands.set((more > 1).then_some((at, more - 1)))
         }
+        if t.renewed.get().is_some_and(|last| last.elapsed() >= RENEWED) && !t.minimised.get() {
+            t.renewed.set(Some(Instant::now()));
+            let tall = b.get_tall();
+            b.set_tall(if tall.fract() == 0.0 { tall - UNSEEN } else { tall.ceil() })
+        }
         let front = self.board_in_front();
-        if front != b.get_front() {
+        if front != b.get_front() && !t.minimised.get() {
             b.set_front(front)
         }
         let zoom = self.zoom();
@@ -344,21 +364,6 @@ impl Home {
             self.wipe_tiles()
         }
         let now = Instant::now();
-        let often = match std::env::var("STARFALL_BOARD").as_deref() {
-            Ok("often") => 500,
-            Ok("tick") => 0,
-            _ => u64::MAX,
-        };
-        if t.renewed.get().elapsed() >= Duration::from_millis(often) {
-            t.renewed.set(now);
-            super::drawing::renew(b.window())
-        }
-        // Only in the trial: another height for a moment, as that is known to bring it back.
-        if std::env::var("STARFALL_BOARD").as_deref() == Ok("size") && t.renewed.get().elapsed() >= Duration::from_secs(2) {
-            t.renewed.set(now);
-            let tall = b.get_tall();
-            b.set_tall(if tall.fract() == 0.0 { tall - 0.5 } else { tall.ceil() })
-        }
         let ms = now.duration_since(t.last.replace(now)).as_secs_f32() * 1000.0;
         let high = (b.get_tall() - 2.0 * EDGE - HEAD) / zoom;
         let at = -b.get_at() / zoom;
@@ -368,7 +373,7 @@ impl Home {
             let area = d.sheet.items.get(d.player.at).map(|i| (i.area, i.aside));
             let seen = |a: &Area| a.y < at + high && a.bottom() > at;
             // Whoever looks something up misses nothing: the pen waits for them.
-            let hidden = b.window().is_minimized() || t.saving.get();
+            let hidden = t.minimised.get() || t.saving.get();
             let waits = hidden || t.away.get() && area.as_ref().is_some_and(|a| !seen(&a.0));
             if t.away.get() && !waits && area.is_some() {
                 t.away.set(false)

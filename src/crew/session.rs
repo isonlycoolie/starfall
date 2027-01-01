@@ -73,6 +73,9 @@ impl Session {
             self.worker.new_job(text);
             self.worker.directly(text)
         };
+        if simple.is_none() && !self.asked {
+            self.worker.walk_path()
+        }
         let outcome = simple.unwrap_or_else(|| {
             let role = self.worker.introduce();
             self.think(&format!("{text}{earlier}{role}"))
