@@ -93,6 +93,12 @@ impl Worker {
         }
     }
 
+    /// Is anything in this part not as in the last picture of it?
+    pub(super) fn looks_different(&mut self, part: &Part) -> bool {
+        let Ok(now) = self.take_picture(part) else { return false };
+        self.sight.as_ref().and_then(|old| now.changes(old)).is_some_and(|c| !c.is_empty())
+    }
+
     fn take_picture(&mut self, part: &Part) -> Result<Sight, String> {
         // What is only painted announces no change, so give it the time a person would. A window that says what is in it
         // has said so when it changed, and is done once it is quiet again.
