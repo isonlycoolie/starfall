@@ -93,6 +93,7 @@ impl Home {
         self.pod.made.set(true);
         OURS[1].store(w, SeqCst);
         window::be_a_tool(w);
+        window::stay_clear(w);
         window::only(w, self.pod.parts.get());
         if self.pod.there.get() {
             self.place_bubble();

@@ -423,6 +423,7 @@ impl Home {
             });
         };
         if OURS[0].swap(w, SeqCst) != w {
+            window::stay_clear(w);
             window::show_icon(w)
         }
         window::bring_forward(w);

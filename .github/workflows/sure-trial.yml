@@ -6,12 +6,48 @@ on:
 permissions:
   contents: read
 concurrency: { group: sure-trial, cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never, GH_TOKEN: "${{ github.token }}" }
 jobs:
-  painter:
+  build-windows:
     runs-on: windows-latest
-    timeout-minutes: 6
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: lesson-${{ github.sha }}
+          restore-keys: lesson-
+      - run: cargo build --profile dist --locked --bins
+      - uses: actions/upload-artifact@v4
+        with: { name: built, path: "target/dist/*.exe", retention-days: 3 }
+  painter:
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { app: [new, published] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: built, path: new }
+      - shell: bash
+        run: mkdir published && gh release download v0.5.0 -R "$GITHUB_REPOSITORY" -p starfall-windows-update.tar.gz && tar -xzf starfall-windows-update.tar.gz -C published && find published
       - shell: powershell
-        run: ./scripts/try/painter/probe.ps1
+        run: |
+          $exe = (Get-ChildItem ${{ matrix.app }} -Recurse -Filter starfall.exe | Select-Object -First 1).FullName; $exe
+          ./scripts/try/painter/app.ps1 $exe "$PWD\tried"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "painter-${{ matrix.app }}", path: tried, retention-days: 3 }
+  tests:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: cargo test --locked --workspace
