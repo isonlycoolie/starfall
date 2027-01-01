@@ -3,6 +3,7 @@
 pub(crate) mod alarm;
 mod ax;
 pub(crate) mod capture;
+pub(crate) mod clipboard;
 pub(crate) mod clock;
 pub mod desktop;
 pub mod feed;

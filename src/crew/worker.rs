@@ -578,6 +578,8 @@ impl Worker {
                 }
                 done => {
                     if done.is_ok() {
+                        // What is done without the AI has no line.
+                        let line = if line.is_empty() { &in_words(a, &self.known) } else { line };
                         self.has_done(line, a)
                     }
                     return done;
