@@ -96,6 +96,9 @@ impl Worker {
             }
             let heard = person::changes(pid(self.window));
             let Some(r) = self.eye.since(self.window, from) else { break };
+            if let Some(why) = self.waits_for_nothing(&r) {
+                return Err(why);
+            }
             // What was already there counts too, once the window has had time to change.
             let old_counts = start.elapsed() > if self.typed.sent { ms(3000) } else { ms(1000) };
             let titled = title(self.window).to_lowercase();

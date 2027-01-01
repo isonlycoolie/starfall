@@ -5,6 +5,7 @@ use super::{action::Action, action::Target, aim::pick, consent::risk_of, team::E
 use crate::feed::Reading;
 use crate::hand::person;
 use crate::machine::desktop::pid;
+use crate::voice::is_unsure;
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
@@ -94,7 +95,7 @@ impl Worker {
     /// Only a job that begins with nothing open of its own begins the same way the next time.
     pub(super) fn begin_path(&mut self, job: &str) {
         let role = self.role.as_ref().map(|r| r.told()).unwrap_or_default();
-        let over = self.window != 0 || self.id != 1;
+        let over = self.window != 0 || self.id != 1 || is_unsure(job);
         self.path = Path { job: format!("{}\n{role}", job.trim()), now: Some(vec![]), over, ..Path::default() }
     }
     /// What is about to be done. To be asked before it is, while its window still is as the AI saw it.
