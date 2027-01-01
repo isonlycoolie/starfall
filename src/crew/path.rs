@@ -4,9 +4,11 @@
 use super::{action::Action, action::Target, aim::pick, consent::risk_of, team::Event, words::in_words, worker::*};
 use crate::feed::Reading;
 use crate::hand::person;
+use crate::machine::desktop::pid;
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
+use std::time::Instant;
 
 /// So many jobs are remembered.
 const KEPT: usize = 20;
@@ -142,7 +144,7 @@ impl Worker {
         };
         let (mut done, mut stopped) = (vec![], false);
         'all: for stage in &stages {
-            if stage.sees != self.now_says(stage.sees.is_some()) {
+            if !self.comes_to(stage.sees) {
                 stopped = true;
                 break;
             }
@@ -157,9 +159,8 @@ impl Worker {
                 done.push(line.clone())
             }
         }
-        self.rest(true);
         self.release();
-        (self.spare, self.patient, self.cut) = (None, None, None);
+        (self.spare, self.patient) = (None, None);
         self.note(format!(
             "a known way: {} steps done, {}",
             done.len(),
@@ -177,18 +178,33 @@ impl Worker {
         }
         self.path.over = true
     }
-    fn now_says(&mut self, wants_window: bool) -> Option<u64> {
-        if self.window == 0 && self.coming.is_some() && wants_window {
+    /// Does its window say what it said then? It is waited for as long as it was the last time, and no longer than it
+    /// takes to come.
+    fn comes_to(&mut self, sees: Option<u64>) -> bool {
+        let Some(wanted) = sees else { return self.window == 0 };
+        if self.window == 0 && self.coming.is_some() {
             until(8000, || {
                 self.follow();
                 self.window != 0 || person::stopped()
             });
         }
-        if self.window == 0 {
-            return None;
+        // If it looks as it did before, nobody can tell whether it has reacted yet.
+        let same = self.before.as_ref().is_some_and(|b| b.window == self.window && says(b) == wanted);
+        if same {
+            self.rest()
         }
-        self.rest(true);
-        self.settled().map(|r| says(&r))
+        let end = self.spare.take().map_or_else(Instant::now, |s| s.until);
+        while !same && self.window != 0 && Instant::now() < end && !person::stopped() {
+            let heard = person::changes(pid(self.window));
+            let Some(r) = self.eye.since(self.window, Instant::now()) else { return false };
+            if !r.partial && says(&r) == wanted {
+                return self.all_landed(&r);
+            }
+            nap((r.took.as_millis() as u64 / 2).clamp(5, 60));
+            person::await_change(pid(self.window), heard, 100);
+            self.follow()
+        }
+        self.window != 0 && self.settled().is_some_and(|r| says(&r) == wanted && self.all_landed(&r))
     }
 }
 

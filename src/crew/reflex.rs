@@ -15,8 +15,10 @@ const ANYWAY: Duration = Duration::from_millis(400);
 /// What the rules watch is looked at this often even if nothing is announced: it is only a small part of the window.
 const SOON: u64 = 30;
 /// A part of a window this far above what is watched, and no larger than this.
-const UP: usize = 4;
+const UP: usize = 6;
 const FEW: usize = 40;
+/// If there is no such part, it is looked for again only after this.
+const LATER: Duration = Duration::from_secs(5);
 /// One that is to act again and again does so at most this often.
 const REST: Duration = Duration::from_millis(500);
 const HOW: &str = "a line of reflex is such as when \"Price\" > 105.5 press \"Sell\", with > < is has changes appears \
@@ -201,7 +203,7 @@ impl Worker {
             }
             let (c, whole) = (&r.controls[whose(&r.controls, &rule.name)?], said(&r.controls, &rule.name));
             let fits = |up: &usize| {
-                let near = self.reader.near(c, *up).filter(|all| all.len() <= FEW);
+                let near = self.reader.near(c, *up, FEW);
                 near.is_some_and(|all| alike(&said(&all, &rule.name), &whole))
             };
             (1..=UP).find(fits).map(|up| (c.clone(), up))
@@ -211,7 +213,7 @@ impl Worker {
     /// What each rule watches says now. None if a part is no longer what it was.
     fn look_near(&self, rules: &[Rule], parts: &[Part]) -> Option<Vec<Option<String>>> {
         let one = |(rule, (c, up)): (&Rule, &Part)| {
-            let now = said(&self.reader.near(c, *up)?, &rule.name);
+            let now = said(&self.reader.near(c, *up, FEW)?, &rule.name);
             now.is_some().then_some(now)
         };
         rules.iter().zip(parts).map(one).collect()
@@ -242,7 +244,7 @@ impl Worker {
         self.release();
         let (start, mut minds) = (Instant::now(), vec![Mind::default(); rules.len()]);
         let (mut told, mut last): (Vec<String>, Option<Arc<Reading>>) = (vec![], None);
-        let (mut looks, mut parts): (_, Option<Vec<Part>>) = (0, None);
+        let (mut looks, mut parts, mut tried): (_, Option<Vec<Part>>, Option<Instant>) = (0, None, None);
         let ended = 'all: loop {
             if person::stopped() {
                 break "the person came first".to_string();
@@ -272,7 +274,10 @@ impl Worker {
                     nap(2);
                     continue;
                 }
-                parts = self.parts(&rules, &r);
+                if tried.is_none_or(|t| t.elapsed() > LATER) {
+                    parts = self.parts(&rules, &r);
+                    tried = Some(Instant::now()).filter(|_| parts.is_none())
+                }
                 if parts.is_some() {
                     self.eye.rest()
                 }

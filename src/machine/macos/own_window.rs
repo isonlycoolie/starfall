@@ -174,6 +174,11 @@ pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
     (Point { x: at.left + x.round() as i32, y: at.top + y.round() as i32 }, 1.0)
 }
 
+/// Is it put away into the Dock? The system itself is asked, as it is also brought back there.
+pub fn is_away(w: Window) -> bool {
+    MainThreadMarker::new().and_then(|here| ours(w, here)).is_some_and(|w| w.isMiniaturized())
+}
+
 /// The person asked the system to keep still.
 pub fn calm() -> bool {
     unsafe { msg_send![&NSWorkspace::sharedWorkspace(), accessibilityDisplayShouldReduceMotion] }

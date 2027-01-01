@@ -105,18 +105,24 @@ impl Reader {
         }
         Ok(())
     }
-    /// What stands around a control: all in the part of the window that is `up` steps above it. None if it is gone.
-    pub(crate) fn near(&self, c: &Control, up: usize) -> Option<Vec<Control>> {
-        let (mut found, mut limits) = (vec![], Limits::new(LONGEST, MOST));
+    /// What stands around a control: all in the part of the window that is `up` steps above it. None if it is gone, if
+    /// that is a whole page or window, or if there are more than `most`.
+    pub(crate) fn near(&self, c: &Control, up: usize, most: usize) -> Option<Vec<Control>> {
         unsafe {
-            let walker = self.uia.ControlViewWalker().ok()?;
+            // Parts that only hold others together are left out of every other view.
+            let walker = self.uia.RawViewWalker().ok()?;
             let mut el = c.el.here().ok()?.clone();
             for _ in 0..up {
-                el = walker.GetParentElement(&el).ok()?
+                el = walker.GetParentElement(&el).ok()?;
+                if [UIA_DocumentControlTypeId, UIA_WindowControlTypeId].contains(&el.CurrentControlType().ok()?) {
+                    return None;
+                }
             }
-            self.walk(&el, (c.window, true), &mut limits, &mut found).ok()?
+            let all = el.FindAllBuildCache(TreeScope_Descendants, &self.any, &self.wanted).ok()?;
+            let n = all.Length().ok().filter(|n| *n > 0 && *n as usize <= most)?;
+            let each = (0..n).map(|i| control(all.GetElement(i)?, c.window));
+            Some(each.collect::<Result<Vec<_>>>().ok()?.into_iter().flatten().collect())
         }
-        (!limits.partial && !found.is_empty()).then_some(found)
     }
     /// Only what carries exactly this name. Much faster than everything.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
