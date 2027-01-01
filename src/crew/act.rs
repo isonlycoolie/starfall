@@ -10,13 +10,18 @@ use std::time::{Duration, Instant};
 
 impl Worker {
     pub(super) fn act(&mut self, a: &Action) -> Result<(), String> {
-        if !matches!(a, Action::Show(Some(_)) | Action::Pause(_) | Action::Wait(..) | Action::Expect(..)) {
+        if !matches!(a, Action::Pause(_) | Action::Exactly(_)) {
+            self.rest_before(a)
+        }
+        use Action::{Exactly, Expect, Pause, Show, Wait};
+        if !matches!(a, Show(Some(_)) | Pause(_) | Exactly(_) | Wait(..) | Expect(..)) {
             // What it was about may not be there any more.
             self.unmark()
         }
         match a {
             Action::Show(None) => return Ok(()),
-            Action::Pause(ms) => return Ok(nap((*ms).min(3000))),
+            Action::Pause(ms) => return Ok(self.pause(*ms)),
+            Action::Exactly(ms) => return Ok(self.exactly(*ms)),
             Action::Wait(words, _) | Action::Gone(words, _) if !worth_waiting_for(words) => {
                 return Err(
                     "those are not words a program shows. Wait for words you expect, or pause with wait 500, then see"

@@ -105,6 +105,19 @@ impl Reader {
         }
         Ok(())
     }
+    /// What stands around a control: all in the part of the window that is `up` steps above it. None if it is gone.
+    pub(crate) fn near(&self, c: &Control, up: usize) -> Option<Vec<Control>> {
+        let (mut found, mut limits) = (vec![], Limits::new(LONGEST, MOST));
+        unsafe {
+            let walker = self.uia.ControlViewWalker().ok()?;
+            let mut el = c.el.here().ok()?.clone();
+            for _ in 0..up {
+                el = walker.GetParentElement(&el).ok()?
+            }
+            self.walk(&el, (c.window, true), &mut limits, &mut found).ok()?
+        }
+        (!limits.partial && !found.is_empty()).then_some(found)
+    }
     /// Only what carries exactly this name. Much faster than everything.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>> {
         if high::through(w) {
