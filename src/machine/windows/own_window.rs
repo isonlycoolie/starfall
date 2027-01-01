@@ -146,6 +146,11 @@ pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
     (Point { x: at.x + (x * scale).round() as i32, y: at.y + (y * scale).round() as i32 }, scale)
 }
 
+/// Is it put away into the taskbar? The system itself is asked, as it is also put away and brought back there.
+pub fn is_away(w: Window) -> bool {
+    unsafe { IsIconic(hwnd(w)) }.as_bool()
+}
+
 /// The person asked Windows to keep still.
 pub fn calm() -> bool {
     let mut moves = windows::core::BOOL(1);
