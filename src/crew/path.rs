@@ -131,6 +131,65 @@ impl Worker {
             })
         }
     }
+
+    /// Goes the way the same job took before, as far as everything is as it was. The AI hears what was done.
+    pub(in crate::crew) fn walk_path(&mut self) {
+        if self.path.over {
+            return;
+        }
+        let Some(stages) = ways(|all| all.iter().find(|(job, _)| *job == self.path.job).map(|(_, s)| s.clone())) else {
+            return;
+        };
+        let (mut done, mut stopped) = (vec![], false);
+        'all: for stage in &stages {
+            if stage.sees != self.now_says(stage.sees.is_some()) {
+                stopped = true;
+                break;
+            }
+            for (line, a) in &stage.acts {
+                let words = in_words(a, &self.known);
+                (self.team.tell)(Event::Step { worker: self.id, line: line.clone(), words });
+                if person::stopped() || self.perform(line, a).is_err() {
+                    // Whatever held it up, a question too, comes up again when the AI gets there.
+                    (self.needs_yes, stopped) = (None, true);
+                    break 'all;
+                }
+                done.push(line.clone())
+            }
+        }
+        self.rest(true);
+        self.release();
+        (self.spare, self.patient, self.cut) = (None, None, None);
+        self.note(format!(
+            "a known way: {} steps done, {}",
+            done.len(),
+            if stopped { "then it differed" } else { "all of it" }
+        ));
+        if !done.is_empty() {
+            self.meanwhile += &format!(
+                "ALREADY DONE without you, as the last time they asked for exactly this:\n{}\nLook at what came of it, and go on from there.\n",
+                done.join("\n")
+            )
+        }
+        // Another way will be found now, and that one is kept.
+        if stopped {
+            ways(|all| all.retain(|(job, _)| *job != self.path.job))
+        }
+        self.path.over = true
+    }
+    fn now_says(&mut self, wants_window: bool) -> Option<u64> {
+        if self.window == 0 && self.coming.is_some() && wants_window {
+            until(8000, || {
+                self.follow();
+                self.window != 0 || person::stopped()
+            });
+        }
+        if self.window == 0 {
+            return None;
+        }
+        self.rest(true);
+        self.settled().map(|r| says(&r))
+    }
 }
 
 #[cfg(test)]
