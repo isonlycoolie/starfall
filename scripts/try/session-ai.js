@@ -19,6 +19,7 @@ const TASKS = {
 };
 let task = 0, part = 0;
 function answer(told) {
+  told = told.replaceAll("(?)", "");
   const newest = Math.max(0, ...[...told.matchAll(/\btask (\d+)/gi)].map((m) => +m[1]));
   if (newest > task) [task, part] = [newest, 0];
   if (task >= 100) return "wait 30\nlook\n"; // over and over, until they stop it
