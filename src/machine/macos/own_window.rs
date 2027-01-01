@@ -6,7 +6,7 @@ use objc2::rc::Retained;
 use objc2::{define_class, msg_send, sel, ClassType, MainThreadMarker};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGPoint, CGRect};
-use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSObject};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSObject, NSProcessInfo};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::platform::{Key, WindowEvent};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
@@ -177,6 +177,12 @@ pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
 /// Is it put away into the Dock? The system itself is asked, as it is also brought back there.
 pub fn is_away(w: Window) -> bool {
     MainThreadMarker::new().and_then(|here| ours(w, here)).is_some_and(|w| w.isMiniaturized())
+}
+
+/// From macOS 26 a window that stands still may lose what it is drawn on, and then shows stripes or nothing until it gets
+/// another size.
+pub fn loses_surface() -> bool {
+    NSProcessInfo::processInfo().operatingSystemVersion().majorVersion >= 26
 }
 
 /// The person asked the system to keep still.

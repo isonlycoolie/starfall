@@ -56,6 +56,9 @@ enum Whose {
 
 /// Pictures until a window has its new size.
 const SETTLES: u32 = 20;
+/// Where a window loses what it is drawn on, this often it gets another size, by less than anyone sees.
+const RENEWED: Duration = Duration::from_secs(2);
+const UNSEEN: f32 = 0.5;
 
 pub struct Teaching {
     pub window: Board,
@@ -89,6 +92,8 @@ pub struct Teaching {
     /// Its place, and whether it was put away when it was last looked at.
     place: Cell<Rect>,
     minimised: Cell<bool>,
+    /// When it last got another size, if it needs that.
+    renewed: Cell<Option<Instant>>,
     lower: Cell<Lower>,
     /// They choose where to keep it, in a window that must not lie behind this one.
     saving: Cell<bool>,
@@ -126,6 +131,7 @@ impl Teaching {
             stands: Default::default(),
             place: Default::default(),
             minimised: Default::default(),
+            renewed: Cell::new(window::loses_surface().then(Instant::now)),
             saving: Default::default(),
             opened: Cell::new(Instant::now()),
             lower: Default::default(),
@@ -341,6 +347,11 @@ impl Home {
                 b.window().set_size(size)
             }
             t.stands.set((more > 1).then_some((at, more - 1)))
+        }
+        if t.renewed.get().is_some_and(|last| last.elapsed() >= RENEWED) && !t.minimised.get() {
+            t.renewed.set(Some(Instant::now()));
+            let tall = b.get_tall();
+            b.set_tall(if tall.fract() == 0.0 { tall - UNSEEN } else { tall.ceil() })
         }
         let front = self.board_in_front();
         if front != b.get_front() && !t.minimised.get() {

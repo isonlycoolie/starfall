@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency: { group: speed-5, cancel-in-progress: true }
+concurrency: { group: speed-6, cancel-in-progress: true }
 env: { CARGO_TERM_COLOR: never }
 jobs:
   old:
@@ -45,7 +45,7 @@ jobs:
     needs: [old, new]
     strategy:
       fail-fast: false
-      matrix: { part: [0] }
+      matrix: { part: [0, 1, 2, 3, 4, 5] }
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
