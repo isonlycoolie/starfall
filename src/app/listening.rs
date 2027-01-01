@@ -38,6 +38,20 @@ pub struct Listening {
     wrong: RefCell<Option<Trouble>>,
 }
 
+/// Shown instead of doing what they may not have said.
+const UNHEARD: &str = "Say that again";
+const UNHEARD_FOR: Duration = Duration::from_millis(2500);
+
+/// What people say between two things, and to each other. On its own it asks for nothing.
+const BETWEEN: [&str; 20] = [
+    "ok", "okay", "yeah", "yep", "yes", "um", "uh", "hmm", "mm", "mhm", "well", "so", "and", "then", "but", "like",
+    "right", "alright", "oh", "ah",
+];
+fn means_nothing(words: &str) -> bool {
+    let low = words.to_lowercase();
+    low.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).all(|w| BETWEEN.contains(&w))
+}
+
 /// Said on its own this means now, without asking any AI.
 fn means_stop(words: &str) -> bool {
     let plain: String = words.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
@@ -165,26 +179,33 @@ impl Home {
             }
             Heard::Speaking(on) => person::speaks(on),
             Heard::Saying(words) => {
-                self.listening.hearing.show(&words);
+                self.listening.hearing.show(&words.text());
                 if !words.is_empty() {
                     self.make_room();
                     self.tell_heard()
                 }
                 if self.settings.borrow().ahead && !self.busy() {
-                    self.engine.ahead(words)
+                    self.engine.ahead(words.beginning())
                 }
             }
             Heard::Said(words) => {
-                self.listening.hearing.finish(&words);
-                if means_stop(&words) {
+                let (text, mut time) = (words.text(), HEARD);
+                self.listening.hearing.finish(&text);
+                if means_stop(&text) {
                     self.stop()
+                } else if !words.is_heard() {
+                    self.engine.ahead(String::new());
+                    self.tell_hearing(UNHEARD);
+                    time = UNHEARD_FOR
+                } else if means_nothing(&text) && !self.waits_for_answer() {
+                    self.engine.ahead(String::new())
                 } else {
-                    self.send(&words)
+                    self.send(&words.marked())
                 }
                 // What it was at stands there again, once theirs could be read.
-                self.listening.back.start(TimerMode::SingleShot, HEARD, || {
+                self.listening.back.start(TimerMode::SingleShot, time, || {
                     on_window(|h| {
-                        if h.busy() && h.bubble.get_yours() {
+                        if (h.busy() || h.is_listening()) && h.bubble.get_yours() {
                             h.show_bubble()
                         }
                     })
@@ -214,6 +235,11 @@ impl Home {
             b.set_box(false)
         }
     }
+    /// Did starfall ask them something? Then "okay" says a lot.
+    fn waits_for_answer(&self) -> bool {
+        let last = self.said.iter().filter(|m| !m.mine).last();
+        self.asks.borrow().is_some() || last.is_some_and(|m| m.text.trim_end().ends_with('?'))
+    }
     /// They have begun to write in the small box.
     pub fn is_writing(&self) -> bool {
         self.bubble.get_box() && !self.bubble.get_words().is_empty()
@@ -235,7 +261,13 @@ impl Home {
 
 #[cfg(test)]
 mod tests {
-    use super::means_stop;
+    use super::{means_nothing, means_stop};
+
+    #[test]
+    fn talk_between_two_things_is_no_job() {
+        assert!(means_nothing("Yeah, Okay.") && means_nothing("Okay, and then"));
+        assert!(!means_nothing("No") && !means_nothing("Okay, close it") && !means_nothing("Go on"));
+    }
 
     #[test]
     fn only_a_bare_stop_stops() {

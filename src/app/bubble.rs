@@ -346,9 +346,12 @@ impl Home {
     }
     /// They speak. What is heard is not shown: it is sent once they are done.
     pub fn tell_heard(&self) {
+        self.tell_hearing("Listening")
+    }
+    pub fn tell_hearing(&self, words: &str) {
         if self.pod.there.get() && !self.bubble.get_box() {
             self.be_quiet();
-            self.tell(told(Telling::Hears, "Listening"))
+            self.tell(told(Telling::Hears, words))
         }
     }
     pub fn tell_stopped(&self) {
