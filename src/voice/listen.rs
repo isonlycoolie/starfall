@@ -2,7 +2,7 @@
 use super::recogniser::Recogniser;
 use super::state::{State, Watch};
 use super::turns::Turns;
-use super::{Heard, PIECE, RATE};
+use super::{Heard, Spoken, PIECE, RATE};
 use crate::brain::{Kind, Trouble};
 use crate::machine::mic::{self, Mic};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -21,7 +21,7 @@ pub struct Ears {
     /// those parts read alone got 27.6% of words wrong, the whole sentence 23.7%.
     sound: Vec<f32>,
     /// What was said before `sound`, in a long sentence.
-    before: String,
+    before: Spoken,
     turns: Turns,
     /// When to read the unfinished sentence again: less often the longer that takes.
     again: Instant,
@@ -30,21 +30,18 @@ pub struct Ears {
 impl Ears {
     /// Ready for a new person speaking, nothing kept of before.
     fn fresh(self) -> Ears {
-        Ears { sound: vec![], before: String::new(), turns: Turns::default(), again: Instant::now(), ..self }
+        Ears { sound: vec![], before: Spoken::default(), turns: Turns::default(), again: Instant::now(), ..self }
     }
 
     pub fn new() -> Result<Ears, String> {
-        let (sound, before, turns) = (vec![], String::new(), Turns::default());
+        let (sound, before, turns) = (vec![], Spoken::default(), Turns::default());
         Ok(Ears { recogniser: Recogniser::start()?, sound, before, turns, again: Instant::now() })
     }
 
-    fn read(&self) -> String {
-        let said = self.recogniser.words(&self.sound);
-        match (self.before.is_empty(), said.is_empty()) {
-            (true, _) => said,
-            (false, true) => self.before.clone(),
-            (false, false) => format!("{} {said}", self.before),
-        }
+    fn read(&self) -> Spoken {
+        let mut said = self.before.clone();
+        said += self.recogniser.words(&self.sound);
+        said
     }
 
     /// The first sentence takes longer than the others, so it is one of silence, before anyone is told to speak.
@@ -66,7 +63,7 @@ impl Ears {
             // Without words it was noise, which may go on for as long as music plays.
             let open = !self.turns.open().is_empty();
             if !open || self.sound.len() > CONTEXT {
-                self.before = self.turns.open().to_string();
+                self.before = self.turns.open().clone();
                 self.sound.drain(..self.sound.len().saturating_sub(BEFORE));
             }
         }
@@ -74,7 +71,7 @@ impl Ears {
         if !speaking && self.turns.open().is_empty() {
             let extra = self.sound.len().saturating_sub(BEFORE);
             self.sound.drain(..extra);
-            self.before.clear()
+            self.before = Spoken::default()
         } else if speaking && !behind && Instant::now() > self.again {
             let began = Instant::now();
             let so_far = self.read();
@@ -252,12 +249,12 @@ mod tests {
             for piece in sound.chunks_exact(PIECE) {
                 ears.hear(piece, true, &mut watch, &|h| {
                     if let Heard::Said(s) = h {
-                        said.borrow_mut().push(s)
+                        said.borrow_mut().push((s.is_heard(), s.text(), s.marked()))
                     }
                 })
             }
         }
         println!("{:#?}", said.borrow());
-        assert!(said.borrow().iter().any(|s| s.contains("Scroll down")));
+        assert!(said.borrow().iter().any(|s| s.1.contains("Scroll down")));
     }
 }
