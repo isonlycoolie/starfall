@@ -12,36 +12,7 @@ const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 
-/// A window that is never quiet, such as one with a clock or a film, counts as ready when nothing came or went for this
-/// long.
-const SAME: Duration = ms(120);
-
 impl Worker {
-    /// Until the program has been quiet for `calm` ms. None if the window cannot be read.
-    fn until_quiet(&mut self, calm: u64, start: Instant) -> Option<()> {
-        let mut shape = None;
-        while quiet(pid(self.window)) < calm && start.elapsed() < ms(1200) {
-            nap(4);
-            if start.elapsed() < ms(60) {
-                continue;
-            }
-            let r = self.eye.since(self.window, self.acted + LATE)?;
-            let now = (r.window, r.shape());
-            match shape {
-                Some((was, since)) if was == now => {
-                    if r.at.saturating_duration_since(since) >= SAME {
-                        break;
-                    }
-                }
-                _ => shape = Some((now, r.at)),
-            }
-            // The next look at it, without keeping the program busy with looks.
-            nap((r.took.as_millis() as u64).clamp(8, 60));
-            self.eye.since(self.window, Instant::now())?;
-        }
-        Some(())
-    }
-
     /// The window once it has finished reacting to what we did. None if it cannot be read.
     pub(super) fn settled(&mut self) -> Option<Arc<Reading>> {
         let start = Instant::now();
@@ -52,7 +23,9 @@ impl Worker {
         std::thread::sleep(from.saturating_duration_since(Instant::now()));
         loop {
             self.follow();
-            self.until_quiet(calm, start)?;
+            while quiet(pid(self.window)) < calm && start.elapsed() < ms(1200) {
+                nap(4)
+            }
             let r = self.eye.since(self.window, from)?;
             if self.acted.elapsed() < PATIENCE && self.before.as_ref().is_some_and(|b| b.says_the_same(&r)) {
                 nap(40);

@@ -1,9 +1,8 @@
 //! A thread that only keeps the newest reading of one window, so nobody waits for one that could already exist.
-use super::{Control, Kind, Reader};
+use super::{Control, Reader};
 use crate::hand::person::quiet;
 use crate::machine::desktop::{exists, family, pid, Window};
 use crate::machine::feed::TRUST;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -28,14 +27,6 @@ impl Reading {
     pub fn still_true(&self) -> bool {
         !self.partial && self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
     }
-    /// What there is to use in it, whatever it says: a clock or a film changes only words.
-    pub fn shape(&self) -> u64 {
-        let mut h = DefaultHasher::new();
-        let used = self.controls.iter().filter(|c| !matches!(c.kind, Kind::Text | Kind::Progress | Kind::Image));
-        used.for_each(|c| (&c.key, c.state, c.disabled).hash(&mut h));
-        (self.window, self.arriving, h.finish()).hash(&mut h);
-        h.finish()
-    }
     /// Nothing in it differs from this other one.
     pub fn says_the_same(&self, other: &Reading) -> bool {
         let same = |(a, b): (&Control, &Control)| {
@@ -53,6 +44,9 @@ struct Eye {
     window: Window,
     wanted_at: Instant,
     newest: Option<Arc<Reading>>,
+    /// A moment to read it at, whatever happens, and what it was like then.
+    mark: Option<Instant>,
+    marked: Option<Arc<Reading>>,
     over: bool,
 }
 
@@ -61,7 +55,7 @@ pub struct Watch(Arc<(Mutex<Eye>, Condvar)>);
 
 impl Watch {
     pub fn start() -> Watch {
-        let eye = Eye { window: 0, wanted_at: Instant::now(), newest: None, over: false };
+        let eye = Eye { window: 0, wanted_at: Instant::now(), newest: None, mark: None, marked: None, over: false };
         let shared = Arc::new((Mutex::new(eye), Condvar::new()));
         let mine = shared.clone();
         std::thread::spawn(move || keep_reading(&mine));
@@ -73,6 +67,14 @@ impl Watch {
     /// Reads nothing until it is asked again, so a program is not kept busy with looks nobody needs.
     pub fn rest(&self) {
         self.0 .0.lock().unwrap().window = 0
+    }
+    /// Has it read at this moment, to be compared later.
+    pub fn mark(&self, moment: Instant) {
+        let mut e = self.0 .0.lock().unwrap();
+        (e.mark, e.marked) = (Some(moment), None)
+    }
+    pub fn marked(&self) -> Option<Arc<Reading>> {
+        self.0 .0.lock().unwrap().marked.clone()
     }
     /// The window as read at or after `moment`, waiting for that reading if needed.
     pub fn since(&self, window: Window, moment: Instant) -> Option<Arc<Reading>> {
@@ -111,7 +113,8 @@ fn keep_reading((eye, bell): &(Mutex<Eye>, Condvar)) {
                 }
                 let wanted = e.newest.as_ref().is_none_or(|r| r.window != e.window || r.at < e.wanted_at);
                 let moved = e.newest.as_ref().is_some_and(|r| r.at.elapsed() > rest && !r.still_true());
-                if e.window != 0 && (wanted || moved) {
+                let due = e.mark.is_some_and(|m| m <= Instant::now()) && e.marked.is_none();
+                if e.window != 0 && (wanted || moved || due) {
                     break e.window;
                 }
                 e = bell.wait_timeout(e, Duration::from_millis(30)).unwrap().0;
@@ -139,7 +142,11 @@ fn keep_reading((eye, bell): &(Mutex<Eye>, Condvar)) {
         if let Some(old) = e.newest.as_ref().filter(|old| old.says_the_same(&reading)) {
             reading.since = old.since
         }
-        e.newest = Some(Arc::new(reading));
+        let reading = Arc::new(reading);
+        if e.mark.is_some_and(|m| m <= at) && e.marked.is_none() {
+            e.marked = Some(reading.clone())
+        }
+        e.newest = Some(reading);
         drop(e);
         bell.notify_all();
     }
