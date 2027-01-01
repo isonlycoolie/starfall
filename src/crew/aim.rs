@@ -21,7 +21,7 @@ fn distance(called: &str, name: &str) -> Option<(bool, bool)> {
 }
 
 /// The best control whose name begins with this: exact first, then in view.
-fn pick(all: &[Control], name: &str) -> Option<Control> {
+pub(super) fn pick(all: &[Control], name: &str) -> Option<Control> {
     let usable = |c: &&Control| !c.kind.is_label() && !c.disabled;
     let mut found: Vec<_> = all.iter().filter(usable).filter_map(|c| Some((distance(&c.name, name)?, c))).collect();
     found.sort_by_key(|(far, c)| (*far, c.out_of_view));
@@ -159,13 +159,15 @@ impl Worker {
                 return Ok(c);
             }
         }
-        let start = Instant::now();
+        // A pause before it is time to look for it.
+        let start = self.patient.take().unwrap_or_else(Instant::now).max(Instant::now());
         while start.elapsed() < Duration::from_secs(4) && !person::stopped() {
             // The program has finished and it is not there.
             if start.elapsed() > Duration::from_millis(1500) && quiet(pid(self.window)) > 1000 {
                 break;
             }
             self.follow();
+            let heard = person::changes(pid(self.window));
             let quick = |w: Window| self.reader.read_named(w, name).ok().and_then(|v| pick(&v, name));
             if let Some(c) = family(self.window).into_iter().find_map(quick) {
                 return Ok(c);
@@ -177,7 +179,8 @@ impl Worker {
             {
                 return Ok(c);
             }
-            nap(15)
+            nap(5);
+            person::await_change(pid(self.window), heard, 10);
         }
         // Last, anything that only mentions it.
         let low = name.to_lowercase();

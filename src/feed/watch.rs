@@ -1,14 +1,17 @@
 //! A thread that only keeps the newest reading of one window, so nobody waits for one that could already exist.
-use super::{Control, Reader};
+use super::{Control, Kind, Reader};
 use crate::hand::person::quiet;
 use crate::machine::desktop::{exists, family, pid, Window};
 use crate::machine::feed::TRUST;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// One reading of a window and everything that popped out of it.
 pub struct Reading {
     pub at: Instant,
+    /// When it was first seen as it is now.
+    pub since: Instant,
     pub window: Window,
     pub controls: Vec<Control>,
     /// A page with nothing in it yet.
@@ -24,6 +27,14 @@ impl Reading {
     /// The system has announced no change since this was read.
     pub fn still_true(&self) -> bool {
         !self.partial && self.at.elapsed() < TRUST && quiet(pid(self.window)) as u128 >= self.at.elapsed().as_millis()
+    }
+    /// What there is to use in it, whatever it says: a clock or a film changes only words.
+    pub fn shape(&self) -> u64 {
+        let mut h = DefaultHasher::new();
+        let used = self.controls.iter().filter(|c| !matches!(c.kind, Kind::Text | Kind::Progress | Kind::Image));
+        used.for_each(|c| (&c.key, c.state, c.disabled).hash(&mut h));
+        (self.window, self.arriving, h.finish()).hash(&mut h);
+        h.finish()
     }
     /// Nothing in it differs from this other one.
     pub fn says_the_same(&self, other: &Reading) -> bool {
@@ -58,6 +69,10 @@ impl Watch {
     }
     pub fn latest(&self) -> Option<Arc<Reading>> {
         self.0 .0.lock().unwrap().newest.clone()
+    }
+    /// Reads nothing until it is asked again, so a program is not kept busy with looks nobody needs.
+    pub fn rest(&self) {
+        self.0 .0.lock().unwrap().window = 0
     }
     /// The window as read at or after `moment`, waiting for that reading if needed.
     pub fn since(&self, window: Window, moment: Instant) -> Option<Arc<Reading>> {
@@ -119,8 +134,13 @@ fn keep_reading((eye, bell): &(Mutex<Eye>, Condvar)) {
         let took = at.elapsed();
         rest = took * 3; // reading costs the program time too
         let (popups, text) = (windows.len() - 1, OnceLock::new());
-        let reading = Reading { at, window, controls, arriving, partial, popups, took, text };
-        eye.lock().unwrap().newest = Some(Arc::new(reading));
+        let mut reading = Reading { at, since: at, window, controls, arriving, partial, popups, took, text };
+        let mut e = eye.lock().unwrap();
+        if let Some(old) = e.newest.as_ref().filter(|old| old.says_the_same(&reading)) {
+            reading.since = old.since
+        }
+        e.newest = Some(Arc::new(reading));
+        drop(e);
         bell.notify_all();
     }
 }
