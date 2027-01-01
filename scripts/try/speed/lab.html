@@ -25,7 +25,7 @@ press("mute", async (k) => { const d = await delay(); setTimeout(() => { add("p"
 press("edit", async (k) => { const d = await delay(); add("p", "Opening the editor"); setTimeout(() => { const i = add("input", ""); i.setAttribute("aria-label", "New name"); i.focus(); say("came edit"); i.addEventListener("input", () => say("typed", { text: i.value })); }, d); });
 press("words", async (k) => { const d = await delay(); setTimeout(() => { add("p", "The answer is ready"); say("came words"); }, d); });
 $("mark").addEventListener("click", () => say("press mark"));
-press("tick", () => { let t = 0; timers.push(setInterval(() => ($("clock").textContent = "Passed: " + ++t), 50)); });
+press("tick", () => { let t = 0; timers.push(setInterval(() => ($("clock").textContent = "Passed: " + ++t), 16)); });
 press("price", () => { let p = 100; timers.push(setInterval(() => ($("bid").textContent = String((p += Math.random() < 0.5 ? 1 : -1) > 103 ? 103 : p)), 90));
   setTimeout(() => { clearInterval(timers.pop()); requestAnimationFrame(() => { $("bid").textContent = "250"; say("came price"); }); }, 1200 + Math.random() * 900); });
 $("sell").addEventListener("click", () => say("press sell", { bid: $("bid").textContent }));
