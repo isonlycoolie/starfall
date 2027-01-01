@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Speed Lab</title>
+<style>body{font:15px system-ui;margin:20px;max-width:900px}button,input,a{font:inherit;margin:4px;padding:6px 10px}section{min-height:60px;border-top:1px solid #ccc;padding:8px}</style>
+<h1>Speed Lab</h1>
+<p><button id="reset">Start over</button> <button id="local">Open panel</button> <button id="plain">Load plainly</button>
+<button id="bar">Load with bar</button> <button id="mute">Load in silence</button> <button id="edit">Edit name</button>
+<button id="words">Fetch answer</button> <button id="mark">Mark it</button> <button id="tick">Start ticker</button>
+<button id="price">Start price</button> <button id="sell">Take it</button> <a id="go" href="/next">Next page</a></p>
+<section id="out" role="region" aria-label="Result"></section>
+<p>Price: <output id="bid" aria-label="Bid">100</output></p><p id="clock"></p>
+<ul id="list"></ul>
+<script>
+const $ = (i) => document.getElementById(i), out = $("out");
+const say = (what, more = {}) => navigator.sendBeacon("/log", JSON.stringify({ what, at: performance.timeOrigin + performance.now(), ...more }));
+let n = 0, timers = [], delay = () => fetch("/delay").then((r) => r.json());
+const clear = () => { timers.forEach(clearInterval); timers = []; out.replaceChildren(); $("clock").textContent = ""; $("bid").textContent = "100"; };
+const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; out.append(e); return e; };
+const many = (word) => { for (let i = 1; i <= 8; i++) add("button", `${word} ${i}`); };
+const press = (id, f) => $(id).addEventListener("click", () => { clear(); n++; say("press " + id); f(n); });
+press("reset", () => add("p", "Ready again"));
+press("local", (k) => { add("p", "Panel is open " + k); many("Tool"); });
+// Something shows at once, and what was wanted comes later. With nothing that says so.
+press("plain", async (k) => { const d = await delay(); add("p", "Working on it"); setTimeout(() => { add("p", "Plain result is here"); many("Row"); say("came plain"); }, d); });
+press("bar", async (k) => { const d = await delay(); const p = add("progress", ""); p.setAttribute("aria-label", "Getting it"); setTimeout(() => { p.remove(); add("p", "Bar result is here"); many("Line"); say("came bar"); }, d); });
+press("mute", async (k) => { const d = await delay(); setTimeout(() => { add("p", "Silent result is here"); many("Item"); say("came mute"); }, d); });
+press("edit", async (k) => { const d = await delay(); add("p", "Opening the editor"); setTimeout(() => { const i = add("input", ""); i.setAttribute("aria-label", "New name"); i.focus(); say("came edit"); i.addEventListener("input", () => say("typed", { text: i.value })); }, d); });
+press("words", async (k) => { const d = await delay(); setTimeout(() => { add("p", "The answer is ready"); say("came words"); }, d); });
+$("mark").addEventListener("click", () => say("press mark"));
+press("tick", () => { let t = 0; timers.push(setInterval(() => ($("clock").textContent = "Passed: " + ++t), 50)); });
+press("price", () => { let p = 100; timers.push(setInterval(() => ($("bid").textContent = String((p += Math.random() < 0.5 ? 1 : -1) > 103 ? 103 : p)), 90));
+  setTimeout(() => { clearInterval(timers.pop()); requestAnimationFrame(() => { $("bid").textContent = "250"; say("came price"); }); }, 1200 + Math.random() * 900); });
+$("sell").addEventListener("click", () => say("press sell", { bid: $("bid").textContent }));
+for (let i = 1; i <= 120; i++) { const li = document.createElement("li"); li.textContent = `Entry ${i} of a list as long as many pages have `; const b = document.createElement("button"); b.textContent = "Open entry " + i; li.append(b); $("list").append(li); }
+say("loaded");
+</script></html>
