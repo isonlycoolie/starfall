@@ -34,7 +34,7 @@ fn main() {
 
 fn go(mut args: Vec<String>) {
     let mut flag = |name: &str| args.iter().position(|a| a == name).map(|i| args.remove(i)).is_some();
-    let (chatgpt, trace) = (flag("--chatgpt"), flag("-v"));
+    let (chatgpt, trace, twice) = (flag("--chatgpt"), flag("-v"), flag("--twice"));
     let mut option = |name: &str| {
         let i = args.iter().position(|a| a == name).filter(|i| i + 1 < args.len())?;
         args.remove(i);
@@ -73,26 +73,28 @@ fn go(mut args: Vec<String>) {
             Event::Plan { worker, done, total, now } => println!("{at:>6.2}s {worker}  [plan {done}/{total}] {now}"),
         }
     };
-    let hand = match Hand::new(Duration::from_millis(12)) {
-        Ok(h) => h,
-        Err(e) => return println!("{e}"),
-    };
-    let mut session = match Session::begin(pool, hand, Default::default(), Box::new(show)) {
-        Ok(s) => s,
-        Err(e) => return println!("{e}"),
-    };
-    println!("{:>6.2}s    ready", start.elapsed().as_secs_f64());
-    let (outcome, r) = session.ask(&args.join(" "), "", role.as_ref());
-    match outcome {
-        Outcome::Done(x) => println!("\n{x}"),
-        Outcome::Asks(x) => println!("\nIt asks: {} {:?}", x.text, x.answers),
-        Outcome::Failed(x) => println!("\nIt failed: {x}"),
-        Outcome::Stopped => println!("\nStopped."),
-    }
-    println!(
+    for _ in 0..1 + twice as usize {
+        let hand = match Hand::new(Duration::from_millis(12)) {
+            Ok(h) => h,
+            Err(e) => return println!("{e}"),
+        };
+        let mut session = match Session::begin(pool.clone(), hand, Default::default(), Box::new(show)) {
+            Ok(s) => s,
+            Err(e) => return println!("{e}"),
+        };
+        println!("{:>6.2}s    ready", start.elapsed().as_secs_f64());
+        let (outcome, r) = session.ask(&args.join(" "), "", role.as_ref());
+        match outcome {
+            Outcome::Done(x) => println!("\n{x}"),
+            Outcome::Asks(x) => println!("\nIt asks: {} {:?}", x.text, x.answers),
+            Outcome::Failed(x) => println!("\nIt failed: {x}"),
+            Outcome::Stopped => println!("\nStopped."),
+        }
+        println!(
         "\n{:.1} s (and {:.1} s waiting for you), {} turns, {} actions, {} workers. A person's hands alone: about {:.0} s, {:.1}x",
         r.seconds, r.polite, r.turns, r.actions, r.workers, r.by_hand, r.by_hand / r.seconds
     );
+    }
 }
 
 /// What the AI would be shown, written to a file, to check it by eye.

@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency: { group: speed, cancel-in-progress: true }
+concurrency: { group: speed-2, cancel-in-progress: true }
 env: { CARGO_TERM_COLOR: never }
 jobs:
   old:
@@ -45,9 +45,9 @@ jobs:
     needs: [old, new]
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2] }
+      matrix: { part: [0, 1, 2, 3, 4, 5] }
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: new }
       - shell: powershell
-        run: ./scripts/try/speed/rounds.ps1 "$PWD\out" 12 "old=$PWD\old.exe" "new=$PWD\new.exe"
+        run: ./scripts/try/speed/rounds.ps1 "$PWD\out" (${{ matrix.part }} * 4 + 1) 4 "old=$PWD\old.exe" "new=$PWD\new.exe"
       - if: always()
         shell: bash
         run: node scripts/try/speed/sum.js out/rows.txt old new | tee -a "$GITHUB_STEP_SUMMARY"

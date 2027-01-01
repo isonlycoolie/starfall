@@ -1,9 +1,18 @@
 // A page whose every part comes when it is told to, and a pretend AI that works on it. Both on one clock, so what was
-// waited for and what was lost by not waiting can be told apart. lab.js <port> <file to write> [seconds the AI thinks]
+// waited for and what was lost by not waiting can be told apart. lab.js <port> <file to write> [seconds the AI thinks at each turn of the job that is done twice]
 const fs = require("fs"), http = require("http"), path = require("path");
-const [port, file, think = "0"] = process.argv.slice(2);
+const [port, file, think = "1.4"] = process.argv.slice(2);
 const page = fs.readFileSync(path.join(__dirname, "lab.html"), "utf8");
 const DELAYS = [120, 300, 550, 900, 1300];
+// The same small job twice: the second time it may be known already.
+const AGAIN = [
+  'use "Speed Lab"\npress "Start over"\nwait "Ready again"\nlook',
+  'press "Load plainly"\nwait 1500\nlook',
+  'press "Load with bar"\nwait "Bar result"\nlook',
+  'press "Edit name"\nwait 1500\ntype "Asha Juma"\nlook',
+  'press "Start over"\nwait "Ready again"\nlook',
+];
+let again = false, turns = 0, results = [];
 let round = 0, delay = 0, seen = [], steps = [], now = 0, out = [];
 const look = (name, press, wait, holds) => ({ name, d: 1, say: `press "${press}"\nwait ${wait}\nlook`, from: "press", ok: (told) => told.includes(holds) });
 const all = () => [
@@ -32,6 +41,11 @@ http.createServer((ask, answer) => {
   ask.on("data", (d) => (body += d)).on("end", () => {
     const at = Date.now();
     if (url.pathname === "/log") { seen.push(JSON.parse(body)); return answer.end(); }
+    if (url.pathname === "/took") {
+      const r = results.shift();
+      fs.appendFileSync(file, JSON.stringify({ who: out.who, round, name: url.searchParams.get("name"), delay: 0, ms: +url.searchParams.get("ms"), ok: !!r?.ok, turns: r?.turns }) + "\n");
+      return answer.end("ok");
+    }
     if (url.pathname === "/delay") return answer.end(String(delay));
     if (url.pathname === "/lab") { answer.setHeader("content-type", "text/html"); return answer.end(page); }
     if (url.pathname === "/next") {
@@ -39,9 +53,22 @@ http.createServer((ask, answer) => {
       return setTimeout(() => { answer.setHeader("content-type", "text/html"); answer.end('<title>Speed Lab, next</title><h1>This is the next page</h1><p>With a few words.</p><a href="/lab">Back to the lab</a>'); }, delay);
     }
     if (url.pathname.endsWith("/models")) return answer.end(JSON.stringify({ data: [{ id: "pretend" }] }));
-    if (url.pathname === "/begin") { round = +url.searchParams.get("round"); out = []; steps = all(); now = -1; out.who = url.searchParams.get("who"); return answer.end("ok"); }
+    if (url.pathname === "/begin") { round = +url.searchParams.get("round"); out = []; steps = all(); now = -1; seen = []; results = []; again = url.searchParams.has("again"); turns = 0; if (again) { now = 0; delay = 550; } out.who = url.searchParams.get("who"); return answer.end("ok"); }
     if (!url.pathname.endsWith("/chat/completions")) { answer.statusCode = 404; return answer.end(); }
     const told = text(JSON.parse(body).messages.at(-1).content);
+    const reply = (content, after) => {
+      answer.setHeader("content-type", "text/event-stream");
+      setTimeout(() => answer.end(`data: ${JSON.stringify({ choices: [{ delta: { content: content + "\n" } }] })}\n\ndata: [DONE]\n\n`), after * 1000);
+    };
+    if (again) {
+      const known = told.split("ALREADY DONE")[1];
+      if (known) now = known.split("Look at what came of it")[0].split("\npress ").length - 1;
+      turns++;
+      if (now < AGAIN.length) return reply(AGAIN[now++], think);
+      results.push({ ok: seen.some((s) => s.what === "typed" && s.text === "Asha Juma") && told.includes("Ready again"), turns });
+      now = 0; seen = []; turns = 0;
+      return reply('done "That was all."', think);
+    }
     const was = steps[now];
     if (was?.from) {
       const first = seen.find((s) => s.what.startsWith(was.from)), last = was.to && was.to !== "turn" ? seen.find((s) => s.what === was.to && (!first || s.at >= first.at)) : { at };
@@ -51,8 +78,7 @@ http.createServer((ask, answer) => {
     }
     now++; seen = [];
     delay = DELAYS[(round + now) % DELAYS.length];
-    const content = (steps[now]?.say ?? 'done "nothing left"') + "\n";
-    answer.setHeader("content-type", "text/event-stream");
-    setTimeout(() => answer.end(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`), think * 1000);
+    const content = steps[now]?.say ?? 'done "nothing left"';
+    reply(content, 0);
   });
 }).listen(+port, "127.0.0.1");
