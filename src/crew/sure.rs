@@ -75,3 +75,91 @@ pub(super) fn is_so_already(c: &Control) -> bool {
     c.state == "selected" || (c.focused && matches!(c.kind, Kind::Field | Kind::Combo | Kind::Doc))
 }
 
+impl Worker {
+    /// A step was carried out. What is to be seen of it?
+    pub(super) fn has_done(&mut self, line: &str, a: &Action) {
+        use Action::*;
+        let proves = matches!(a, Wait(..) | Gone(..) | Expect(..));
+        let acts = matches!(
+            a,
+            Press(_) | Double(_) | Right(_) | Key(_) | Type(_) | Drag(_) | Set(..) | Check(..) | Pick(..) | Open(_)
+        );
+        if proves {
+            // Words that were there before the press prove nothing. What a control is expected to be is how it has to be.
+            let now = self.eye.latest();
+            let came = self.sure.pressed.as_ref().is_none_or(|p| self.came_of(p, now.as_deref()));
+            if came {
+                self.sure.pressed = None
+            }
+            if came || matches!(a, Expect(..)) {
+                self.sure.unproved = None
+            }
+        }
+        let aimed = self.sure.aimed.take();
+        if !acts {
+            return;
+        }
+        self.sure.steps += 1;
+        // These look for themselves whether it holds, and what was typed is looked for before the end.
+        let looked = match a {
+            Set(..) | Check(..) | Pick(..) => true,
+            Type(text) => !text.ends_with('\n'),
+            Open(_) => self.window != 0,
+            _ => false,
+        };
+        if !looked {
+            self.sure.unproved = Some(line.into())
+        }
+        self.sure.pressed = None;
+        let (Press(t) | Double(t) | Right(t)) = a else { return };
+        // What is only painted can be told by a picture, and the AI looks at that itself.
+        if matches!(t, Target::At(..) | Target::Seen(..)) {
+            return;
+        }
+        let Some(was) = self.before.clone().filter(|r| r.window == self.window) else { return };
+        let Some((title, false)) = aimed else { return };
+        self.sure.pressed = Some(Pressed { line: line.into(), at: self.acted, window: was.window, title, was })
+    }
+
+    /// Is anything in its window, or in front of it, not as it was before the press?
+    fn came_of(&self, p: &Pressed, r: Option<&Reading>) -> bool {
+        self.window != p.window
+            || !exists(p.window)
+            || title(p.window) != p.title
+            || r.is_some_and(|r| r.popups != p.was.popups || says_more(&p.was, r))
+    }
+
+    /// Before the next step: did anything come of the last press? If not, what was planned after it is not done.
+    pub(super) fn sure_of_last(&mut self, next: &Action) -> Result<(), String> {
+        use Action::*;
+        // These wait for something themselves, or touch nothing.
+        if matches!(next, Pause(_) | Exactly(_) | Wait(..) | Gone(..) | Expect(..) | Show(_) | LetGo(_)) {
+            return Ok(());
+        }
+        let Some(p) = self.sure.pressed.take() else { return Ok(()) };
+        if !p.can_tell() {
+            return Ok(());
+        }
+        // A pause between the two is time for it too.
+        let end = self.patient.map_or(p.at + ANSWERS, |t| t.max(p.at + ANSWERS));
+        let (mut from, program) = (p.at, pid(p.window));
+        loop {
+            self.follow();
+            let heard = person::changes(program);
+            let r = if self.window == p.window { self.eye.since(p.window, from) } else { None };
+            if person::stopped() {
+                return Ok(());
+            }
+            if self.came_of(&p, r.as_deref()) {
+                self.sure.unproved.take_if(|line| *line == p.line);
+                return Ok(());
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            person::await_change(program, heard, 60.min(left.as_millis() as u64));
+            from = Instant::now()
+        }
+        Err(p.nothing_came())
+    }
