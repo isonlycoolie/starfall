@@ -25,6 +25,7 @@ mod role;
 mod see;
 mod session;
 mod stream;
+mod sure;
 mod teach;
 mod team;
 mod track;

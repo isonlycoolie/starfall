@@ -1,12 +1,12 @@
-name: speed rounds
+name: sure steps
 # Old and new build in turns on the same page, for numbers. Never merged.
 on:
   push:
-    branches: [test/speed-rounds]
+    branches: [test/sure-steps]
 permissions:
   contents: read
   actions: read
-concurrency: { group: speed-6, cancel-in-progress: true }
+concurrency: { group: sure-1, cancel-in-progress: true }
 env: { CARGO_TERM_COLOR: never }
 jobs:
   old:
@@ -15,10 +15,10 @@ jobs:
     steps:
       - uses: actions/cache@v4
         id: kept
-        with: { path: old.exe, key: old-460aa4e-1 }
+        with: { path: old.exe, key: old-050-1 }
       - if: steps.kept.outputs.cache-hit != 'true'
         uses: actions/checkout@v5
-        with: { ref: 460aa4e10c6291bef187f32fcb5fa0680f83c27f, persist-credentials: false, path: src }
+        with: { ref: c5afa7a2ae3e1337566298addee7b76ae90232b0, persist-credentials: false, path: src }
       - if: steps.kept.outputs.cache-hit != 'true'
         shell: bash
         run: cd src && cargo build --profile dist --locked --bin starfall-cli && cp target/dist/starfall-cli.exe ../old.exe

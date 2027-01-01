@@ -2,7 +2,6 @@ import { Motion, Theme } from "theme.slint";
 import { Logo, Mood, Orb } from "logo.slint";
 import { Icon, IconButton, Icons, Scroller, TextButton, Words } from "parts.slint";
 import { Field } from "field.slint";
-import { Hearing } from "hearing.slint";
 import { Answered, Part } from "answer.slint";
 import { Written } from "written.slint";
 import { Head } from "doll.slint";
@@ -74,13 +73,11 @@ component Answer inherits Rectangle {
 
 component Says inherits Rectangle {
     in property <Line> line;
-    in property <[string]> hearing;
     in property <bool> faced;
     callback answer(int);
     callback leave;
     property <bool> here: root.line.first;
     property <bool> asks: root.line.kind == Telling.asks;
-    property <bool> hears: root.line.kind == Telling.hears;
     out property <length> wide: inside.preferred-width;
     width: root.wide;
     height: root.asks ? 48px : 38px;
@@ -97,22 +94,15 @@ component Says inherits Rectangle {
         VerticalLayout {
             alignment: center;
             padding-right: root.asks ? 10px : 0px;
-            if !root.hears || root.hearing.length == 0: Written {
+            Written {
                 text: root.line.text;
                 time: root.line.time;
-                shines: root.line.kind == Telling.still || root.line.kind == Telling.tells;
-                ink: root.hears ? Theme.on-hears : Theme.on-tells;
-                edge: root.hears ? Theme.mark : Theme.writes;
+                shines: root.line.kind == Telling.still || root.line.kind == Telling.tells || root.line.kind == Telling.hears;
+                ink: Theme.on-tells;
+                edge: Theme.writes;
                 font-size: 16px;
                 font-weight: 500;
                 letter-spacing: -0.08px;
-            }
-            if root.hears && root.hearing.length > 0: Hearing {
-                words: root.hearing;
-                ink: Theme.on-hears;
-                font-size: 16px;
-                font-weight: 500;
-                one-line: true;
             }
         }
         for answer[i] in root.line.answers: VerticalLayout {
@@ -167,7 +157,6 @@ export component Bubble inherits Window {
     // Whether the line of words is there at all, and whether it is the person's.
     in property <bool> told;
     in property <bool> yours;
-    in property <[string]> hearing;
     // Whose face goes with the words: its look, or -1.
     in property <int> look: -1;
     in property <string> who;
@@ -269,15 +258,13 @@ export component Bubble inherits Window {
             opacity: self.shown ? 1 : 0;
             transform-scale: self.shown ? 1 : 0.965;
             border-radius: root.high > 40px ? 24px : 19px;
-            background: root.yours ? Theme.hears : Theme.tells;
-            border-width: root.yours ? 1px : 0px;
-            border-color: Theme.hears-edge;
+            background: Theme.tells;
             drop-shadow-blur: 16px;
             drop-shadow-offset-y: 4px;
             drop-shadow-color: #00000030;
             animate y, opacity, transform-scale { duration: root.grows ? 240ms : 320ms; easing: Motion.ease; }
             animate width, height { duration: root.grows ? Motion.grow : 0ms; easing: Motion.flow; }
-            animate border-radius, background { duration: 320ms; easing: Motion.ease; }
+            animate border-radius { duration: 320ms; easing: Motion.ease; }
             Grip {
                 pressed-once => { if root.stance == Stance.resting { root.open(); } }
                 taken => { root.drag(); }
@@ -287,10 +274,8 @@ export component Bubble inherits Window {
                 clip: true;
                 for line in root.lines: Says {
                     line: line;
-                    hearing: root.hearing;
                     faced: root.look >= 0 && !root.yours;
-                    // What one says oneself keeps its beginning. When it gets long, its end is what counts.
-                    x: line.kind == Telling.hears ? min(0px, pill.width - self.wide) : (pill.width - self.width) / 2;
+                    x: (pill.width - self.width) / 2;
                     answer(i) => { root.answer(i); }
                     leave => { root.leave(); }
                     function fits() {
@@ -455,7 +440,6 @@ export component Bubble inherits Window {
                             font-size: Theme.text;
                             label: root.hint;
                             hint: root.hint;
-                            hearing: root.hearing;
                             send(words) => { root.send(words); }
                             leave => { root.shut(); }
                         }

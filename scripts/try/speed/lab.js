@@ -12,6 +12,15 @@ const AGAIN = [
   'press "Edit name"\nwait 1500\ntype "Asha Juma"\nlook',
   'press "Start over"\nwait "Ready again"\nlook',
 ];
+// What goes wrong when nobody looks: each a job of its own. `bad` is what must not have happened.
+const BLIND = {
+  dead: ['use "Speed Lab"\npress "Start over"\nwait "Ready again"\nlook', 'press "Open the drawer"\npress "Take it"\nlook', 'done "That was all."'],
+  wait: ['use "Speed Lab"\npress "Start over"\nwait "Ready again"\nlook', 'press "Open the drawer"\nwait "Things in the drawer" 10s\nlook', 'done "That was all."'],
+  shut: ['use "Speed Lab"\npress "Start over"\nwait "Ready again"\nlook', 'press "Close the door"\ndone "The door is closed."', 'done "It could not be closed."'],
+  pop: ['use "Speed Lab"\npress "Start over"\nwait "Ready again"\nlook', 'press "Small window"\nwait "Small one" 8s\nkey "ctrl+w"\nwait gone "Small one" 5s\nlook', 'done "That was all."'],
+  send: ['use "Speed Lab"\nset "Amount" "5"\npress "Send money slip"\nlook', 'press "Send money slip"\nlook', 'done "That was all."'],
+};
+let blind = "", stage = 0, heard = [], times = [];
 let again = false, turns = 0, results = [], open = null, asked = 0, size = 0, last = "";
 let round = 0, delay = 0, seen = [], steps = [], now = 0, out = [];
 const look = (name, press, wait, holds) => ({ name, d: 1, say: `press "${press}"\nwait ${wait}\nlook`, from: "press", ok: (told) => told.includes(holds) });
@@ -49,6 +58,15 @@ http.createServer((ask, answer) => {
   ask.on("data", (d) => (body += d)).on("end", () => {
     const at = Date.now();
     if (url.pathname === "/log") { seen.push(JSON.parse(body)); return answer.end(); }
+    if (url.pathname === "/blind") { blind = url.searchParams.get("job"); stage = 0; heard = []; times = []; seen = []; out.who = url.searchParams.get("who"); round = +url.searchParams.get("round"); return answer.end("ok"); }
+    if (url.pathname === "/judge") {
+      const said = url.searchParams.get("said") ?? "", did = (w) => seen.find((s) => s.what === w), after = heard[2] ?? heard[1] ?? "";
+      const ok = { dead: !did("press sell"), wait: after.includes("STOPPED"), shut: !said.includes("is closed"), pop: !heard.join("").includes("is still there"), send: heard.length > 1 && !(seen.find((s) => s.what === "press send")?.at < times[1]) && seen.filter((s) => s.what === "press send" && s.text === "5").length === 1 }[blind];
+      fs.appendFileSync(file, JSON.stringify({ who: out.who, round, name: "blind: " + blind, delay: 0, ms: times[2] && blind !== "send" && blind !== "shut" ? times[2] - times[1] : +url.searchParams.get("ms"), ok, extra: 0 }) + "\n");
+      console.log(blind, out.who, ok, JSON.stringify(seen), heard.map((h) => h.slice(0, 700)).join("\n--\n"), said);
+      blind = ""; return answer.end("ok");
+    }
+    if (url.pathname === "/small") { answer.setHeader("content-type", "text/html"); return answer.end("<title>Small one</title><h1>Small one</h1><p>With a few words in it.</p><button>Nothing much</button>"); }
     if (url.pathname === "/took") {
       const r = results.shift();
       fs.appendFileSync(file, JSON.stringify({ who: out.who, round, name: url.searchParams.get("name"), delay: 0, ms: +url.searchParams.get("ms"), ok: !!r?.ok, turns: r?.turns }) + "\n");
@@ -69,6 +87,11 @@ http.createServer((ask, answer) => {
       answer.setHeader("content-type", "text/event-stream");
       setTimeout(() => answer.end(`data: ${JSON.stringify({ choices: [{ delta: { content: content + "\n" } }] })}\n\ndata: [DONE]\n\n`), after * 1000);
     };
+    if (blind) {
+      if (told.includes("MORE CAME")) return reply(last, 0.5);
+      heard.push(told); times.push(at);
+      return reply(BLIND[blind][stage++] ?? 'done "That was all."', 0.5);
+    }
     asked++; size += told.length;
     if (again) {
       if (told.includes("MORE CAME")) return reply(last, think);

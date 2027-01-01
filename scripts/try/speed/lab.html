@@ -4,7 +4,7 @@
 <p><button id="reset">Start over</button> <button id="local">Open panel</button> <button id="plain">Load plainly</button>
 <button id="bar">Load with bar</button> <button id="mute">Load in silence</button> <button id="edit">Edit name</button>
 <button id="words">Fetch answer</button> <button id="mark">Mark it</button> <button id="tick">Start ticker</button>
-<button id="price">Start price</button> <button id="sell">Take it</button> <a id="go" href="/next">Next page</a></p>
+<button id="price">Start price</button> <button id="sell">Take it</button> <button id="dead">Open the drawer</button> <button id="shut">Close the door</button> <button id="pop">Small window</button> <a id="go" href="/next">Next page</a></p>
 <section id="out" role="region" aria-label="Result"></section>
 <p><span>Bid</span> <b id="bid">100</b></p><p id="clock"></p>
 <ul id="list"></ul>
@@ -28,6 +28,11 @@ $("mark").addEventListener("click", () => say("press mark"));
 press("tick", () => { let t = 0; timers.push(setInterval(() => ($("clock").textContent = "Passed: " + ++t), 16)); });
 press("price", () => { let p = 100; timers.push(setInterval(() => ($("bid").textContent = String((p += Math.random() < 0.5 ? 1 : -1) > 103 ? 103 : p)), 90));
   setTimeout(() => { clearInterval(timers.pop()); requestAnimationFrame(() => { $("bid").textContent = "250"; say("came price"); }); }, 1200 + Math.random() * 900); });
+// Closing takes a moment, and then it does not work after all.
+press("shut", () => { setTimeout(() => add("p", "The door could not be closed"), 400); });
+press("pop", () => { const w = window.open("/small", "small", "popup,width=500,height=300"); setTimeout(() => say("pop open"), 0); const t = setInterval(() => { if (w.closed) { clearInterval(t); say("pop closed"); } }, 20); });
+const form = () => { const i = add("input", ""); i.setAttribute("aria-label", "Amount"); const b = add("button", "Send money slip"); b.addEventListener("click", () => say("press send", { text: i.value })); };
+if (new URLSearchParams(location.search).has("form")) form();
 $("sell").addEventListener("click", () => say("press sell", { bid: $("bid").textContent }));
 for (let i = 1; i <= 120; i++) { const li = document.createElement("li"); li.textContent = `Entry ${i} of a list as long as many pages have `; const b = document.createElement("button"); b.textContent = "Open entry " + i; li.append(b); $("list").append(li); }
 say("loaded");

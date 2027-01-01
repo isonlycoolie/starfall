@@ -186,7 +186,6 @@ fn run(shown: bool) -> Result<(), slint::PlatformError> {
     app.set_shortcut(shortcut::NAME.into());
     let listening = Listening::default();
     app.set_hearing(listening.hearing.model());
-    bubble.set_hearing(listening.hearing.model());
     let home = Rc::new(Home {
         app,
         bubble,

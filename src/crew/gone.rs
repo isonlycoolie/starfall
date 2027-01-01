@@ -62,6 +62,9 @@ impl Worker {
             if self.team.someone_needs_the_hand() && self.eye.latest().is_none_or(|r| r.popups == 0) {
                 self.release()
             }
+            // Its window closed, and everything in it went with it.
+            let closed = self.window == 0 && self.coming.is_none();
+            leaving.seen |= closed;
             let read = if self.window == 0 { None } else { self.eye.since(self.window, from) };
             let here = read.and_then(|r| {
                 let here = says(&title(self.window), "", Kind::Text, &wanted) || r.controls.iter().any(there);
@@ -69,7 +72,7 @@ impl Worker {
                 let coming = r.arriving && start.elapsed() < Duration::from_secs(5);
                 (here || !(r.partial || coming)).then_some(here)
             });
-            if leaving.over(here, Instant::now()) {
+            if leaving.over(here.or(closed.then_some(false)), Instant::now()) {
                 return Ok(());
             }
             from = Instant::now();

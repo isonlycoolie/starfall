@@ -179,8 +179,8 @@ pub fn is_away(w: Window) -> bool {
     MainThreadMarker::new().and_then(|here| ours(w, here)).is_some_and(|w| w.isMiniaturized())
 }
 
-/// From macOS 26 a window that stands still may lose what it is drawn on, and then shows stripes or nothing until it gets
-/// another size.
+/// From macOS 26 a window that stands still may lose what it is drawn on, and then shows stripes or nothing. Why is not
+/// known. It is much rarer if the window gets another size now and then, and not gone.
 pub fn loses_surface() -> bool {
     NSProcessInfo::processInfo().operatingSystemVersion().majorVersion >= 26
 }

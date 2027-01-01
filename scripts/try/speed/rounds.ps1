@@ -21,6 +21,16 @@ foreach ($r in $From..($From + $Rounds - 1)) {
   $order = if ($r % 2) { $Builds } else { $Builds[($Builds.Count - 1)..0] }
   foreach ($b in $order) {
     $name, $exe = $b -split '=', 2
+    foreach ($job in 'dead', 'wait', 'shut', 'pop', 'send') {
+      if ($job -eq 'send') { Start-Process $edge "--user-data-dir=$Out\profile http://127.0.0.1:4600/lab?form=1"; Start-Sleep 3 }
+      Invoke-WebRequest "$web/blind?who=$name&round=$r&job=$job" -UseBasicParsing | Out-Null
+      Invoke-Build $exe '"send the slip in the lab"' "$Out\$name-$r-$job.txt"
+      $said = (Get-Content "$Out\$name-$r-$job.txt" -Raw); $ms = 0
+      if ($said -match '(?m)^([\d.,]+) s \(and') { $ms = [math]::Round(1000 * [double]$Matches[1]) }
+      $tail = [uri]::EscapeDataString($said.Substring([math]::Max(0, $said.Length - 400)))
+      Invoke-WebRequest "$web/judge?ms=$ms&said=$tail" -UseBasicParsing | Out-Null
+      if ($job -eq 'send') { Add-Type -AssemblyName System.Windows.Forms; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^w'); Start-Sleep 1 }
+    }
     Invoke-WebRequest "$web/begin?who=$name&round=$r" -UseBasicParsing | Out-Null
     Invoke-Build $exe '"try the lab"' "$Out\$name-$r.txt"
     # The same job twice: in one program if it can, as the app does it, else in two.
