@@ -78,8 +78,11 @@ fn still_exactly(was: &str, is: &str) -> bool {
 /// Does it say anything it did not say before? That the button which was pressed has the keyboard now is no answer: a
 /// dead one takes it too. A place to write in that has it is one.
 fn says_more(was: &Reading, now: &Reading) -> bool {
+    // What is added to the name of the open tab, such as the memory it uses, comes by itself. A new page shows in the title.
+    let tab = |a: &Control, b: &Control| a.kind == Kind::Tab && a.state == "selected" && still_called(&a.name, &b.name);
     let same = |(a, b): (&Control, &Control)| {
-        (&a.key, &a.name, &a.value, a.state, a.disabled) == (&b.key, &b.name, &b.value, b.state, b.disabled)
+        let name = if tab(a, b) { &a.name } else { &b.name };
+        (&a.key, &a.name, &a.value, a.state, a.disabled) == (&b.key, name, &b.value, b.state, b.disabled)
     };
     let writes = |r: &Reading| r.controls.iter().find(takes_keys).map(|c| c.key.clone());
     was.controls.len() != now.controls.len()
@@ -273,6 +276,7 @@ mod tests {
     fn a_count_or_a_time_in_a_name_is_still_the_same_thing() {
         assert!(still_called("Messages (3)", "Messages (4)") && still_called("0:07", "0:08"));
         assert!(still_called("Save", "Save as draft") && still_called("", ""));
+        assert!(still_called("Speed Lab", "Speed Lab - Memory usage - 49.2 MB") && !still_called("Speed Lab", "Orders"));
         assert!(!still_called("Delete Asha", "Delete Juma") && !still_called("Reply", "Forward"));
         assert!(still_exactly("Pay 20", "Pay 20") && !still_exactly("Pay 20", "Pay 50"));
     }
