@@ -4,7 +4,7 @@
 use super::{action::Action, consent::risk_of, pay::ask_first, team::*, worker::*};
 use crate::feed::{Control, Kind, Reading};
 use crate::hand::person;
-use crate::machine::desktop::exists;
+use crate::machine::desktop::{exists, pid};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,6 +12,13 @@ const USUAL: Duration = Duration::from_secs(600);
 const LONGEST: Duration = Duration::from_secs(3 * 3600);
 /// A window that announces nothing is read this often anyway.
 const ANYWAY: Duration = Duration::from_millis(400);
+/// What the rules watch is looked at this often even if nothing is announced: it is only a small part of the window.
+const SOON: u64 = 30;
+/// A part of a window this far above what is watched, and no larger than this.
+const UP: usize = 6;
+const FEW: usize = 40;
+/// If there is no such part, it is looked for again only after this.
+const LATER: Duration = Duration::from_secs(5);
 /// One that is to act again and again does so at most this often.
 const REST: Duration = Duration::from_millis(500);
 const HOW: &str = "a line of reflex is such as when \"Price\" > 105.5 press \"Sell\", with > < is has changes appears \
@@ -128,6 +135,20 @@ fn read(text: &str) -> Result<(Vec<Rule>, Duration), String> {
     Ok((rules, time))
 }
 
+/// The control this name stands for.
+fn whose(all: &[Control], name: &str) -> Option<usize> {
+    let low = name.trim().to_lowercase();
+    let is = |c: &Control| c.name.trim().trim_end_matches(':').to_lowercase() == low;
+    let begins = |c: &Control| c.name.to_lowercase().starts_with(&low);
+    all.iter().position(is).or_else(|| all.iter().position(begins))
+}
+
+/// Do both say the same kind of thing? A number may have moved on between two looks.
+fn alike(a: &Option<String>, b: &Option<String>) -> bool {
+    let n = |s: &Option<String>| s.as_deref().and_then(number).is_some();
+    a == b || n(a) && n(b)
+}
+
 /// What the window says under this name: its value, what follows the name, or what stands behind the label.
 fn said(all: &[Control], name: &str) -> Option<String> {
     let low = name.trim().to_lowercase();
@@ -170,7 +191,34 @@ fn due(rule: &Rule, now: &Option<String>, was: &Option<Option<String>>) -> bool 
     }
 }
 
+/// What a rule watches, and how far above it the part of the window begins that holds all of it.
+type Part = (Control, usize);
+
 impl Worker {
+    /// The small parts of the window that say all the rules need. None if one of them needs the whole window.
+    fn parts(&self, rules: &[Rule], r: &Reading) -> Option<Vec<Part>> {
+        let part = |rule: &Rule| {
+            if matches!(rule.test, Test::Appears | Test::Gone) {
+                return None;
+            }
+            let (c, whole) = (&r.controls[whose(&r.controls, &rule.name)?], said(&r.controls, &rule.name));
+            let fits = |up: &usize| {
+                let near = self.reader.near(c, *up, FEW);
+                near.is_some_and(|all| alike(&said(&all, &rule.name), &whole))
+            };
+            (1..=UP).find(fits).map(|up| (c.clone(), up))
+        };
+        rules.iter().map(part).collect()
+    }
+    /// What each rule watches says now. None if a part is no longer what it was.
+    fn look_near(&self, rules: &[Rule], parts: &[Part]) -> Option<Vec<Option<String>>> {
+        let one = |(rule, (c, up)): (&Rule, &Part)| {
+            let now = said(&self.reader.near(c, *up, FEW)?, &rule.name);
+            now.is_some().then_some(now)
+        };
+        rules.iter().zip(parts).map(one).collect()
+    }
+
     /// Watches and acts until one says stop, all are done, or the time is up. Tells what happened.
     pub(super) fn reflex(&mut self, text: &str) -> Result<String, Outcome> {
         let (rules, time) = match read(text) {
@@ -196,7 +244,7 @@ impl Worker {
         self.release();
         let (start, mut minds) = (Instant::now(), vec![Mind::default(); rules.len()]);
         let (mut told, mut last): (Vec<String>, Option<Arc<Reading>>) = (vec![], None);
-        let mut looks = 0;
+        let (mut looks, mut parts, mut tried): (_, Option<Vec<Part>>, Option<Instant>) = (0, None, None);
         let ended = 'all: loop {
             if person::stopped() {
                 break "the person came first".to_string();
@@ -207,16 +255,35 @@ impl Worker {
             if !exists(self.window) {
                 break "the window closed".into();
             }
-            let old = last.as_ref().is_none_or(|r| r.at.elapsed() > ANYWAY);
-            let now = if old { self.eye.since(self.window, Instant::now()) } else { self.eye.latest() };
-            let Some(r) = now.filter(|r| r.window == self.window) else {
-                nap(20);
-                continue;
-            };
-            if last.as_ref().is_some_and(|l| Arc::ptr_eq(l, &r)) {
-                nap(2);
-                continue;
+            let (program, began) = (pid(self.window), Instant::now());
+            let heard = person::changes(program);
+            let near = parts.as_ref().and_then(|p| self.look_near(&rules, p));
+            if near.is_none() {
+                parts = None
             }
+            let old = last.as_ref().is_none_or(|r| r.at.elapsed() > ANYWAY);
+            let (all, read) = if let Some(all) = near {
+                (all, began)
+            } else {
+                let now = if old { self.eye.since(self.window, Instant::now()) } else { self.eye.latest() };
+                let Some(r) = now.filter(|r| r.window == self.window) else {
+                    nap(20);
+                    continue;
+                };
+                if last.as_ref().is_some_and(|l| Arc::ptr_eq(l, &r)) {
+                    nap(2);
+                    continue;
+                }
+                if tried.is_none_or(|t| t.elapsed() > LATER) {
+                    parts = self.parts(&rules, &r);
+                    tried = Some(Instant::now()).filter(|_| parts.is_none())
+                }
+                if parts.is_some() {
+                    self.eye.rest()
+                }
+                last = Some(r.clone());
+                (rules.iter().map(|rule| said(&r.controls, &rule.name)).collect(), r.at)
+            };
             looks += 1;
             let mut acted = false;
             for (rule, i) in rules.iter().zip(0..) {
@@ -224,7 +291,7 @@ impl Worker {
                 if mind.done {
                     continue;
                 }
-                let now = said(&r.controls, &rule.name);
+                let now = all[i].clone();
                 let is = due(rule, &now, &mind.was);
                 let was = mind.was.replace(now.clone());
                 if !is {
@@ -248,7 +315,7 @@ impl Worker {
                         break 'all "an action did not work".into();
                     }
                 }
-                let took = r.at.elapsed().as_millis();
+                let took = read.elapsed().as_millis();
                 told.push(format!("{at:.1}s {}: it was {shown:?}, done {took} ms after it was read", rule.line));
                 self.release();
                 if minds.iter().all(|m| m.done) {
@@ -258,7 +325,11 @@ impl Worker {
                 break;
             }
             // What was read before it acted is old now, so the next reading is a new one.
-            last = Some(r).filter(|_| !acted)
+            if acted {
+                (last, parts) = (None, None)
+            } else if parts.is_some() {
+                person::await_change(program, heard, SOON);
+            }
         };
         self.note(format!("reflex: {ended}, {looks} readings in {:.1}s", start.elapsed().as_secs_f64()));
         if let Some(question) = self.needs_yes.take() {

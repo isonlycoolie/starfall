@@ -59,6 +59,7 @@ impl Worker {
         self.jobs = vec![job.into()];
         self.before_job = self.report.actions;
         self.taught = false;
+        self.begin_path(job);
         self.show_plan()
     }
     /// What they answered to a question belongs to the same job.

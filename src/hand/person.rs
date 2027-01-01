@@ -3,8 +3,8 @@ use super::TAKEN;
 use crate::machine::hooks::{self, now};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 const UNSEEN: &str = "starfall could not notice your own mouse and keyboard, so it does not move them. Restart the computer, then try again.";
 
@@ -16,14 +16,38 @@ static SPEAKS: AtomicBool = AtomicBool::new(false);
 static MOVES: AtomicU32 = AtomicU32::new(0);
 static LAST_TOUCH: AtomicU64 = AtomicU64::new(0);
 static LAST_PRESS: AtomicU64 = AtomicU64::new(0);
-/// When each program last said something of its own changed.
-static CHANGED: Mutex<Option<HashMap<u32, u64>>> = Mutex::new(None);
+/// When each program last said something of its own changed, and how often it has said so.
+static CHANGED: Mutex<Option<HashMap<u32, (u64, u64)>>> = Mutex::new(None);
+/// Rings when one does.
+static RINGS: Condvar = Condvar::new();
 
 /// How long a program has been quiet, in ms. The system announces changes, so nothing is polled.
 pub fn quiet(pid: u32) -> u64 {
     hooks::follow(pid);
-    let last = CHANGED.lock().unwrap().as_ref().and_then(|m| m.get(&pid).copied()).unwrap_or(0);
-    now().saturating_sub(last)
+    let last = CHANGED.lock().unwrap().as_ref().and_then(|m| m.get(&pid).copied()).unwrap_or_default();
+    now().saturating_sub(last.0)
+}
+
+/// How often a program has said that something changed.
+pub fn changes(pid: u32) -> u64 {
+    hooks::follow(pid);
+    CHANGED.lock().unwrap().as_ref().and_then(|m| m.get(&pid).copied()).unwrap_or_default().1
+}
+
+/// Waits until it says so more often than `heard`, `ms` at most. True if it did.
+pub fn await_change(pid: u32, heard: u64, ms: u64) -> bool {
+    let (start, most) = (Instant::now(), Duration::from_millis(ms));
+    let mut all = CHANGED.lock().unwrap();
+    loop {
+        if all.as_ref().and_then(|m| m.get(&pid)).is_some_and(|c| c.1 > heard) {
+            return true;
+        }
+        let left = most.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return false;
+        }
+        all = RINGS.wait_timeout(all, left).unwrap().0
+    }
 }
 
 /// Has the person used the mouse or keyboard in the last `ms`?
@@ -95,7 +119,7 @@ const TELL_AFTER: Duration = Duration::from_secs(1);
 /// Waits until the person has been still for `ms`, and calls `waiting` once if that takes a while. False if they
 /// stopped the job.
 pub fn wait_until_still(ms: u64, waiting: impl FnOnce()) -> bool {
-    let (start, mut waiting) = (std::time::Instant::now(), Some(waiting));
+    let (start, mut waiting) = (Instant::now(), Some(waiting));
     while !stopped() && active_within(ms) {
         if start.elapsed() > TELL_AFTER {
             if let Some(tell) = waiting.take() {
@@ -141,7 +165,11 @@ pub(crate) fn used_key(escape: bool) -> bool {
 
 /// A program said that something of its own changed.
 pub(crate) fn changed(pid: u32) {
-    CHANGED.lock().unwrap().get_or_insert_default().insert(pid, now());
+    let mut all = CHANGED.lock().unwrap();
+    let one = all.get_or_insert_default().entry(pid).or_default();
+    *one = (now(), one.1 + 1);
+    drop(all);
+    RINGS.notify_all()
 }
 
 /// Starts watching, once. Without it starfall could not give way, so it must not drive.

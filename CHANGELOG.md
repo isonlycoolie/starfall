@@ -2,6 +2,15 @@
 
 starfall shows the points of a version when it offers it, so each is one short line.
 
+## 0.5.0
+
+- Gen X6 Ultra Low: starfall goes on as soon as a window is ready, up to 4 times sooner after a wait
+- Ask for a job again in the same words, and it goes the way it knows: about 3 times faster until you close it
+- Lessons go at the speed of a hand, with rests to look and think. Say "slower" or "faster" any time
+- The board stays in front while you learn, and can be minimised: the pen waits for you
+- Your notes fill their side first: the whole slide or page, large and without panes around it
+- When a price or a word changes, starfall acts on it about 3 times sooner
+
 ## 0.4.0
 
 - Polaris 1: ask starfall to teach you anything, and it draws the lesson by hand on a board

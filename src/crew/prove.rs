@@ -1,6 +1,8 @@
 //! Proof from the states, so the AI need not spend a turn on checking.
 use super::{action::Target, worker::*};
 use crate::feed::{alternatives, as_words, told_name, Control, Reading};
+use crate::hand::person;
+use crate::machine::desktop::pid;
 use std::time::{Duration, Instant};
 
 const STATES: [&str; 6] = ["on", "off", "mixed", "selected", "open", "closed"];
@@ -51,25 +53,28 @@ fn in_text(t: &Target, r: &Reading) -> bool {
 }
 
 impl Worker {
+    /// Is this true of it in that reading?
+    pub(super) fn is_so(&self, t: &Target, value: Option<&str>, r: &Reading) -> bool {
+        self.meant(t, r).iter().any(|c| value.is_none_or(|v| holds(c, v))) || (value.is_none() && in_text(t, r))
+    }
     /// Holds at once if it is so, or as soon as it becomes so.
     pub(super) fn expect(&mut self, t: &Target, value: Option<&str>) -> Result<(), String> {
-        let (start, mut from, mut seen) = (Instant::now(), self.acted, None);
+        // A pause before it is time for it to become so.
+        let start = self.patient.take().unwrap_or_else(Instant::now).max(Instant::now());
+        let (mut from, mut seen) = (self.acted, None);
         loop {
             self.follow();
+            let heard = person::changes(pid(self.window));
             if let Some(r) = self.eye.since(self.window, from) {
-                let found = self.meant(t, &r);
-                if found.iter().any(|c| value.is_none_or(|v| holds(c, v))) {
+                if self.is_so(t, value, &r) {
                     return Ok(());
                 }
-                if value.is_none() && in_text(t, &r) {
-                    return Ok(());
-                }
-                seen = found.first().map(|c| says(c));
+                seen = self.meant(t, &r).first().map(|c| says(c));
             }
             if start.elapsed() > Duration::from_millis(1200) {
                 break;
             }
-            nap(40);
+            person::await_change(pid(self.window), heard, 40);
             from = Instant::now()
         }
         Err(match (seen, value) {

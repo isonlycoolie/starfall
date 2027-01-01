@@ -58,7 +58,10 @@ pub enum Action {
     ScrollTo(Option<Target>, u8),
     /// The words from here, or from the first to the second, as a person marks them. Without a target, where they are.
     Select(Option<Target>, String, Option<String>),
+    /// At most so many ms: it ends when the window is calm again.
     Pause(u64),
+    /// So many ms, whatever happens.
+    Exactly(u64),
     /// Words to wait for, and how long to keep waiting even when nothing else changes.
     Wait(String, Option<u64>),
     /// Words to wait for until they are no longer there.
@@ -258,6 +261,12 @@ fn select(rest: &str) -> Result<Action, String> {
     Ok(Action::Select(Some(first), words, to(more)))
 }
 
+/// wait exactly 1500, or wait 1500 exactly.
+fn exactly(rest: &str) -> Option<u64> {
+    let rest = rest.trim();
+    rest.strip_prefix("exactly").or_else(|| rest.strip_suffix("exactly"))?.trim().parse().ok()
+}
+
 /// Words to wait for, and for how long: "Skip" 14s, gone "Saving", "Saving" gone 14s.
 fn wait(rest: &str) -> Action {
     let first = rest.trim().strip_prefix("gone").filter(|r| r.trim_start().starts_with('"'));
@@ -355,7 +364,7 @@ impl Action {
             "read" => target(rest).map(|(t, more)| Action::Read(Some(t), text(more)))?,
             "wait" => match rest.trim().parse() {
                 Ok(ms) => Action::Pause(ms),
-                Err(_) => wait(rest),
+                Err(_) => exactly(rest).map_or_else(|| wait(rest), Action::Exactly),
             },
             "expect" => {
                 let (t, more) = target(rest)?;
@@ -542,6 +551,7 @@ mod tests {
     #[test]
     fn waiting_takes_words_or_time() {
         assert_eq!(read("wait 200"), Pause(200));
+        assert_eq!((read("wait exactly 900"), read("wait 900 exactly")), (Exactly(900), Exactly(900)));
         assert_eq!(read(r#"wait "Skip" 14s"#), Wait("Skip".into(), Some(14000)));
         assert_eq!(read(r#"wait "a|b""#), Wait("a|b".into(), None));
         assert_eq!(read("wait Gone Home"), Wait("Gone Home".into(), None));
