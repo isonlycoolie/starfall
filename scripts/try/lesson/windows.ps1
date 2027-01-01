@@ -60,9 +60,10 @@ Is 'the board opens' (Until 20 { [W]::IsWindowVisible([W]::Board()) }); $b = [W]
 Is 'it is in front within a second' (Until 1 { [W]::Seen($b) }); Is 'and is kept there' (Until 2 { [W]::Topmost($b) }); Shot 'opens'
 Start-Sleep 9; Shot 'draws'; Is "it draws: $script:drawn points" ($script:drawn -gt 60)
 Start-Process $edge "--user-data-dir=$Out\profile --new-window --start-maximized about:blank"; Start-Sleep 5; Shot 'another-window'; Is 'another window does not cover it' ([W]::Seen($b))
-Press $b 'Minimise'; Is 'it is minimised' (Until 3 { [W]::IsIconic($b) }); $before = $script:drawn; Start-Sleep 12; Shot 'minimised'
-[void][W]::ShowWindow($b, 9); Start-Sleep 1; Shot 'back'; $back = $script:drawn
-Is "the pen waited: $before points before, $back right after" ($back -lt $before * 1.5 + 200); Is 'it is in front again' ((Until 1 { [W]::Seen($b) }) -and [W]::Topmost($b))
+$place = [W]::Rect($b) -join ','; Press $b 'Minimise'; Is 'it is minimised' (Until 3 { [W]::IsIconic($b) }); $before = $script:drawn; Start-Sleep 12; Shot 'minimised'
+
+[void][W]::ShowWindow($b, 9); foreach ($i in 1..4) { Start-Sleep -Milliseconds 300; "       it stands at $([W]::Rect($b) -join ',')" }; Shot 'back'; $back = $script:drawn
+Is "the pen waited: $before points before, $back right after" ($back -lt $before * 1.5 + 200); Is "it has its size again: $place" (([W]::Rect($b) -join ',') -eq $place); Is 'it is in front again' ((Until 1 { [W]::Seen($b) }) -and [W]::Topmost($b))
 Start-Sleep 10; Shot 'goes-on'; Is "and goes on: $script:drawn points" ($script:drawn -gt $back)
 Start-Sleep 30; Shot 'question'; Press $b 'Oxygen'; Is 'the answer reaches the teacher' (Until 20 { (Told) -match 'RIGHT' }); Start-Sleep 20; Shot 'answered'
 Is 'after the lesson it stays like any window' (Until 30 { -not [W]::Topmost($b) }); Shot 'end'
