@@ -4,7 +4,8 @@
 use super::{action::Action, action::Target, calm::takes_keys, consent::risk_of, worker::*};
 use crate::feed::{as_words, Control, Kind, Reading};
 use crate::hand::person;
-use crate::machine::desktop::{exists, pid, title, Window};
+use crate::machine::clipboard;
+use crate::machine::desktop::{exists, front, pid, title, Window};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,18 +13,34 @@ use std::time::{Duration, Instant};
 const ANSWERS: Duration = Duration::from_millis(900);
 /// Someone who waits for words goes on waiting so long though nothing at all came of the press before.
 const DEAD: Duration = Duration::from_secs(4);
+/// So often in one job it is shown its window before "done" counts. More would only go round in circles.
+const SHOWN: usize = 3;
 
 #[derive(Default)]
 pub(super) struct Sure {
     pressed: Option<Pressed>,
     /// The last thing done that nothing has proved yet.
     unproved: Option<String>,
+    /// What "done" was not taken for the last time, and how often that was in this job.
+    shown: (String, usize),
     /// So many steps since the AI was last told what its window shows.
     steps: usize,
     /// The person agreed to these steps beforehand, as they stand.
     pub agreed: bool,
-    /// What its window was called before the press that is being made, and if that only asks for what is so already.
-    pub aimed: Option<(String, bool)>,
+    /// How it was before the press that is being made, if anything can be told from that.
+    pub aimed: Option<Around>,
+}
+
+/// What a press may change without a word of its window being another one.
+pub(super) struct Around {
+    title: String,
+    front: Window,
+    copied: u64,
+}
+impl Around {
+    pub fn of(w: Window) -> Around {
+        Around { title: title(w), front: front(), copied: clipboard::changes() }
+    }
 }
 
 /// A press nobody has seen anything come of, and its window as it was.
@@ -31,7 +48,7 @@ struct Pressed {
     line: String,
     at: Instant,
     window: Window,
-    title: String,
+    around: Around,
     was: Arc<Reading>,
 }
 
@@ -70,9 +87,12 @@ fn says_more(was: &Reading, now: &Reading) -> bool {
         || (writes(now).is_some() && writes(now) != writes(was))
 }
 
-/// Pressing it again changes nothing, and that is no mistake.
+/// Pressing it again changes nothing, and that is no mistake. What a menu does, such as making words bold, is often not
+/// to be read anywhere either.
 pub(super) fn is_so_already(c: &Control) -> bool {
-    c.state == "selected" || (c.focused && matches!(c.kind, Kind::Field | Kind::Combo | Kind::Doc))
+    c.state == "selected"
+        || c.kind == Kind::Menu
+        || (c.focused && matches!(c.kind, Kind::Field | Kind::Combo | Kind::Doc))
 }
 
 impl Worker {
@@ -117,15 +137,18 @@ impl Worker {
             return;
         }
         let Some(was) = self.before.clone().filter(|r| r.window == self.window) else { return };
-        let Some((title, false)) = aimed else { return };
-        self.sure.pressed = Some(Pressed { line: line.into(), at: self.acted, window: was.window, title, was })
+        let Some(around) = aimed else { return };
+        self.sure.pressed = Some(Pressed { line: line.into(), at: self.acted, window: was.window, around, was })
     }
 
     /// Is anything in its window, or in front of it, not as it was before the press?
     fn came_of(&self, p: &Pressed, r: Option<&Reading>) -> bool {
+        let now = Around::of(p.window);
         self.window != p.window
             || !exists(p.window)
-            || title(p.window) != p.title
+            || now.title != p.around.title
+            || now.copied != p.around.copied
+            || (now.front != p.around.front && ![0, p.window].contains(&now.front))
             || r.is_some_and(|r| r.popups != p.was.popups || says_more(&p.was, r))
     }
 
@@ -172,10 +195,6 @@ impl Worker {
             return None;
         }
         if !p.can_tell() || self.came_of(p, Some(r)) {
-            let (a, b) = (&p.was.controls, &r.controls);
-            let diff = a.iter().zip(b).find(|(a, b)| (&a.key, &a.name, &a.value, a.state, a.disabled) != (&b.key, &b.name, &b.value, b.state, b.disabled));
-            let words = diff.map(|(a, b)| format!("{:?} {:?} {:?} -> {:?} {:?} {:?}", a.name, a.value, a.state, b.name, b.value, b.state));
-            eprintln!("CAME: {} {} controls, popups {} {}, title {:?} {:?}, {words:?}", a.len(), b.len(), p.was.popups, r.popups, p.title, title(p.window));
             self.sure.pressed = None;
             return None;
         }
@@ -204,6 +223,12 @@ impl Worker {
             return None;
         }
         let line = self.sure.unproved.take()?;
+        // It was shown the window after just this already, and still means it.
+        let (last, times) = &mut self.sure.shown;
+        if *last == line || *times == SHOWN {
+            return None;
+        }
+        (*last, *times) = (line.clone(), *times + 1);
         Some(format!(
             "NOT TOLD THEM YET: nobody has seen what came of {line}. Below is how it is now. If that is what they wanted, write done again; if not, go on.\n"
         ))

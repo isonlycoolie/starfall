@@ -56,7 +56,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: new }
       - shell: powershell
-        env: { ONLY_BLIND: 1 }
         run: ./scripts/try/speed/rounds.ps1 "$PWD\out" (${{ matrix.part }} * 4 + 1) 4 "old=$PWD\old.exe" "new=$PWD\new.exe"
       - if: always()
         shell: bash

@@ -3,9 +3,11 @@
 mod listen;
 mod recogniser;
 mod state;
+mod sure;
 mod turns;
 
 pub use state::State;
+pub use sure::{is_unsure, plain, Spoken};
 
 use crate::brain::{Kind, Trouble};
 use crate::machine::{mic, run::free_memory};
@@ -54,8 +56,8 @@ pub enum Heard {
     /// Someone seems to speak, so whatever goes on should wait; or it was nothing, or they are done.
     Speaking(bool),
     /// The sentence so far. It may still change.
-    Saying(String),
-    Said(String),
+    Saying(Spoken),
+    Said(Spoken),
     /// It cannot go on.
     Failed(Trouble),
 }

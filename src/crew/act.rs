@@ -116,7 +116,7 @@ impl Worker {
                     self.is_still(*id, c)?
                 }
                 let so = matches!(&aim, Aim::Control(c) if super::sure::is_so_already(c));
-                self.sure.aimed = Some((title(self.window), so));
+                self.sure.aimed = (!so).then(|| super::sure::Around::of(self.window));
                 let was = self.on_menu.take();
                 if let Aim::Control(c) = &aim {
                     self.on_menu = (c.kind == Kind::Menu).then_some((c.window, c.rect))
