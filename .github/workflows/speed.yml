@@ -1,0 +1,65 @@
+name: speed rounds
+# Old and new build in turns on the same page, for numbers. Never merged.
+on:
+  push:
+    branches: [test/speed-rounds]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: speed, cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never }
+jobs:
+  old:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/cache@v4
+        id: kept
+        with: { path: old.exe, key: old-460aa4e-1 }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with: { ref: 460aa4e10c6291bef187f32fcb5fa0680f83c27f, persist-credentials: false, path: src }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        shell: bash
+        run: cd src && cargo build --profile dist --locked --bin starfall-cli && cp target/dist/starfall-cli.exe ../old.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: old, path: old.exe, retention-days: 3 }
+  new:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: speed-${{ github.sha }}
+          restore-keys: speed-
+      - shell: bash
+        run: cargo build --profile dist --locked --bin starfall-cli && cp target/dist/starfall-cli.exe new.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: new, path: new.exe, retention-days: 3 }
+  rounds:
+    needs: [old, new]
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2] }
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: old }
+      - uses: actions/download-artifact@v4
+        with: { name: new }
+      - shell: powershell
+        run: ./scripts/try/speed/rounds.ps1 "$PWD\out" 12 "old=$PWD\old.exe" "new=$PWD\new.exe"
+      - if: always()
+        shell: bash
+        run: node scripts/try/speed/sum.js out/rows.txt old new | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "rounds-${{ matrix.part }}", path: out, retention-days: 3 }
