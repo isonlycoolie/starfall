@@ -1,0 +1,58 @@
+// A page whose every part comes when it is told to, and a pretend AI that works on it. Both on one clock, so what was
+// waited for and what was lost by not waiting can be told apart. lab.js <port> <file to write> [seconds the AI thinks]
+const fs = require("fs"), http = require("http"), path = require("path");
+const [port, file, think = "0"] = process.argv.slice(2);
+const page = fs.readFileSync(path.join(__dirname, "lab.html"), "utf8");
+const DELAYS = [120, 300, 550, 900, 1300];
+let round = 0, delay = 0, seen = [], steps = [], now = 0, out = [];
+const look = (name, press, wait, holds) => ({ name, d: 1, say: `press "${press}"\nwait ${wait}\nlook`, from: "press", ok: (told) => told.includes(holds) });
+const all = () => [
+  { name: "start", say: 'use "Speed Lab"\npress "Start over"\nwait "Ready again"\nlook' },
+  look("fixed: at once", "Open panel", 1500, "Panel is open"),
+  look("fixed: later, plain", "Load plainly", 1500, "Plain result is here"),
+  look("fixed: later, bar", "Load with bar", 1500, "Bar result is here"),
+  look("fixed: later, silent", "Load in silence", 1500, "Silent result is here"),
+  { name: "fixed: then a name", d: 1, say: 'press "Load plainly"\nwait 1500\npress "Row 3"\nlook', from: "press plain", to: "turn", ok: (t) => !t.includes("STOPPED") },
+  { name: "fixed: then type", d: 1, say: 'press "Edit name"\nwait 1500\ntype "Asha Juma"\nwait 300\nlook', from: "press", ok: () => seen.some((s) => s.what === "typed" && s.text === "Asha Juma") },
+  { name: "words: until they came", d: 1, say: 'press "Fetch answer"\nwait "The answer is ready"\npress "Mark it"\nlook', from: "came words", to: "press mark", ok: (t) => !t.includes("STOPPED") },
+  { name: "words: there already", say: 'press "Open panel"\nwait "Speed Lab"\npress "Mark it"\nlook', from: "press local", to: "press mark", ok: (t) => !t.includes("STOPPED") },
+  { name: "look: calm page", say: 'press "Open panel"\nlook', from: "press", ok: (t) => t.includes("Panel is open") },
+  { name: "ticker", say: 'press "Start ticker"\nlook', from: "press", ok: () => true },
+  { name: "look: page never still", say: 'press "Mark it"\nlook', from: "press", ok: () => true },
+  { name: "picture", say: 'press "Open panel"\nsee', from: "press", ok: (t) => t.includes("PICTURE") },
+  { name: "reflex", say: 'press "Start price"\nreflex\nwhen "Bid" > 200 press "Take it"\nuntil 8s\nend reflex', from: "came price", to: "press sell", ok: () => seen.some((s) => s.what === "press sell" && s.bid === "250") },
+  { name: "fixed: next page", d: 1, say: 'press "Next page"\nwait 1500\nlook', from: "press next", ok: (t) => t.includes("This is the next page") },
+  { name: "back", say: 'press "Back to the lab"\nwait "Start over"\nlook' },
+  { name: "end", say: 'done "That was all."' },
+];
+const text = (c) => (typeof c === "string" ? c : c.map((p) => p.text ?? "").join("\n"));
+http.createServer((ask, answer) => {
+  const url = new URL(ask.url, "http://x");
+  let body = "";
+  ask.on("data", (d) => (body += d)).on("end", () => {
+    const at = Date.now();
+    if (url.pathname === "/log") { seen.push(JSON.parse(body)); return answer.end(); }
+    if (url.pathname === "/delay") return answer.end(String(delay));
+    if (url.pathname === "/lab") { answer.setHeader("content-type", "text/html"); return answer.end(page); }
+    if (url.pathname === "/next") {
+      seen.push({ what: "press next", at });
+      return setTimeout(() => { answer.setHeader("content-type", "text/html"); answer.end('<title>Speed Lab, next</title><h1>This is the next page</h1><p>With a few words.</p><a href="/lab">Back to the lab</a>'); }, delay);
+    }
+    if (url.pathname.endsWith("/models")) return answer.end(JSON.stringify({ data: [{ id: "pretend" }] }));
+    if (url.pathname === "/begin") { round = +url.searchParams.get("round"); out = []; steps = all(); now = -1; out.who = url.searchParams.get("who"); return answer.end("ok"); }
+    if (!url.pathname.endsWith("/chat/completions")) { answer.statusCode = 404; return answer.end(); }
+    const told = text(JSON.parse(body).messages.at(-1).content);
+    const was = steps[now];
+    if (was?.from) {
+      const first = seen.find((s) => s.what.startsWith(was.from)), last = was.to && was.to !== "turn" ? seen.find((s) => s.what === was.to && (!first || s.at >= first.at)) : { at };
+      const row = { who: out.who, round, name: was.name, delay: was.d ? delay : 0, ms: first && last ? Math.round(last.at - first.at) : null, ok: !!was.ok(told) };
+      fs.appendFileSync(file, JSON.stringify(row) + "\n");
+      console.log(JSON.stringify(row), row.ok ? "" : "\n" + told.slice(0, 1500));
+    }
+    now++; seen = [];
+    delay = DELAYS[(round + now) % DELAYS.length];
+    const content = (steps[now]?.say ?? 'done "nothing left"') + "\n";
+    answer.setHeader("content-type", "text/event-stream");
+    setTimeout(() => answer.end(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`), think * 1000);
+  });
+}).listen(+port, "127.0.0.1");
