@@ -22,6 +22,7 @@ foreach ($r in $From..($From + $Rounds - 1)) {
   foreach ($b in $order) {
     $name, $exe = $b -split '=', 2
     Invoke-WebRequest "$web/begin?who=$name&round=$r" -UseBasicParsing | Out-Null
+    $env:STARFALL_SAYS = "$Out\$name-$r-lab-says.txt"
     Invoke-Build $exe '"try the lab"' "$Out\$name-$r.txt"
     # The same job twice: in one program if it can, as the app does it, else in two.
     Invoke-WebRequest "$web/begin?who=$name&round=$r&again=1" -UseBasicParsing | Out-Null
