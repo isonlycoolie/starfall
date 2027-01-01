@@ -44,6 +44,25 @@ fn ways<T>(with: impl FnOnce(&mut VecDeque<(String, Vec<Stage>)>) -> T) -> T {
 pub(super) fn says(r: &Reading) -> u64 {
     let mut h = DefaultHasher::new();
     r.controls.iter().for_each(|c| (c.kind.word(), &c.name, &c.value, c.state, c.disabled).hash(&mut h));
+    // Only in the trials: what it said, to see what differs.
+    if let Some(mut f) = std::env::var("STARFALL_SAYS")
+        .ok()
+        .and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok())
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "== {}", h.finish());
+        r.controls.iter().filter(|c| !c.name.contains("ntry ")).for_each(|c| {
+            let _ = writeln!(
+                f,
+                "{} {:?} {:?} {} {}",
+                c.kind.word(),
+                c.name,
+                c.value.chars().take(60).collect::<String>(),
+                c.state,
+                c.disabled
+            );
+        });
+    }
     h.finish()
 }
 

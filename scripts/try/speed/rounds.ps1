@@ -26,8 +26,10 @@ foreach ($r in $From..($From + $Rounds - 1)) {
     # The same job twice: in one program if it can, as the app does it, else in two.
     Invoke-WebRequest "$web/begin?who=$name&round=$r&again=1" -UseBasicParsing | Out-Null
     $job = '"Write Asha Juma in the lab"'
+    $env:STARFALL_SAYS = "$Out\$name-$r-says.txt"
     if ($name -eq 'new') { Invoke-Build $exe "--twice $job" "$Out\$name-$r-again.txt" }
     else { 1..2 | ForEach-Object { Invoke-Build $exe $job "$Out\$name-$r-again-$_.txt" } }
+    $env:STARFALL_SAYS = $null
     $took = Get-ChildItem "$Out\$name-$r-again*.txt" | Sort-Object Name | Get-Content | Select-String '^([\d.,]+) s \(and'
     $names = 'a job, the first time', 'the same job again'
     0..1 | Where-Object { $_ -lt @($took).Count } | ForEach-Object {

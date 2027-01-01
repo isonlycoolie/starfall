@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency: { group: speed-2, cancel-in-progress: true }
+concurrency: { group: speed-3, cancel-in-progress: true }
 env: { CARGO_TERM_COLOR: never }
 jobs:
   old:
