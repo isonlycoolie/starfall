@@ -10,8 +10,12 @@ $web = 'http://127.0.0.1:4600'
 function Invoke-Build([string]$Exe, [string]$Words, [string]$Log) {
   $p = Start-Process $Exe "go --at $web/v1 -m pretend $Words" -PassThru -NoNewWindow -RedirectStandardOutput $Log
   $null = $p.Handle
-  if (-not $p.WaitForExit(90000)) { $p.Kill(); "$Log stopped after 90 s" }
-  "{0}: {1:n1} s of processor, {2:n0} MB at most" -f (Split-Path -Leaf $Log), $p.TotalProcessorTime.TotalSeconds, ($p.PeakWorkingSet64 / 1MB)
+  $most = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
+  while (-not $p.WaitForExit(200)) {
+    $p.Refresh(); $most = [math]::Max($most, $p.WorkingSet64)
+    if ($clock.Elapsed.TotalSeconds -gt 90) { $p.Kill(); "$Log stopped after 90 s" }
+  }
+  "{0}: {1:n1} s of processor, {2:n0} MB at most" -f (Split-Path -Leaf $Log), $p.TotalProcessorTime.TotalSeconds, ($most / 1MB)
 }
 foreach ($r in $From..($From + $Rounds - 1)) {
   $order = if ($r % 2) { $Builds } else { $Builds[($Builds.Count - 1)..0] }

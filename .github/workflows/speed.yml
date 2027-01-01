@@ -62,4 +62,4 @@ jobs:
         run: node scripts/try/speed/sum.js out/rows.txt old new | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "rounds-${{ matrix.part }}", path: out, retention-days: 3 }
+        with: { name: "rounds-${{ matrix.part }}", path: "out/*.txt", retention-days: 3 }
