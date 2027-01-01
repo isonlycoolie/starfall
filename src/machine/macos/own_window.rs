@@ -3,7 +3,7 @@ use super::desktop::{frame, Window};
 use super::{main_thread, pointer, Point, Rect};
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::{define_class, msg_send, sel, ClassType, MainThreadMarker};
+use objc2::{class, define_class, msg_send, sel, ClassType, MainThreadMarker};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSObject};
@@ -174,6 +174,19 @@ pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
     (Point { x: at.left + x.round() as i32, y: at.top + y.round() as i32 }, 1.0)
 }
 
+thread_local!(static SURFACE: RefCell<Option<Retained<NSObject>>> = const { RefCell::new(None) });
+/// Remembers what the window that is being drawn is drawn on.
+pub fn hold_surface() {
+    let surface: Option<Retained<NSObject>> = unsafe { msg_send![class!(NSOpenGLContext), currentContext] };
+    SURFACE.with(|s| *s.borrow_mut() = surface)
+}
+/// Tells the system to look again at what it is drawn on. Only between two pictures, or one of them is lost.
+pub fn renew_surface() {
+    if let Some(surface) = SURFACE.with(|s| s.borrow().clone()) {
+        let _: () = unsafe { msg_send![&surface, update] };
+    }
+}
+
 /// The person asked the system to keep still.
 pub fn calm() -> bool {
     unsafe { msg_send![&NSWorkspace::sharedWorkspace(), accessibilityDisplayShouldReduceMotion] }
@@ -191,14 +204,6 @@ pub fn bring_forward(w: Window) {
     app.activateIgnoringOtherApps(true);
     if let Some(w) = ours(w, here) {
         w.makeKeyAndOrderFront(None)
-    }
-}
-
-/// Above the windows of all programs, without taking the keyboard from the one in front.
-pub fn raise(w: Window) {
-    let Some(here) = MainThreadMarker::new() else { return };
-    if let Some(w) = ours(w, here) {
-        w.orderFrontRegardless()
     }
 }
 

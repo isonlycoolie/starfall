@@ -1,6 +1,6 @@
 //! Some graphics drivers fail: the window never comes, or it stops answering. Then starfall draws without them, and
 //! remembers it until the next version.
-use crate::machine::{replace, run::keeps, DRIVERS_FAIL};
+use crate::machine::{own_window, replace, run::keeps, DRIVERS_FAIL};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
@@ -75,6 +75,25 @@ fn let_go(api: &slint::GraphicsAPI) {
         // Its form is set by WGL_EXT_swap_control. The window that is being set up is the current one.
         let wait: extern "system" fn(i32) -> i32 = unsafe { std::mem::transmute(wait) };
         wait(0);
+    }
+}
+
+/// A new macOS may lose what a window is drawn on, and then shows it empty or in stripes until it gets another size.
+/// Remembers it for `renew`, for one window.
+pub fn hold(window: &slint::Window) {
+    if !DRIVERS_FAIL {
+        let _ = window.set_rendering_notifier(|state, _| {
+            if let slint::RenderingState::BeforeRendering = state {
+                own_window::hold_surface()
+            }
+        });
+    }
+}
+/// To be called now and then while that window is there.
+pub fn renew(window: &slint::Window) {
+    if !DRIVERS_FAIL {
+        own_window::renew_surface();
+        window.request_redraw()
     }
 }
 

@@ -146,7 +146,11 @@ pub fn spot(w: &slint::Window, x: f32, y: f32) -> (Point, f32) {
     (Point { x: at.x + (x * scale).round() as i32, y: at.y + (y * scale).round() as i32 }, scale)
 }
 
-/// The person asked Windows to keep still.
+//// Nothing is ever lost here.
+pub fn hold_surface() {}
+pub fn renew_surface() {}
+
+// The person asked Windows to keep still.
 pub fn calm() -> bool {
     let mut moves = windows::core::BOOL(1);
     let to = Some(std::ptr::from_mut(&mut moves).cast());
