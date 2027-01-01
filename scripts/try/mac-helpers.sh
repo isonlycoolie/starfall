@@ -6,7 +6,7 @@ running() { pgrep -x starfall > /dev/null; }
 picture() { screencapture -x "$out/$(printf %02d $n)-${1:-seen}-$(echo "$now" | tr ' ,' '--').png"; }
 # A lesson that runs is not yet one that can be seen.
 drawn() {
-  screencapture -x -t bmp /tmp/board.bmp; python3 scripts/try/mac-drawn.py /tmp/board.bmp || fault "the board is empty"
+  screencapture -x -t bmp /tmp/board.bmp; python3 scripts/try/mac-drawn.py /tmp/board.bmp || fault "the board is empty or garbled"
 }
 said() { cat "$home"/log/*.txt 2>/dev/null; }
 key() { osascript -e "tell application \"System Events\" to key code $1"; }

@@ -90,6 +90,7 @@ pub struct Teaching {
     /// They choose where to keep it, in a window that must not lie behind this one.
     saving: Cell<bool>,
     opened: Cell<Instant>,
+    raised: Cell<Instant>,
     /// Said for a moment at the lower edge.
     note: RefCell<Option<(String, Instant)>>,
     saved: Cell<Option<Instant>>,
@@ -123,6 +124,7 @@ impl Teaching {
             stands: Default::default(),
             saving: Default::default(),
             opened: Cell::new(Instant::now()),
+            raised: Cell::new(Instant::now()),
             lower: Default::default(),
             note: Default::default(),
             saved: Default::default(),
@@ -328,7 +330,12 @@ impl Home {
             t.stands.set((more > 1).then_some((at, more - 1)))
         }
         let front = self.board_in_front();
-        if front != b.get_front() {
+        if trying("raise") {
+            if front && !b.window().is_minimized() && t.raised.get().elapsed() > Duration::from_millis(500) {
+                t.raised.set(Instant::now());
+                window::raise(OURS[2].load(SeqCst))
+            }
+        } else if front != b.get_front() && !trying("never") {
             b.set_front(front)
         }
         let zoom = self.zoom();
@@ -742,6 +749,10 @@ impl Home {
             })
         });
     }
+}
+
+fn trying(what: &str) -> bool {
+    std::env::var("STARFALL_BOARD").is_ok_and(|v| v == what)
 }
 
 #[cfg(test)]

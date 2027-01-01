@@ -194,6 +194,14 @@ pub fn bring_forward(w: Window) {
     }
 }
 
+/// Above the windows of all programs, without taking the keyboard from the one in front.
+pub fn raise(w: Window) {
+    let Some(here) = MainThreadMarker::new() else { return };
+    if let Some(w) = ours(w, here) {
+        w.orderFrontRegardless()
+    }
+}
+
 /// What they type goes here when another window of ours closes. Never takes the keyboard from another program.
 pub fn take_over(w: Window) {
     let Some(here) = MainThreadMarker::new() else { return };
