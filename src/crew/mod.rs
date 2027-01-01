@@ -16,6 +16,7 @@ mod later;
 mod lesson;
 mod long;
 mod pace;
+mod path;
 mod pay;
 mod plan;
 mod prove;

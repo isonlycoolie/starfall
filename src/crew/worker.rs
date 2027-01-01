@@ -40,6 +40,8 @@ pub struct Worker {
     pub(super) patient: Option<Instant>,
     pub(super) cut: Option<super::calm::Cut>,
     pub(super) typed: Typed,
+    /// How this job is done, for the next time.
+    pub(super) path: super::path::Path,
     /// The last picture it was shown.
     pub(super) sight: Option<Sight>,
     pub(super) unsent: bool,
@@ -173,6 +175,7 @@ impl Worker {
             patient: None,
             cut: None,
             typed: Typed::default(),
+            path: Default::default(),
             on_menu: None,
             unopened: false,
             behind: None,
@@ -317,6 +320,7 @@ impl Worker {
         (self.spare, self.patient) = (None, None);
         if !said.is_empty() {
             (turn.end, turn.failed, self.needs_yes) = (None, None, None);
+            self.end_stage(false);
             self.team.consent.lock().unwrap().hear(&said.join("\n"));
             if self.taught {
                 return Ok(interrupted(&said, &turn) + &*super::lesson::not_drawn());
@@ -370,6 +374,8 @@ impl Worker {
             return Ok("No action was in that. Reply only with actions: they are carried out.\n".into());
         }
         self.remember_done(&turn.acts);
+        let plainly = matches!(turn.end, None | Some(Action::Look | Action::Done(_))) && turn.failed.is_none();
+        self.end_stage(plainly);
         if matches!(&turn.end, Some(Action::Ask(..))) && !clarifies && turn.failed.is_none() {
             if let Some(back) = self.sends_back() {
                 return Ok(back + &*self.plan.header());
@@ -393,6 +399,7 @@ impl Worker {
             // "Done" counts only if everything before it held and what was typed is really there.
             Some(Action::Done(answer)) if self.helpers == 0 && turn.failed.is_none() => {
                 if self.typed.unseen.is_empty() || self.settled().is_some_and(|r| self.all_landed(&r)) {
+                    self.keep_path();
                     return Err(Outcome::Done(answer));
                 }
             }
@@ -463,6 +470,7 @@ impl Worker {
             return format!("{answered}{}. You have no window now.\n", super::kept::refusal(&out));
         }
         self.screen = screen_of(&r);
+        self.path.told = Some(super::path::says(&r));
         let mut notes = answered + &*self.led_elsewhere();
         // An open menu closes if another window comes forward, so keep the hand until it is used.
         if r.popups == 0 || join {
@@ -621,7 +629,9 @@ impl Turn {
                 }
                 self.acted = true;
                 self.acts.push(line.into());
+                let step = w.step_of_path(line, &a);
                 let done = w.perform(line, &a);
+                w.add_step(step.filter(|_| done.is_ok()));
                 self.ticked |= done.is_ok() && matches!(a, Action::Step(_, None));
                 if done.is_err() && (person::stopped() || w.needs_yes.is_some()) {
                     return self.undone.push(line.into());
