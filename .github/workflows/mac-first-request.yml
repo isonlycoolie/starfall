@@ -1,0 +1,54 @@
+name: update for real
+# The published 0.4.0 finds the published 0.5.0 and becomes it. It may only read, so it cannot touch a release.
+on:
+  push:
+    branches: [test/update-from-040]
+permissions:
+  contents: read
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: gh release download v0.4.0 -R "$GITHUB_REPOSITORY" -p starfall-mac.dmg -D /tmp
+      - shell: bash
+        run: |
+          out=tried; mkdir -p $out; app=/Applications/starfall.app; home="$HOME/Library/Application Support/starfall"
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/i /tmp/starfall-mac.dmg; cp -R /tmp/i/starfall.app $app; hdiutil detach -quiet /tmp/i
+          mkdir -p "$home"; echo '{"plan":"claude","agreed":true}' > "$home/settings.json"
+          v() { defaults read $app/Contents/Info CFBundleShortVersionString; }
+          echo "before: $(v)"; $app/Contents/MacOS/starfall > $out/said.txt 2>&1 &
+          sleep 20; screencapture -x $out/1-offered.png
+          osascript -e 'tell application "System Events" to key code 36'
+          for _ in $(seq 60); do [ "$(v)" = 0.5.0 ] && break; sleep 1; done; sleep 10; screencapture -x $out/2-after.png
+          echo "after: $(v)"; codesign --verify --strict $app && echo "its seal is whole"; pgrep -fl starfall.app; cat $out/said.txt; [ "$(v)" = 0.5.0 ]
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update-mac, path: tried, retention-days: 3 }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - run: gh release download v0.4.0 -R "$env:GITHUB_REPOSITORY" -p starfall-windows.zip -D .
+      - run: gh release download v0.5.0 -R "$env:GITHUB_REPOSITORY" -p starfall-windows-update.tar.gz -D new; tar -xzf new/starfall-windows-update.tar.gz -C new
+      - shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force tried, "$env:APPDATA\starfall" | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $i.Save("$PWD\tried\$n.png") }
+          Expand-Archive starfall-windows.zip app
+          [IO.File]::WriteAllText("$env:APPDATA\starfall\settings.json", '{"plan":"claude","agreed":true}')
+          $exe = (Get-ChildItem app -Recurse -Filter starfall.exe | Select-Object -First 1).FullName
+          $want = (Get-FileHash new\starfall.exe).Hash; "before is the new one: $((Get-FileHash $exe).Hash -eq $want)"
+          Start-Process $exe; Start-Sleep 20; Shot '1-offered'
+          [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+          foreach ($n in 1..60) { Start-Sleep 1; try { if ((Get-FileHash $exe -ErrorAction Stop).Hash -eq $want) { break } } catch {} }
+          Start-Sleep 10; Shot '2-after'; $is = (Get-FileHash $exe).Hash -eq $want
+          "after is the new one: $is"; Get-Process starfall -ErrorAction SilentlyContinue | ForEach-Object { "it runs: $($_.Path)" }
+          if (-not $is) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update-windows, path: tried, retention-days: 3 }
