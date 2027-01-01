@@ -1,13 +1,17 @@
 //! Looking at a picture, when words were not enough.
 use super::{action::*, worker::*};
 use crate::feed::{Control, Kind};
-use crate::machine::desktop::frame;
+use crate::hand::person::quiet;
+use crate::machine::desktop::{frame, pid};
 use crate::machine::{Point, Rect};
 use crate::sight::{motion, ripple::Wave, sheet, Sight};
 
 /// Shown while playing with no program of the AI's own running.
 const LATE: &str = "Your looks come about 2 s apart: anything sooner (a car ahead, a bend, a shot) needs a program \
                     that answers each picture: write one now with play, its lines, end play.\n";
+
+/// A window that was quiet for so many ms has painted what it had to.
+const QUIET: u64 = 50;
 
 const SAME: &str = "NOTHING CHANGED: it looks exactly as in your last picture, so that is not sent again. Its spots \
                     still count.\n";
@@ -89,9 +93,20 @@ impl Worker {
         }
     }
 
+    /// Is anything in this part not as in the last picture of it?
+    pub(super) fn looks_different(&mut self, part: &Part) -> bool {
+        let Ok(now) = self.take_picture(part) else { return false };
+        self.sight.as_ref().and_then(|old| now.changes(old)).is_some_and(|c| !c.is_empty())
+    }
+
     fn take_picture(&mut self, part: &Part) -> Result<Sight, String> {
-        // What is only painted announces no change, so give it the time a person would.
-        nap(200u64.saturating_sub(self.acted.elapsed().as_millis() as u64));
+        // What is only painted announces no change, so give it the time a person would. A window that says what is in it
+        // has said so when it changed, and is done once it is quiet again.
+        let (acted, still) = (self.acted.elapsed().as_millis() as u64, quiet(pid(self.window)));
+        let speaks = self.eye.latest().is_some_and(|r| r.window == self.window && !r.is_bare());
+        if !(speaks && still < acted && still >= QUIET) {
+            nap(200u64.saturating_sub(acted))
+        }
         let (area, of) = match part {
             Part::Whole => (None, None),
             Part::Box(a, b) => {

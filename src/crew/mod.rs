@@ -2,6 +2,7 @@
 mod act;
 mod action;
 mod aim;
+mod calm;
 mod change;
 mod consent;
 mod direct;
@@ -15,6 +16,7 @@ mod later;
 mod lesson;
 mod long;
 mod pace;
+mod path;
 mod pay;
 mod plan;
 mod prove;

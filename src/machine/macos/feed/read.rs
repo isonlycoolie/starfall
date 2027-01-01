@@ -97,6 +97,15 @@ impl Reader {
         let told = worth_telling(found, &limits);
         Ok(Found { arriving: told.arriving || waking, ..told })
     }
+    /// What stands around a control: all in the part of the window that is `up` steps above it. None if it is gone, or if
+    /// there are more than `most`.
+    pub(crate) fn near(&self, c: &Control, up: usize, most: usize) -> Option<Vec<Control>> {
+        let top = (0..up).try_fold(c.el.0.clone(), |e, _| e.parent())?;
+        let walk = Walk { window: c.window, view: frame(c.window), in_page: true };
+        let (mut found, mut limits) = (vec![], Limits::new(LONGEST, most));
+        top.children().into_iter().for_each(|e| visit(e, walk, &mut limits, &mut found));
+        (!limits.partial && !found.is_empty()).then_some(found)
+    }
     /// Only what carries exactly this name.
     pub fn read_named(&self, w: Window, name: &str) -> Result<Vec<Control>, String> {
         Ok(self.read(w)?.controls.into_iter().filter(|c| c.name == name).collect())

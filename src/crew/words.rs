@@ -33,7 +33,7 @@ pub(super) fn in_words(a: &Action, known: &Known) -> String {
         Action::Scroll(_) | Action::ScrollTo(..) => "Scrolling".into(),
         Action::Select(..) => "Marking the words".into(),
         Action::Read(..) => "Reading it through".into(),
-        Action::Pause(_) => "Letting it settle".into(),
+        Action::Pause(_) | Action::Exactly(_) => "Letting it settle".into(),
         Action::Wait(words, _) => format!("Waiting for {}", cut(words.split('|').next().unwrap_or(""), SHORT)),
         Action::Gone(..) => "Letting it finish".into(),
         Action::Expect(..) => "Making sure it came out right".into(),

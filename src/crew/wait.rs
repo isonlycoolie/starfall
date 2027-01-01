@@ -94,6 +94,7 @@ impl Worker {
                 nap(40);
                 continue;
             }
+            let heard = person::changes(pid(self.window));
             let Some(r) = self.eye.since(self.window, from) else { break };
             // What was already there counts too, once the window has had time to change.
             let old_counts = start.elapsed() > if self.typed.sent { ms(3000) } else { ms(1000) };
@@ -122,8 +123,10 @@ impl Worker {
             if patient.is_none() && moved.elapsed() > patience {
                 break;
             }
-            from = Instant::now();
-            nap(40)
+            // Looked at again the moment the program says something changed, but never without a breath between.
+            nap((r.took.as_millis() as u64 / 2).clamp(4, 40));
+            person::await_change(pid(self.window), heard, 40);
+            from = Instant::now()
         }
         Err(format!("{words:?} did not appear"))
     }
