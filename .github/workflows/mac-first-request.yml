@@ -21,7 +21,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26], what: [now, often, tick], time: [1, 2, 3] }
+      matrix: { os: [macos-26], what: [now, hook, size, plain], time: [1, 2, 3] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:

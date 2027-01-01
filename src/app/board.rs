@@ -322,7 +322,10 @@ impl Home {
         if let Some(w) = window::handle(b.window()) {
             if OURS[2].swap(w, SeqCst) != w {
                 super::drawing::never_wait(b.window());
-                super::drawing::hold(b.window())
+                // Only in the trial: "now" and "size" are without the hook, "hook" has it and never renews.
+                if !matches!(std::env::var("STARFALL_BOARD").as_deref(), Ok("now" | "size" | "plain")) {
+                    super::drawing::hold(b.window())
+                }
             }
         }
         // A Mac takes the new size only now, and moves the upper edge with it.
@@ -349,6 +352,12 @@ impl Home {
         if t.renewed.get().elapsed() >= Duration::from_millis(often) {
             t.renewed.set(now);
             super::drawing::renew(b.window())
+        }
+        // Only in the trial: another height for a moment, as that is known to bring it back.
+        if std::env::var("STARFALL_BOARD").as_deref() == Ok("size") && t.renewed.get().elapsed() >= Duration::from_secs(2) {
+            t.renewed.set(now);
+            let tall = b.get_tall();
+            b.set_tall(if tall.fract() == 0.0 { tall - 0.5 } else { tall.ceil() })
         }
         let ms = now.duration_since(t.last.replace(now)).as_secs_f32() * 1000.0;
         let high = (b.get_tall() - 2.0 * EDGE - HEAD) / zoom;
