@@ -90,3 +90,39 @@ pub fn is_unsure(words: &str) -> bool {
 pub fn plain(words: &str) -> String {
     words.replace(MARK, "")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sentence_may_begin_less_surely() {
+        let s = heard(&[(" Open", 62.0), (" Word.", 97.0), (" Close", 62.0), (" quiet", 62.0)]);
+        assert_eq!(s.marked(), "Open Word. Close quiet(?)");
+    }
+    /// Given in percent, as the recogniser gave it for real recordings.
+    fn heard(parts: &[(&str, f32)]) -> Spoken {
+        Spoken::of(parts.iter().map(|(t, p)| (*t, (p / 100.0).ln())))
+    }
+
+    #[test]
+    fn parts_become_words_as_sure_as_their_weakest_part() {
+        let s = heard(&[(" Chr", 84.0), ("ome", 40.0), (" and", 99.0), (".", 20.0)]);
+        assert_eq!((s.text(), s.marked()), ("Chrome and.".into(), "Chrome(?) and.".into()));
+        assert!(is_unsure(&s.marked()) && plain(&s.marked()) == s.text());
+    }
+    #[test]
+    fn only_the_sure_beginning_counts_early() {
+        let s = heard(&[(" Open", 90.0), (" Word", 95.0), (" and", 99.0), (" quiet", 30.0), (" it", 99.0)]);
+        assert_eq!(s.beginning(), "Open Word and");
+    }
+    #[test]
+    fn what_was_hardly_heard_is_nothing() {
+        // "Stop." across the room.
+        assert!(!heard(&[(" Okay,", 32.0), (" so", 64.0), (" I", 58.0), (" mean.", 28.0)]).is_heard());
+        // "Read my latest messages on Slack", with only the last word wrong.
+        let s = heard(&[(" Read", 90.0), (" my", 99.0), (" latest", 97.0), (" message", 96.0), (" Slides.", 32.0)]);
+        assert!(s.is_heard() && s.marked().ends_with("message Slides.(?)"));
+        assert!(Spoken::from("Close it").is_heard() && Spoken::default().is_empty());
+    }
+}
