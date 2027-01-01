@@ -163,3 +163,88 @@ impl Worker {
         }
         Err(p.nothing_came())
     }
+
+    /// Someone waits for what the last press was to bring. Says so once it is plain that nothing came of it.
+    pub(super) fn waits_for_nothing(&mut self, r: &Reading) -> Option<String> {
+        let p = self.sure.pressed.as_ref()?;
+        // Until then it may only have flickered, so what counts is how the window stands at that moment.
+        if p.at.elapsed() < DEAD {
+            return None;
+        }
+        if !p.can_tell() || self.came_of(p, Some(r)) {
+            self.sure.pressed = None;
+            return None;
+        }
+        Some(p.nothing_came())
+    }
+
+    /// A new job: what was done before counts no more. Or there is no window to look at.
+    pub(super) fn nothing_to_prove(&mut self) {
+        self.sure = Sure::default()
+    }
+    /// The AI is told how its window is now. What is worth saying about the last press?
+    pub(super) fn has_seen(&mut self, r: &Reading) -> String {
+        (self.sure.steps, self.sure.unproved) = (0, None);
+        match self.sure.pressed.take() {
+            Some(p) if p.can_tell() && !self.came_of(&p, Some(r)) => {
+                let line = p.line;
+                format!("NOTHING CAME OF {line}. Do not take it as done and do not wait for it: see, or press something else.\n")
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// It says that it is done. None if something proved it, or else what it has to hear first.
+    pub(super) fn unproved(&mut self) -> Option<String> {
+        if self.direct || self.taught {
+            return None;
+        }
+        let line = self.sure.unproved.take()?;
+        Some(format!(
+            "NOT TOLD THEM YET: nobody has seen what came of {line}. Below is how it is now. If that is what they wanted, write done again; if not, go on.\n"
+        ))
+    }
+
+    /// Before what cannot be taken back: the AI must have seen the window after everything it did in it, and the button
+    /// must still be there under its name.
+    pub(super) fn look_first(&mut self, name: &str) -> Result<(), String> {
+        if self.sure.agreed || self.direct {
+            return Ok(());
+        }
+        if self.sure.steps > 0 {
+            return Err(format!(
+                "{name:?} cannot be taken back, and you have not seen the window since you changed it. Check in the state that everything is right, then press it as the first line of your answer"
+            ));
+        }
+        let r = self.eye.since(self.window, Instant::now()).ok_or("the window cannot be read")?;
+        let there = r.partial || r.controls.iter().any(|c| !c.disabled && still_exactly(name, &c.name));
+        there.then_some(()).ok_or(format!("{name:?} is not there any more. Look again"))
+    }
+
+    /// An id stands for what it was called when the AI was told of it. Lists put something else in the same place.
+    pub(super) fn is_still(&self, id: usize, c: &Control) -> Result<(), String> {
+        let now = self.eye.latest().filter(|r| r.window == c.window);
+        let all = || now.iter().flat_map(|r| &r.controls);
+        let Some(here) = all().find(|o| o.key == c.key) else { return Ok(()) };
+        // With only a number changed it may have counted on, or the list moved and what was meant stands elsewhere.
+        let moved = || here.name != c.name && all().any(|o| o.kind == c.kind && o.name == c.name);
+        let same = if risk_of(&c.name).is_some() { still_exactly } else { still_called };
+        if same(&c.name, &here.name) && !moved() {
+            return Ok(());
+        }
+        Err(format!("{id} was {:?} and is now {:?}. Look again", c.name, here.name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_count_or_a_time_in_a_name_is_still_the_same_thing() {
+        assert!(still_called("Messages (3)", "Messages (4)") && still_called("0:07", "0:08"));
+        assert!(still_called("Save", "Save as draft") && still_called("", ""));
+        assert!(!still_called("Delete Asha", "Delete Juma") && !still_called("Reply", "Forward"));
+        assert!(still_exactly("Pay 20", "Pay 20") && !still_exactly("Pay 20", "Pay 50"));
+    }
+}
