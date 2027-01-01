@@ -1,6 +1,8 @@
-//! A pause is "at most so long": it ends as soon as the window has reacted and is calm again. How long calm has to last
-//! is learned from each program while it is used, and forgotten when starfall ends. A line that proves itself, such as
-//! a press on something that was not there before, needs no calm at all.
+//! A pause is "at most so long". Before a look it ends as soon as the window has reacted and is calm again: the window is
+//! watched on while the AI thinks, and if more came in the time it asked for, its answer is not used and it is told
+//! again. So nothing is missed that the whole pause would have shown. How long calm has to last is learned from each
+//! program while it is used, and forgotten when starfall ends. A line that proves itself, such as a press on something
+//! that was not there before, needs no calm at all. Before anything else a pause is as long as it says.
 use super::{action::Action, action::Target, aim::pick, worker::*};
 use crate::feed::{Control, Kind, Reading};
 use crate::hand::{held, person};
@@ -14,8 +16,8 @@ const MOST: u64 = 3000;
 const WORTH: u64 = 120;
 /// Nothing is calm before it was still for so long.
 const LEAST: u64 = 150;
-/// A program that is not known yet has to be still for half of what was asked, and at least for this.
-const UNKNOWN: u64 = 400;
+/// The same for a program that is not known yet.
+const UNKNOWN: u64 = 250;
 /// It is known after so many pauses, and so many of them are remembered.
 const ENOUGH: usize = 3;
 const KEPT: usize = 10;
@@ -23,15 +25,18 @@ const KEPT: usize = 10;
 /// A pause the AI asked for, not yet spent: what comes next decides how much of it is needed.
 pub(super) struct Spare {
     from: Instant,
-    until: Instant,
+    pub until: Instant,
     asked: u64,
 }
 
-/// A pause that was cut before a look: the window as it was told, and until when something could still have come.
+/// A pause that was cut before a look: the window as it was, until when something could still come, and what the AI
+/// had asked to see.
 pub(super) struct Cut {
     told: Arc<Reading>,
     calm_from: Instant,
     until: Instant,
+    asked: u64,
+    pub wanted: Action,
 }
 
 /// The longest stillness in each of the last pauses after which something still came.
@@ -48,7 +53,7 @@ impl Rhythm {
     /// How long it has to be still before nothing more is to be expected.
     fn needs(&self, asked: u64) -> u64 {
         let longest = self.0.iter().max().map_or(0, |gap| gap * 5 / 4 + 100);
-        let least = if self.0.len() < ENOUGH { UNKNOWN.max(asked / 2) } else { LEAST };
+        let least = if self.0.len() < ENOUGH { UNKNOWN } else { LEAST };
         longest.max(least).min(asked)
     }
 }
@@ -66,6 +71,11 @@ fn is_busy(r: &Reading, before: Option<&Reading>) -> bool {
     r.arriving || r.controls.iter().any(|c| c.kind == Kind::Progress && !c.out_of_view && !was(c))
 }
 
+/// Something one can type into, with the keyboard in it.
+fn takes_keys(c: &&Control) -> bool {
+    c.focused && matches!(c.kind, Kind::Field | Kind::Combo)
+}
+
 impl Worker {
     /// Nothing is waited for yet. Keys that are held and games go on meanwhile, so there a pause is what it says.
     pub(super) fn pause(&mut self, asked: u64) {
@@ -73,43 +83,83 @@ impl Worker {
         if asked < WORTH || self.window == 0 || !held::now().is_empty() || !super::fast::now().is_empty() {
             return self.exactly(asked);
         }
-        self.rest(false); // the one before it
+        self.rest(); // the one before it
         let from = Instant::now();
         self.spare = Some(Spare { from, until: from + Duration::from_millis(asked), asked })
     }
     pub(super) fn exactly(&mut self, ms: u64) {
-        self.rest(false);
+        self.rest();
         until(ms.min(MOST), person::stopped);
     }
-
-    /// Before the next line: does it prove itself, or does the window have to be calm first?
-    pub(super) fn rest_before(&mut self, a: &Action) {
-        let Some(spare) = &self.spare else { return };
-        let before = self.before.as_ref().filter(|r| r.window == self.window);
-        // Of a way through menus, the first is the one to find.
-        let first = |n: &str| n.split(" > ").next().unwrap_or(n).to_string();
-        let is_new = match a {
-            Action::Press(Target::Name(n))
-            | Action::Double(Target::Name(n))
-            | Action::Right(Target::Name(n))
-            | Action::Hover(Target::Name(n))
-            | Action::Set(Target::Name(n), _)
-            | Action::Check(Target::Name(n), _)
-            | Action::Pick(Target::Name(n), _) => before.is_some_and(|r| pick(&r.controls, &first(n)).is_none()),
-            Action::Expect(t, value) => before.is_some_and(|r| !self.is_so(t, value.as_deref(), r)),
-            _ => false,
-        };
-        if is_new {
-            // It is looked for at once, and for as long as it would have been.
-            self.patient = Some(spare.until);
-            self.spare = None
-        } else {
-            self.rest(false)
+    /// The whole pause.
+    pub(super) fn rest(&mut self) {
+        if let Some(spare) = self.spare.take() {
+            let left = spare.until.saturating_duration_since(Instant::now());
+            until(left.as_millis() as u64, person::stopped);
         }
     }
 
-    /// Spends as much of the last pause as the window needs. `to_look`: the AI is told next what is there.
-    pub(super) fn rest(&mut self, to_look: bool) {
+    /// Before the next line: does it prove itself, or does it need the whole pause?
+    pub(super) fn rest_before(&mut self, a: &Action) {
+        let Some(spare) = &self.spare else { return };
+        let (from, end) = (spare.from, spare.until);
+        let before = self.before.clone().filter(|r| r.window == self.window);
+        // Of a way through menus, the first is the one to find.
+        let first = |n: &str| n.split(" > ").next().unwrap_or(n).to_string();
+        let is_new = match (a, &before) {
+            (_, None) => false,
+            (
+                Action::Press(Target::Name(n))
+                | Action::Double(Target::Name(n))
+                | Action::Right(Target::Name(n))
+                | Action::Hover(Target::Name(n))
+                | Action::Set(Target::Name(n), _)
+                | Action::Check(Target::Name(n), _)
+                | Action::Pick(Target::Name(n), _),
+                Some(r),
+            ) => pick(&r.controls, &first(n)).is_none(),
+            (Action::Expect(t, value), Some(r)) => !self.is_so(t, value.as_deref(), r),
+            (Action::Type(_), Some(r)) => self.field_came(r, end),
+            _ => false,
+        };
+        if !is_new {
+            return self.rest();
+        }
+        if !matches!(a, Action::Type(_)) {
+            // It is looked for at once, and for as long as it would have been.
+            self.patient = Some(end)
+        } else {
+            self.note(format!("a place to type came after {} ms", from.elapsed().as_millis()))
+        }
+        self.spare = None
+    }
+    /// The keyboard goes into a field it was not in before. That is what a pause before typing waits for.
+    fn field_came(&mut self, before: &Reading, end: Instant) -> bool {
+        let old = before.controls.iter().find(takes_keys).map(|c| c.key.clone());
+        while Instant::now() < end && !person::stopped() {
+            self.follow();
+            let heard = person::changes(pid(self.window));
+            let Some(r) = self.eye.since(self.window, Instant::now()) else { return false };
+            if r.controls.iter().find(takes_keys).is_some_and(|c| Some(&c.key) != old.as_ref()) {
+                return true;
+            }
+            nap((r.took.as_millis() as u64 / 2).clamp(5, 60));
+            person::await_change(pid(self.window), heard, 100);
+        }
+        false
+    }
+
+    /// Before the AI is told: only as much of the pause as the window needs, if what it asks for can be told again.
+    pub(super) fn rest_to_look(&mut self, end: Option<&Action>) {
+        let wanted = match end {
+            None | Some(Action::Look) => Action::Look,
+            Some(Action::Find(words)) => Action::Find(words.clone()),
+            // What is only painted does not say when it comes.
+            Some(Action::See(part)) if self.eye.latest().is_some_and(|r| r.window == self.window && !r.is_bare()) => {
+                Action::See(part.clone())
+            }
+            _ => return self.rest(),
+        };
         let Some(spare) = self.spare.take() else { return };
         let before = self.before.clone();
         let (mut last, mut changed, mut gap): (Option<Arc<Reading>>, Option<Instant>, u64) = (None, None, 0);
@@ -150,22 +200,34 @@ impl Worker {
         rhythm(&program_of(told.window), |x| x.learn(gap));
         let (took, asked) = (spare.from.elapsed().as_millis() as u64, spare.asked);
         self.note(format!("paused {} of {asked} ms, needed {needs} ms of calm, longest gap {gap} ms", took.min(asked)));
-        if cut && to_look {
-            self.cut = Some(Cut { told, calm_from, until: spare.until })
+        if cut {
+            self.eye.mark(spare.until);
+            self.cut = Some(Cut { told, calm_from, until: spare.until, asked, wanted })
         }
     }
 
-    /// Did something come after all, that the whole pause would have shown? Then this program is given longer.
-    pub(super) fn came_late(&mut self) -> bool {
-        let Some(cut) = self.cut.take() else { return false };
-        let Some(r) = self.eye.latest().filter(|r| r.window == cut.told.window) else { return false };
-        if cut.told.says_the_same(&r) || r.since > cut.until {
-            return false;
-        }
-        let gap = r.since.saturating_duration_since(cut.calm_from).as_millis() as u64;
-        rhythm(&program_of(r.window), |x| x.learn(gap));
-        self.note(format!("something came {gap} ms after it was calm"));
-        true
+    /// The AI begins to answer. Did something come in the rest of the pause? Then it answers from what is no longer so:
+    /// gives back what it had asked to see.
+    pub(super) fn came_late(&mut self) -> Option<Action> {
+        let cut = self.cut.take()?;
+        until(cut.until.saturating_duration_since(Instant::now()).as_millis() as u64, person::stopped);
+        until(1000, || self.eye.marked().is_some() || person::stopped());
+        self.follow();
+        let then = self.eye.marked().filter(|r| r.window == cut.told.window);
+        let gap = match then {
+            _ if person::stopped() => return None,
+            Some(r) if self.window == r.window && cut.told.says_the_same(&r) => {
+                if !matches!(&cut.wanted, Action::See(part) if self.looks_different(part)) {
+                    return None;
+                }
+                cut.asked // when it was painted is not known
+            }
+            Some(r) => r.since.saturating_duration_since(cut.calm_from).as_millis() as u64,
+            None => cut.asked,
+        };
+        rhythm(&program_of(cut.told.window), |x| x.learn(gap));
+        self.note(format!("more came {gap} ms after it was calm, so it is told again"));
+        Some(cut.wanted)
     }
 }
 
@@ -176,7 +238,7 @@ mod tests {
     #[test]
     fn a_program_nobody_knows_gets_time() {
         let mut r = Rhythm::default();
-        assert_eq!((r.needs(1500), r.needs(3000), r.needs(500), r.needs(300)), (750, 1500, 400, 300));
+        assert_eq!((r.needs(1500), r.needs(200)), (UNKNOWN, 200));
         (0..ENOUGH).for_each(|_| r.learn(0));
         assert_eq!((r.needs(1500), r.needs(120)), (LEAST, 120));
     }

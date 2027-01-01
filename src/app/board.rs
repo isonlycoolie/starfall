@@ -86,6 +86,9 @@ pub struct Teaching {
     large: Cell<bool>,
     /// Where the window should stand, and for how many pictures more that is seen to.
     stands: Cell<Option<(Rect, u32)>>,
+    /// Its place, and whether it was put away when it was last looked at.
+    place: Cell<Rect>,
+    minimised: Cell<bool>,
     lower: Cell<Lower>,
     /// They choose where to keep it, in a window that must not lie behind this one.
     saving: Cell<bool>,
@@ -121,6 +124,8 @@ impl Teaching {
             beside: Default::default(),
             large: Default::default(),
             stands: Default::default(),
+            place: Default::default(),
+            minimised: Default::default(),
             saving: Default::default(),
             opened: Cell::new(Instant::now()),
             lower: Default::default(),
@@ -290,6 +295,7 @@ impl Home {
         };
         let (wide, tall) = window::fill(t.window.window(), at);
         t.stands.set(Some((at, SETTLES)));
+        t.place.set(at);
         t.window.set_wide(wide);
         t.window.set_tall(tall);
         t.window.set_large(t.large.get());
@@ -321,14 +327,23 @@ impl Home {
             if OURS[2].swap(w, SeqCst) != w {
                 super::drawing::never_wait(b.window())
             }
+            let minimised = window::is_away(w);
+            if t.minimised.replace(minimised) && !minimised {
+                // It comes back with the size of what it was put away to.
+                t.stands.set(Some((t.place.get(), SETTLES)))
+            }
         }
         // A Mac takes the new size only now, and moves the upper edge with it.
-        if let Some((at, more)) = t.stands.take() {
+        if let Some((at, more)) = t.stands.take().filter(|_| !t.minimised.get()) {
             window::fill(b.window(), at);
+            let size = slint::LogicalSize::new(b.get_wide(), b.get_tall()).to_physical(b.window().scale_factor());
+            if b.window().size() != size {
+                b.window().set_size(size)
+            }
             t.stands.set((more > 1).then_some((at, more - 1)))
         }
         let front = self.board_in_front();
-        if front != b.get_front() {
+        if front != b.get_front() && !t.minimised.get() {
             b.set_front(front)
         }
         let zoom = self.zoom();
@@ -347,7 +362,7 @@ impl Home {
             let area = d.sheet.items.get(d.player.at).map(|i| (i.area, i.aside));
             let seen = |a: &Area| a.y < at + high && a.bottom() > at;
             // Whoever looks something up misses nothing: the pen waits for them.
-            let hidden = b.window().is_minimized() || t.saving.get();
+            let hidden = t.minimised.get() || t.saving.get();
             let waits = hidden || t.away.get() && area.as_ref().is_some_and(|a| !seen(&a.0));
             if t.away.get() && !waits && area.is_some() {
                 t.away.set(false)
